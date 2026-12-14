@@ -193,9 +193,7 @@ class SiteGuardService : AccessibilityService() {
         )
     }
 
-    override fun onInterrupt() {
-        handler.removeCallbacks(periodicAudit)
-    }
+    override fun onInterrupt() = Unit
 
     override fun onDestroy() {
         handler.removeCallbacks(periodicAudit)
