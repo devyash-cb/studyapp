@@ -1,13 +1,14 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 
 val vigilKeystorePath = System.getenv("VIGIL_KEYSTORE_PATH")
+val vigilKeystoreFile = vigilKeystorePath
+    ?.takeIf { it.isNotBlank() }
+    ?.let { rootProject.file(it) }
 val vigilStorePassword = System.getenv("VIGIL_KEYSTORE_PASSWORD")
 val vigilKeyAlias = System.getenv("VIGIL_KEY_ALIAS")
-val vigilKeyPassword = System.getenv("VIGIL_KEY_PASSWORD")
-val hasVigilSigning = !vigilKeystorePath.isNullOrBlank() &&
+val hasVigilSigning = vigilKeystoreFile?.isFile == true &&
     !vigilStorePassword.isNullOrBlank() &&
-    !vigilKeyAlias.isNullOrBlank() &&
-    !vigilKeyPassword.isNullOrBlank()
+    !vigilKeyAlias.isNullOrBlank()
 
 android {
  namespace="com.devyash.studyapp"
@@ -16,10 +17,12 @@ android {
  signingConfigs {
   if (hasVigilSigning) {
    create("vigil") {
-    storeFile = rootProject.file(vigilKeystorePath!!)
+    storeFile = vigilKeystoreFile!!
+    storeType = "PKCS12"
     storePassword = vigilStorePassword
     keyAlias = vigilKeyAlias
-    keyPassword = vigilKeyPassword
+    // PKCS#12 uses the same password for the keystore and private key.
+    keyPassword = vigilStorePassword
    }
   }
  }
