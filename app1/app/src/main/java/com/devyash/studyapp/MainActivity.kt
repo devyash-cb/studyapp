@@ -192,7 +192,7 @@ class MainActivity : Activity() {
         panel {
             addView(label("APP & WEBSITE RESTRICTIONS", 16, text, true))
             addView(label("Existing tier gates and the restricted study browser remain available.", 12, muted))
-            action("Open study browser", true) { startActivity(Intent(this, BrowserActivity::class.java)) }
+            action("Open study browser", true) { startActivity(Intent(this@MainActivity, BrowserActivity::class.java)) }
             action("Manage installed app tiers", false) { picker() }
             action("Enable accessibility blocking", false) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
@@ -233,7 +233,7 @@ class MainActivity : Activity() {
         panel {
             addView(label("FOCUS CONFIGURATION", 10, accent, true))
             addView(label("Your restrictions stay in place.", 20, text, true))
-            val date = AppPolicy.end(this)
+            val date = AppPolicy.end(this@MainActivity)
             addView(label("JEE lock date: " + if (date == 0L) "Not set" else DateFormat.getDateInstance().format(Date(date)), 12, muted))
             action("Set / extend lock date", false) { pickDate() }
             action("Enable app + website blocking", true) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -268,7 +268,7 @@ class MainActivity : Activity() {
             addView(label("Resume monitoring after the emergency pause condition has been cleared.", 12, muted))
             action("Resume monitoring", false) {
                 getSharedPreferences("boot", 0).edit().putBoolean("emergency_pause", false).putInt("count", 0).apply()
-                Toast.makeText(this, "Monitoring recovery setting updated.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "Monitoring recovery setting updated.", Toast.LENGTH_SHORT).show()
             }
         }
         panel {
