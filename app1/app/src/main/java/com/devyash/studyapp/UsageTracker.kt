@@ -70,13 +70,13 @@ private class UsageDatabase(context: Context) :
 
     fun appDuration(since: Long): Long =
         readableDatabase.rawQuery(
-            "SELECT COALESCE(SUM(duration_ms),0) FROM app_sessions WHERE ended_ms > ?",
-            arrayOf(since.toString())
+            "SELECT COALESCE(SUM(MAX(0, ended_ms - MAX(started_ms, ?))),0) FROM app_sessions WHERE ended_ms > ?",
+            arrayOf(since.toString(), since.toString())
         ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
 
     fun appLaunches(since: Long): Int =
         readableDatabase.rawQuery(
-            "SELECT COUNT(*) FROM app_sessions WHERE started_ms >= ?",
+            "SELECT COUNT(*) FROM app_sessions WHERE ended_ms > ?",
             arrayOf(since.toString())
         ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
@@ -89,11 +89,11 @@ private class UsageDatabase(context: Context) :
     fun topApps(since: Long, limit: Int): List<UsageTotal> {
         val result = mutableListOf<UsageTotal>()
         readableDatabase.rawQuery(
-            """SELECT app_label, SUM(duration_ms), COUNT(*)
+            """SELECT app_label, SUM(MAX(0, ended_ms - MAX(started_ms, ?))), COUNT(*)
                FROM app_sessions WHERE ended_ms > ?
                GROUP BY package_name, app_label
-               ORDER BY SUM(duration_ms) DESC LIMIT ?""",
-            arrayOf(since.toString(), limit.toString())
+               ORDER BY SUM(MAX(0, ended_ms - MAX(started_ms, ?))) DESC LIMIT ?""",
+            arrayOf(since.toString(), since.toString(), since.toString(), limit.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 result.add(UsageTotal(cursor.getString(0), cursor.getLong(1), cursor.getInt(2)))
@@ -162,7 +162,10 @@ object UsageTracker {
         }
 
     fun foregroundApp(context: Context, packageName: String) {
-        if (packageName.isBlank() || packageName == context.packageName) {
+        val ignored = packageName.isBlank() || packageName == context.packageName ||
+            packageName == "com.android.systemui" ||
+            packageName.contains("launcher", ignoreCase = true)
+        if (ignored) {
             closeAppSession(context)
             closeSiteSession(context)
             return
@@ -247,8 +250,14 @@ object UsageTracker {
             val label = prefs.getString(APP_LABEL, pkg) ?: pkg
             val duration = (System.currentTimeMillis() - maxOf(prefs.getLong(APP_START, start), start)).coerceAtLeast(0L)
             val existing = items.indexOfFirst { it.label == label }
-            if (existing >= 0) items[existing] = items[existing].copy(durationMs = items[existing].durationMs + duration)
-            else items.add(UsageTotal(label, duration, 1))
+            if (existing >= 0) {
+                items[existing] = items[existing].copy(
+                    durationMs = items[existing].durationMs + duration,
+                    launches = items[existing].launches + 1
+                )
+            } else {
+                items.add(UsageTotal(label, duration, 1))
+            }
         }
         return items.sortedByDescending { it.durationMs }.take(limit)
     }
