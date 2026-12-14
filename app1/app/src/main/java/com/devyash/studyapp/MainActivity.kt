@@ -314,7 +314,6 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(15), dp(16), dp(15))
             background = rounded(surface, 18)
-            build()
         }
         val params = LinearLayout.LayoutParams(-1, -2)
         params.bottomMargin = dp(10)
