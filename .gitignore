@@ -1,0 +1,11 @@
+# Local Android / Gradle files
+.gradle/
+**/.gradle/
+**/build/
+local.properties
+
+# Never commit signing material or credentials
+*.jks
+*.keystore
+keystore.properties
+signing.properties
