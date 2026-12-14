@@ -15,7 +15,7 @@ class BrowserActivity:Activity(){
  override fun onCreate(b:Bundle?){super.onCreate(b)
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(0xFF0B1020.toInt())}
   val bar=LinearLayout(this).apply{orientation=0}
-  address=EditText(this).apply{hint="Study website address";singleLine=true;setTextColor(-1);setHintTextColor(0xFF9AA4B2.toInt())}
+  address=EditText(this).apply{hint="Study website address";setSingleLine(true);setTextColor(-1);setHintTextColor(0xFF9AA4B2.toInt())}
   bar.addView(address,LinearLayout.LayoutParams(0,52,1f))
   bar.addView(Button(this).apply{text="Go";setOnClickListener{navigate(address.text.toString())}})
   root.addView(bar)
