@@ -13,8 +13,12 @@ Do not commit a keystore or passwords to this public repository. The Gradle buil
 - `VIGIL_KEYSTORE_PATH`
 - `VIGIL_KEYSTORE_PASSWORD`
 - `VIGIL_KEY_ALIAS`
-- `VIGIL_KEY_PASSWORD`
 
-For GitHub Actions, add repository Actions secrets named `VIGIL_KEYSTORE_BASE64`, `VIGIL_KEYSTORE_PASSWORD`, `VIGIL_KEY_ALIAS`, and `VIGIL_KEY_PASSWORD`. The workflow restores the keystore into the runner's temporary directory and signs the debug APK with it. Without these secrets, CI falls back to Android's default debug key, which is not guaranteed to remain stable between hosted runners.
+For GitHub Actions, add repository Actions secrets named:
+- `VIGIL_KEYSTORE_BASE64`: Base64-encoded contents of the `.p12` file
+- `VIGIL_KEYSTORE_PASSWORD`: the password used when generating the PKCS#12 keystore
+- `VIGIL_KEY_ALIAS`: the alias selected when generating the key
 
-Keep a secure offline backup of the keystore. Losing it means future APKs signed with a replacement key cannot update installations signed with the original key. The release build can use a separate production key later, but that different certificate will not update an APK signed with this development key.
+PKCS#12 uses the same password for the keystore and its private key, so a separate key-password secret is not needed. The workflow restores the keystore into the runner's temporary directory and signs the debug APK with it. Without the signing secrets, CI falls back to Android's default debug key, which is not guaranteed to remain stable between hosted runners.
+
+Keep a secure offline backup of the keystore and its password. Losing them means future APKs signed with a replacement key cannot update installations signed with the original key. The release build can use a separate production key later, but that different certificate will not update an APK signed with this development key.
