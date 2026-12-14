@@ -8,18 +8,36 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 
-class BootReceiver:BroadcastReceiver(){
- override fun onReceive(c:Context,i:Intent){
-  if(i.action!=Intent.ACTION_BOOT_COMPLETED)return
-  val p=c.getSharedPreferences("boot",0);val now=System.currentTimeMillis();val last=p.getLong("last",0)
-  val count=if(now-last<=30*60_000L)p.getInt("count",0)+1 else 1
-  p.edit().putLong("last",now).putInt("count",count).apply()
-  if(count>=3){
-   p.edit().putBoolean("emergency_pause",true).apply()
-   val nm=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-   if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(NotificationChannel("emergency_pause","Emergency pause",NotificationManager.IMPORTANCE_HIGH))
-   val n=if(Build.VERSION.SDK_INT>=26)Notification.Builder(c,"emergency_pause") else Notification.Builder(c)
-   nm.notify(73,n.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("StudyApp emergency pause").setContentText("Blocking paused after three restarts in 30 minutes. Open StudyApp when ready to resume.").build())
-  }
- }
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val prefs = context.getSharedPreferences("boot", 0)
+        val now = System.currentTimeMillis()
+        val last = prefs.getLong("last", 0L)
+        val count = if (now - last <= 30 * 60_000L) prefs.getInt("count", 0) + 1 else 1
+        prefs.edit().putLong("last", now).putInt("count", count).apply()
+
+        if (count >= 3) {
+            prefs.edit().putBoolean("emergency_pause", true).apply()
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(
+                    NotificationChannel("emergency_pause", "Emergency pause", NotificationManager.IMPORTANCE_HIGH)
+                )
+            }
+            val builder = if (Build.VERSION.SDK_INT >= 26) {
+                Notification.Builder(context, "emergency_pause")
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context)
+            }
+            manager.notify(
+                73,
+                builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle("Vigil emergency pause")
+                    .setContentText("Blocking paused after three restarts in 30 minutes. Open Vigil to resume.")
+                    .build()
+            )
+        }
+    }
 }
