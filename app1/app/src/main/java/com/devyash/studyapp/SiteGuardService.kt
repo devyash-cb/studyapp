@@ -1,7 +1,11 @@
 package com.devyash.studyapp
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Handler
@@ -16,6 +20,17 @@ class SiteGuardService : AccessibilityService() {
     private var gateShowing = false
     private var lastGateAt = 0L
     private val handler = Handler(Looper.getMainLooper())
+    private var screenReceiverRegistered = false
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                UsageTracker.closeAppSession(this@SiteGuardService)
+                UsageTracker.closeSiteSession(this@SiteGuardService)
+                lastApp = ""
+                previousGrantValid = false
+            }
+        }
+    }
 
     private val knownBrowsers = setOf(
         "com.android.chrome", "com.brave.browser", "com.microsoft.emmx",
@@ -57,6 +72,16 @@ class SiteGuardService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         handler.removeCallbacks(periodicAudit)
+        if (!screenReceiverRegistered) {
+            val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(screenReceiver, filter)
+            }
+            screenReceiverRegistered = true
+        }
         handler.postDelayed(periodicAudit, 60_000L)
     }
 
@@ -174,6 +199,12 @@ class SiteGuardService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(periodicAudit)
+        if (screenReceiverRegistered) {
+            runCatching { unregisterReceiver(screenReceiver) }
+            screenReceiverRegistered = false
+        }
+        UsageTracker.closeAppSession(this)
+        UsageTracker.closeSiteSession(this)
         super.onDestroy()
     }
 }
