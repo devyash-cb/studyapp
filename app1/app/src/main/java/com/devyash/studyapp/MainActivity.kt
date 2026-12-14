@@ -352,10 +352,6 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, "Monitoring recovery setting updated.", Toast.LENGTH_SHORT).show()
             }
         }
-        panel {
-            addView(label("COMING IN LATER BATCHES", 11, accent, true))
-            addView(label("Local tracking database • profile selection • academic profile import • AI provider keys and privacy controls • backup/export", 12, muted))
-        }
     }
 
 
