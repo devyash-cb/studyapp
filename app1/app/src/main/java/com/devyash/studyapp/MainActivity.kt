@@ -45,23 +45,39 @@ class MainActivity : Activity() {
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(18), dp(22), dp(12))
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            background = rounded(surface2, 22).apply {
+                setStroke(dp(1), Color.rgb(43, 54, 77))
+            }
+        }
+        val headerParams = LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(14), dp(12), dp(14), dp(8))
         }
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        top.addView(label("VIGIL", 12, accent, true), LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(label("FOCUS • PLAN • IMPROVE", 9, muted, true))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        brand.addView(ImageView(this).apply {
+            setImageResource(R.drawable.vigil_launcher_foreground)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Vigil"
+        }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(10) })
+        brand.addView(label("VIGIL", 15, text, true))
+        top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(label("LOCAL TRACKING", 9, accent, true))
         header.addView(top)
-        header.addView(label(currentPage, 27, text, true).apply { setPadding(0, dp(8), 0, dp(2)) })
+        header.addView(label(currentPage, 26, text, true).apply { setPadding(0, dp(10), 0, dp(1)) })
         header.addView(label(pageSubtitle(), 12, muted))
-        shell.addView(header)
+        shell.addView(header, headerParams)
 
         val scroll = ScrollView(this).apply { isFillViewport = true }
         pageHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(4), dp(18), dp(18))
+            setPadding(dp(18), dp(8), dp(18), dp(18))
         }
         scroll.addView(pageHost)
         shell.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -89,7 +105,7 @@ class MainActivity : Activity() {
         buildNavigation()
     }
 
-    private fun pageSubtitle(): String = when (currentPage) {
+    override fun onResume() {\n        super.onResume()\n        UsageTracker.closeSiteSession(this)\n    }\n\n    private fun trackingEnabled(): Boolean {\n        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()\n        return enabled.contains(SiteGuardService::class.java.name, ignoreCase = true)\n    }\n\n    private fun pageSubtitle(): String = when (currentPage) {
         "Dashboard" -> "Your study command centre"
         "Planner" -> "Turn intentions into a realistic schedule"
         "Focus" -> "Start a focused session and protect your attention"
@@ -99,42 +115,74 @@ class MainActivity : Activity() {
 
     private fun dashboard() {
         val date = AppPolicy.end(this)
+        val tracking = trackingEnabled()
         panel {
             addView(label("YOUR NEXT MILESTONE", 10, accent, true))
             addView(label(if (date == 0L) "Lock date not configured" else DateFormat.getDateInstance(DateFormat.LONG).format(Date(date)), 23, text, true))
             addView(label("JEE preparation lock date", 12, muted))
             row {
                 addView(pill("FOCUS SYSTEM", "ACTIVE", accent), LinearLayout.LayoutParams(0, -2, 1f))
-                addView(pill("TRACKING", "STAGE 2", purple), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(pill("TRACKING", if (tracking) "ACTIVE" else "ENABLE", if (tracking) accent else purple), LinearLayout.LayoutParams(0, -2, 1f))
             }
             action("Review lock date", false) { pickDate() }
         }
-        sectionTitle("TODAY AT A GLANCE", "Live metrics arrive in Stage 2")
+
+        sectionTitle("TODAY AT A GLANCE")
         row {
-            addView(metric("Study time", "—", "Tracking shell", accent), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-            addView(metric("Plan progress", "—", "Planner shell", purple), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(metric("App usage", formatDuration(UsageTracker.todayAppDuration(this)), "Tracked time", accent),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(metric("App launches", UsageTracker.todayLaunches(this).toString(), "Opened today", purple),
+                LinearLayout.LayoutParams(0, -2, 1f))
         }
         row {
-            addView(metric("App launches", "—", "Tracking shell", purple), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-            addView(metric("Focus sessions", "—", "Focus shell", accent), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(metric("Website sessions", UsageTracker.todaySiteVisits(this).toString(), "Visited today", purple),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(metric("Apps tracked", UsageTracker.topAppsToday(this, 50).size.toString(), "Used today", accent),
+                LinearLayout.LayoutParams(0, -2, 1f))
         }
-        sectionTitle("YOUR DAY", "The planner interface is ready; scheduling logic is a later batch")
-        panel {
-            addView(label("No schedule loaded", 17, text, true))
-            addView(label("Create your daily timetable, subject targets and revision blocks in Planner. Unfinished-task rescheduling is not active yet.", 12, muted))
-            action("Open planner", true) { navigate("Planner") }
+
+        sectionTitle("TOP APPS TODAY")
+        val topApps = UsageTracker.topAppsToday(this)
+        if (topApps.isEmpty()) {
+            panel {
+                addView(label("No app sessions recorded yet", 15, text, true))
+                addView(label("Enable Vigil's accessibility service to start recording app activity.", 12, muted))
+                action("Open accessibility settings", true) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            }
+        } else {
+            topApps.forEach { item ->
+                panel {
+                    row {
+                        addView(label(item.label, 13, text, true), LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(label(formatDuration(item.durationMs), 12, accent, true))
+                    }
+                    addView(label("${item.launches} recorded sessions", 10, muted))
+                }
+            }
         }
+
         sectionTitle("QUICK ACCESS")
         row {
             addView(shortcut("Open study browser", "Approved study websites") {
                 startActivity(Intent(this@MainActivity, BrowserActivity::class.java))
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-            addView(shortcut("Manage app tiers", "Free · Tier 1 · Tier 2 · Tier 3") { picker() }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(shortcut("Manage app tiers", "Free · Tier 1 · Tier 2 · Tier 3") { picker() },
+                LinearLayout.LayoutParams(0, -2, 1f))
         }
-        panel {
-            addView(label("STAGE STATUS", 10, accent, true))
-            addView(label("Stage 1 — UI/UX", 16, text, true))
-            addView(label("Dashboard, navigation and feature surfaces are being established. Tracking, persistent planner data, analytics and AI are intentionally not represented as completed.", 12, muted))
+
+        sectionTitle("RECENT ACTIVITY")
+        val recent = UsageTracker.recentToday(this, 6)
+        if (recent.isEmpty()) {
+            panel { addView(label("Your app and website sessions will appear here.", 12, muted)) }
+        } else {
+            recent.forEach { item ->
+                panel {
+                    row {
+                        addView(label(item.title, 12, text, true), LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(label(formatDuration(item.durationMs), 11, accent, true))
+                    }
+                }
+            }
         }
     }
 
@@ -143,34 +191,36 @@ class MainActivity : Activity() {
             addView(label("DAILY PLANNER", 10, accent, true))
             addView(label("Build a day you can actually complete.", 21, text, true))
             addView(label("Timetable • subject targets • chapter backlog • revision • deadlines", 12, muted))
-            action("＋ Add a task", true) { shellNotice("Task creation and persistence are scheduled for the planner implementation batch.") }
+            action("＋ Add a task", true) { showNotice("Task entry is not available yet.") }
         }
-        sectionTitle("SCHEDULE", "UI shell — no tasks are stored yet")
+        sectionTitle("SCHEDULE")
         panel {
-            addView(label("Your timetable will appear here", 16, text, true))
-            addView(label("Time blocks will show planned subject, chapter, estimated duration, priority and completion state.", 12, muted))
+            addView(label("Your timetable", 16, text, true))
+            addView(label("Add study blocks and revision sessions here when planner editing is available.", 12, muted))
             val slots = listOf("Morning study block", "Afternoon study block", "Evening revision", "Break / personal time")
             slots.forEachIndexed { index, name ->
                 row {
-                    addView(label(listOf("07:00", "12:00", "16:00", "20:00")[index], 11, accent, true), LinearLayout.LayoutParams(dp(58), -2))
+                    addView(label(listOf("07:00", "12:00", "16:00", "20:00")[index], 11, accent, true),
+                        LinearLayout.LayoutParams(dp(58), -2))
                     addView(label(name, 13, muted))
-                    addView(label("—", 13, muted, true), LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
+                    addView(label("—", 13, muted, true),
+                        LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
                 }
                 divider()
             }
         }
         sectionTitle("BACKLOG & TARGETS")
         row {
-            metric("Pending tasks", "—", "Not connected", purple)
-            metric("Due soon", "—", "Not connected", accent)
+            metric("Pending tasks", "—", "No tasks entered", purple)
+            metric("Due soon", "—", "No deadlines entered", accent)
         }
         panel {
-            addView(label("SMART RESCHEDULING · SHELL", 10, purple, true))
-            addView(label("When a task overruns, the planner will show the effect on the remaining day and suggest adjustments. It will never silently mark unfinished work as complete.", 12, muted))
+            addView(label("SMART RESCHEDULING", 10, purple, true))
+            addView(label("Unfinished tasks will remain incomplete when a schedule changes.", 12, muted))
         }
         panel {
-            addView(label("NO-FAKE-PROGRESS RULE", 10, accent, true))
-            addView(label("Planned completion, timer-recorded completion and user-confirmed completion will remain separate states.", 13, text))
+            addView(label("PROGRESS RECORDS", 10, accent, true))
+            addView(label("Planned, timer-recorded and user-confirmed completion are separate records.", 13, text))
         }
     }
 
@@ -178,54 +228,85 @@ class MainActivity : Activity() {
         panel {
             addView(label("FOCUS SESSION", 10, accent, true))
             addView(label("Make the next block count.", 22, text, true))
-            addView(label("Timer controls and session history are UI placeholders in this batch.", 12, muted))
-            val timer = label("00:00:00", 38, text, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(18), 0, dp(18)) }
+            addView(label("Use the existing app and website restrictions while studying.", 12, muted))
+            val timer = label("00:00:00", 38, text, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(18), 0, dp(18))
+            }
             addView(timer)
-            action("Start focus timer · shell", true) { shellNotice("Focus timer and session recording will be implemented in a later batch.") }
+            action("Start focus timer", true) { showNotice("Focus timer setup is not available yet.") }
         }
         sectionTitle("FOCUS TOOLS")
         panel {
             addView(label("Pomodoro", 16, text, true))
-            addView(label("Study / short break / long break cycles with custom durations.", 12, muted))
-            action("Configure cycles · shell", false) { shellNotice("Pomodoro configuration is not active yet.") }
+            addView(label("Study, short break and long break cycles.", 12, muted))
+            action("Configure cycles", false) { showNotice("Pomodoro settings are not available yet.") }
         }
         panel {
             addView(label("APP & WEBSITE RESTRICTIONS", 16, text, true))
-            addView(label("Existing tier gates and the restricted study browser remain available.", 12, muted))
+            addView(label("Tier gates and the restricted study browser are enabled through Accessibility.", 12, muted))
             action("Open study browser", true) { startActivity(Intent(this@MainActivity, BrowserActivity::class.java)) }
             action("Manage installed app tiers", false) { picker() }
-            action("Enable accessibility blocking", false) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            action("Accessibility settings", false) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
     }
 
     private fun reports() {
         panel {
-            addView(label("PERFORMANCE OVERVIEW", 10, accent, true))
-            addView(label("Your progress, backed by real records.", 21, text, true))
-            addView(label("Reports will become meaningful after local tracking and planner data are implemented.", 12, muted))
+            addView(label("USAGE OVERVIEW", 10, accent, true))
+            addView(label("App and website activity recorded on this device.", 20, text, true))
+            addView(label("Sessions are stored locally. No activity is sent to an AI service in this version.", 12, muted))
         }
-        sectionTitle("DAILY REPORT", "Shell — no fabricated metrics")
+        sectionTitle("TODAY")
         row {
-            addView(metric("Planned study", "—", "Stage 2/3", accent), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-            addView(metric("Actual study", "—", "Stage 2", purple), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(metric("App usage", formatDuration(UsageTracker.todayAppDuration(this)), "Total tracked time", accent),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(metric("App launches", UsageTracker.todayLaunches(this).toString(), "Recorded sessions", purple),
+                LinearLayout.LayoutParams(0, -2, 1f))
         }
         row {
-            addView(metric("Completion rate", "—", "Stage 2/3", purple), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-            addView(metric("Interruptions", "—", "Stage 2", accent), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(metric("Website sessions", UsageTracker.todaySiteVisits(this).toString(), "Recorded visits", purple),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(metric("Apps used", UsageTracker.topAppsToday(this, 50).size.toString(), "Unique apps", accent),
+                LinearLayout.LayoutParams(0, -2, 1f))
         }
-        sectionTitle("ANALYTICS")
-        listOf(
-            "Planned vs actual study time",
-            "Subject-wise time distribution",
-            "Distraction heatmap and reopening patterns",
-            "Focus stability and recovery time",
-            "Planning accuracy and backlog trends",
-            "Consistency calendar and weekly comparison"
-        ).forEach { item ->
-            panel {
-                addView(label(item, 14, text, true))
-                addView(label("Planned report component · not active", 11, muted))
+
+        sectionTitle("APP USAGE")
+        val totals = UsageTracker.topAppsToday(this, 20)
+        if (totals.isEmpty()) {
+            panel { addView(label("No completed app sessions have been recorded today.", 12, muted)) }
+        } else {
+            totals.forEach { item ->
+                panel {
+                    row {
+                        addView(label(item.label, 13, text, true), LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(label(formatDuration(item.durationMs), 12, accent, true))
+                    }
+                    addView(label("${item.launches} sessions", 10, muted))
+                }
             }
+        }
+
+        sectionTitle("RECENT APP & WEBSITE SESSIONS")
+        val recent = UsageTracker.recentToday(this, 20)
+        if (recent.isEmpty()) {
+            panel { addView(label("No sessions recorded yet.", 12, muted)) }
+        } else {
+            recent.forEach { item ->
+                panel {
+                    row {
+                        addView(label(item.title, 12, text, true), LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(label(formatDuration(item.durationMs), 11, accent, true))
+                    }
+                    addView(label(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.startedAt)), 10, muted))
+                }
+            }
+        }
+
+        sectionTitle("AI SUMMARY PREVIEW", "Only sessions lasting 3 minutes or longer are included")
+        panel {
+            val summary = UsageTracker.aiReadySummaryToday(this)
+            addView(label(summary, 11, text).apply { setTextIsSelectable(true) })
         }
     }
 
@@ -431,7 +512,7 @@ class MainActivity : Activity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private fun shellNotice(message: String) {
+    private fun showNotice(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
