@@ -1,0 +1,1449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VIGIL — Full UI Design System</title>
+  <style>
+    /* =========================================================
+       DESIGN TOKENS (Port directly to Compose / XML / WebView)
+       ========================================================= */
+    :root {
+      /* Backgrounds & Surfaces */
+      --bg-canvas: #080C14;
+      --bg-surface: #101726;
+      --bg-surface-elevated: #151E31;
+      --bg-inset: #0B101B;
+      --bg-nav: rgba(12, 18, 30, 0.92);
+
+      /* Borders & Highlights */
+      --border-subtle: rgba(255, 255, 255, 0.07);
+      --border-strong: rgba(255, 255, 255, 0.13);
+      --border-mint: rgba(94, 234, 212, 0.25);
+      --border-purple: rgba(167, 139, 250, 0.25);
+      --highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+      /* Text Hierarchy */
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --text-muted: #64748B;
+
+      /* Accents */
+      --accent-mint: #5EEAD4;
+      --accent-mint-bright: #6EE7B7;
+      --accent-mint-dim: rgba(94, 234, 212, 0.10);
+      --accent-purple: #A78BFA;
+      --accent-purple-dim: rgba(167, 139, 250, 0.12);
+      --accent-amber: #FBBF24;
+      --accent-amber-dim: rgba(251, 191, 36, 0.10);
+      --accent-rose: #FB7185;
+      --accent-rose-dim: rgba(251, 113, 133, 0.10);
+
+      /* Radii & Spacing */
+      --radius-xl: 20px;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --radius-pill: 999px;
+      --page-pad: 16px;
+    }
+
+    /* =========================================================
+       RESET & FULL-WIDTH LAYOUT
+       ========================================================= */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100vh;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* Full-width responsive shell (no 430px slim cap) */
+    .app-shell {
+      width: 100%;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(94, 234, 212, 0.07) 0%, transparent 45%),
+        radial-gradient(circle at 92% 15%, rgba(167, 139, 250, 0.06) 0%, transparent 42%),
+        var(--bg-canvas);
+      padding: 20px var(--page-pad) 106px;
+    }
+
+    .screen {
+      display: none;
+      width: 100%;
+      flex-direction: column;
+      gap: 22px;
+      animation: fadeIn 0.18s ease-out;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0.4; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =========================================================
+       HEADER
+       ========================================================= */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding-top: 2px;
+    }
+
+    .brand-eyebrow {
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: 0.14em;
+      color: var(--accent-mint);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .page-title {
+      font-size: 28px;
+      font-weight: 750;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+      color: var(--text-primary);
+    }
+
+    .page-subtitle {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+
+    .motto-pill {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      padding: 6px 10px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    /* =========================================================
+       HERO CARDS & SHARED SURFACES
+       ========================================================= */
+    .hero-card {
+      background: linear-gradient(165deg, #141D30 0%, #0F1624 100%);
+      border: 1px solid var(--border-mint);
+      box-shadow:
+        var(--highlight-top),
+        0 14px 32px -12px rgba(0, 0, 0, 0.65);
+      border-radius: var(--radius-xl);
+      padding: 18px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-card::after {
+      content: "";
+      position: absolute;
+      top: -40px;
+      right: -40px;
+      width: 140px;
+      height: 140px;
+      background: radial-gradient(circle, rgba(94, 234, 212, 0.12), transparent 70%);
+      pointer-events: none;
+    }
+
+    .surface-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--highlight-top);
+      border-radius: var(--radius-xl);
+      padding: 18px;
+    }
+
+    .surface-card.compact {
+      border-radius: var(--radius-lg);
+      padding: 15px 16px;
+    }
+
+    .eyebrow-mint {
+      font-size: 10.5px;
+      font-weight: 750;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-mint);
+      margin-bottom: 6px;
+    }
+
+    .eyebrow-purple {
+      font-size: 10.5px;
+      font-weight: 750;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-purple);
+      margin-bottom: 6px;
+    }
+
+    .hero-headline {
+      font-size: 21px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .milestone-date {
+      font-size: 26px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+    }
+
+    .card-body {
+      font-size: 13px;
+      line-height: 1.52;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    /* =========================================================
+       BUTTONS (Visual Shells)
+       ========================================================= */
+    .btn-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .btn-primary {
+      width: 100%;
+      background: linear-gradient(135deg, #6EE7B7 0%, #4ADE80 100%);
+      color: #052E16;
+      border: none;
+      border-radius: var(--radius-md);
+      padding: 13px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      box-shadow: 0 8px 20px -6px rgba(110, 231, 183, 0.42);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: default;
+    }
+
+    .btn-secondary {
+      width: 100%;
+      background: rgba(94, 234, 212, 0.07);
+      border: 1px solid rgba(94, 234, 212, 0.18);
+      border-radius: var(--radius-md);
+      padding: 12px 16px;
+      color: var(--accent-mint);
+      font-size: 13.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: default;
+    }
+
+    .btn-dark {
+      width: 100%;
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 16px;
+      color: var(--text-primary);
+      font-size: 13.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: default;
+    }
+
+    /* =========================================================
+       SECTION HEADINGS
+       ========================================================= */
+    .section-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-header {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .section-title {
+      font-size: 11.5px;
+      font-weight: 750;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .section-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* =========================================================
+       DASHBOARD SPECIFIC
+       ========================================================= */
+    .status-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .status-box {
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+    }
+
+    .status-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+
+    .status-value {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-value.mint { color: var(--accent-mint); }
+    .status-value.purple { color: var(--accent-purple); }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-mint);
+      box-shadow: 0 0 8px var(--accent-mint);
+      flex-shrink: 0;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 11px;
+    }
+
+    .metric-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--highlight-top);
+      border-radius: var(--radius-lg);
+      padding: 14px 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 102px;
+    }
+
+    .metric-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .metric-label {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .metric-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .metric-dash {
+      width: 18px;
+      height: 3.5px;
+      border-radius: 99px;
+      margin: 12px 0;
+    }
+
+    .metric-dash.mint {
+      background: var(--accent-mint);
+      box-shadow: 0 0 10px rgba(94, 234, 212, 0.35);
+    }
+
+    .metric-dash.purple {
+      background: var(--accent-purple);
+      box-shadow: 0 0 10px rgba(167, 139, 250, 0.35);
+    }
+
+    .metric-footer {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .planner-card-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .icon-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: var(--accent-mint-dim);
+      border: 1px solid rgba(94, 234, 212, 0.2);
+      color: var(--accent-mint);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .icon-badge.purple {
+      background: var(--accent-purple-dim);
+      border-color: rgba(167, 139, 250, 0.22);
+      color: var(--accent-purple);
+    }
+
+    .quick-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 11px;
+    }
+
+    .quick-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--highlight-top);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .quick-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .quick-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      display: grid;
+      place-items: center;
+      color: var(--accent-mint);
+    }
+
+    .quick-icon.purple { color: var(--accent-purple); }
+    .chevron { color: var(--text-muted); font-size: 15px; font-weight: 600; }
+
+    .quick-title {
+      font-size: 13.5px;
+      font-weight: 650;
+      color: var(--text-primary);
+      line-height: 1.3;
+      margin-bottom: 3px;
+    }
+
+    .quick-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .accent-left-card {
+      background: linear-gradient(180deg, rgba(16, 23, 38, 0.94) 0%, rgba(11, 16, 27, 0.98) 100%);
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--accent-mint);
+      border-radius: var(--radius-lg);
+      padding: 15px 16px;
+    }
+
+    .accent-left-card.purple {
+      border-left-color: var(--accent-purple);
+    }
+
+    /* =========================================================
+       PLANNER SPECIFIC
+       ========================================================= */
+    .timeline-list {
+      display: flex;
+      flex-direction: column;
+      margin-top: 14px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .timeline-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 13px 4px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .timeline-row:last-child {
+      border-bottom: none;
+      padding-bottom: 2px;
+    }
+
+    .time-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--accent-mint);
+      background: var(--accent-mint-dim);
+      border: 1px solid rgba(94, 234, 212, 0.16);
+      padding: 4px 8px;
+      border-radius: var(--radius-sm);
+      flex-shrink: 0;
+    }
+
+    .slot-label {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      font-weight: 500;
+      flex: 1;
+    }
+
+    .slot-status {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      border: 1px dashed var(--border-strong);
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+    }
+
+    /* =========================================================
+       FOCUS SPECIFIC
+       ========================================================= */
+    .timer-display-box {
+      margin: 20px 0 18px;
+      padding: 20px 14px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      text-align: center;
+    }
+
+    .timer-digits {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 40px;
+      font-weight: 750;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+      text-shadow: 0 0 24px rgba(94, 234, 212, 0.16);
+    }
+
+    .timer-sub {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    /* =========================================================
+       REPORTS SPECIFIC
+       ========================================================= */
+    .analytics-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .analytics-item {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--highlight-top);
+      border-radius: var(--radius-lg);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .analytics-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .analytics-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .analytics-title {
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--text-primary);
+      line-height: 1.3;
+    }
+
+    .analytics-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .shell-pill {
+      font-size: 10px;
+      font-weight: 650;
+      color: var(--text-muted);
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      padding: 4px 8px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* =========================================================
+       SETTINGS SPECIFIC (APP TIERS & CHIPS)
+       ========================================================= */
+    .tier-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--highlight-top);
+      border-radius: var(--radius-lg);
+      padding: 15px 16px;
+    }
+
+    .tier-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .tier-badge {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      text-transform: uppercase;
+    }
+
+    .tier-badge.free {
+      background: var(--accent-mint-dim);
+      color: var(--accent-mint);
+      border: 1px solid rgba(94, 234, 212, 0.22);
+    }
+
+    .tier-badge.t1 {
+      background: var(--accent-amber-dim);
+      color: var(--accent-amber);
+      border: 1px solid rgba(251, 191, 36, 0.22);
+    }
+
+    .tier-badge.t2 {
+      background: var(--accent-purple-dim);
+      color: var(--accent-purple);
+      border: 1px solid rgba(167, 139, 250, 0.22);
+    }
+
+    .tier-badge.t3 {
+      background: var(--accent-rose-dim);
+      color: var(--accent-rose);
+      border: 1px solid rgba(251, 113, 133, 0.22);
+    }
+
+    .app-chip-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 12px;
+    }
+
+    .app-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .app-chip .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-mint);
+    }
+
+    .app-chip.amber .dot { background: var(--accent-amber); }
+    .app-chip.rose .dot { background: var(--accent-rose); }
+
+    /* =========================================================
+       BOTTOM NAVIGATION BAR (FULL WIDTH)
+       ========================================================= */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      width: 100%;
+      background: var(--bg-nav);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-top: 1px solid var(--border-subtle);
+      padding: 8px 10px 14px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      z-index: 100;
+    }
+
+    .nav-item {
+      background: transparent;
+      border: 1px solid transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 7px 4px;
+      border-radius: var(--radius-md);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .nav-item.active {
+      background: rgba(94, 234, 212, 0.11);
+      border-color: rgba(94, 234, 212, 0.20);
+      color: var(--text-primary);
+      font-weight: 650;
+    }
+
+    .nav-item.active svg {
+      color: var(--accent-mint);
+    }
+
+    .nav-item svg {
+      width: 19px;
+      height: 19px;
+      stroke-width: 1.9;
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+
+    <!-- =======================================================
+         1. DASHBOARD SCREEN
+         ======================================================= -->
+    <div id="screen-dashboard" class="screen active">
+      <header class="top-bar">
+        <div>
+          <div class="brand-eyebrow">Vigil</div>
+          <h1 class="page-title">Dashboard</h1>
+          <p class="page-subtitle">Your study command centre</p>
+        </div>
+        <div class="motto-pill">FOCUS • PLAN • IMPROVE</div>
+      </header>
+
+      <section class="hero-card">
+        <div class="eyebrow-mint">Your next milestone</div>
+        <div class="milestone-date">22 January 2027</div>
+        <p class="card-body">JEE preparation lock date</p>
+
+        <div class="status-row">
+          <div class="status-box">
+            <div class="status-label">Focus system</div>
+            <div class="status-value mint">
+              <span class="pulse-dot"></span>
+              ACTIVE
+            </div>
+          </div>
+          <div class="status-box">
+            <div class="status-label">Tracking</div>
+            <div class="status-value purple">STAGE 2</div>
+          </div>
+        </div>
+
+        <div class="btn-stack">
+          <button class="btn-secondary" type="button">
+            Review lock date
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
+        </div>
+      </section>
+
+      <section class="section-group">
+        <div class="section-header">
+          <h2 class="section-title">Today at a glance</h2>
+          <p class="section-sub">Live metrics arrive in Stage 2</p>
+        </div>
+
+        <div class="metrics-grid">
+          <article class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">Study time</span>
+              <span class="metric-icon">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+              </span>
+            </div>
+            <div class="metric-dash mint"></div>
+            <div class="metric-footer">Tracking shell</div>
+          </article>
+
+          <article class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">Plan progress</span>
+              <span class="metric-icon">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+              </span>
+            </div>
+            <div class="metric-dash purple"></div>
+            <div class="metric-footer">Planner shell</div>
+          </article>
+
+          <article class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">App launches</span>
+              <span class="metric-icon">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>
+              </span>
+            </div>
+            <div class="metric-dash purple"></div>
+            <div class="metric-footer">Tracking shell</div>
+          </article>
+
+          <article class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">Focus sessions</span>
+              <span class="metric-icon">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
+              </span>
+            </div>
+            <div class="metric-dash mint"></div>
+            <div class="metric-footer">Focus shell</div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section-group">
+        <div class="section-header">
+          <h2 class="section-title">Your day</h2>
+          <p class="section-sub">The planner interface is ready; scheduling logic is a later batch</p>
+        </div>
+
+        <article class="surface-card">
+          <div class="planner-card-head">
+            <div class="icon-badge">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+            </div>
+            <h3 class="card-title">No schedule loaded</h3>
+          </div>
+          <p class="card-body">
+            Create your daily timetable, subject targets and revision blocks in Planner. Unfinished-task rescheduling is not active yet.
+          </p>
+          <div class="btn-stack">
+            <button class="btn-primary" type="button">
+              Open planner
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <section class="section-group">
+        <div class="section-header">
+          <h2 class="section-title">Quick access</h2>
+        </div>
+
+        <div class="quick-grid">
+          <article class="quick-card">
+            <div class="quick-top">
+              <div class="quick-icon">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+              </div>
+              <span class="chevron">›</span>
+            </div>
+            <div>
+              <div class="quick-title">Open study browser</div>
+              <div class="quick-sub">Approved study websites</div>
+            </div>
+          </article>
+
+          <article class="quick-card">
+            <div class="quick-top">
+              <div class="quick-icon purple">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
+              </div>
+              <span class="chevron">›</span>
+            </div>
+            <div>
+              <div class="quick-title">Manage app tiers</div>
+              <div class="quick-sub">Free · Tier 1 · Tier 2 · Tier 3</div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="accent-left-card">
+        <div class="eyebrow-mint">Stage status</div>
+        <h3 class="card-title">Stage 1 — UI/UX</h3>
+        <p class="card-body">
+          Dashboard, navigation and feature surfaces are being established. Tracking, persistent planner data, analytics and AI are intentionally not represented as completed.
+        </p>
+      </section>
+    </div>
+
+    <!-- =======================================================
+         2. PLANNER SCREEN
+         ======================================================= -->
+    <div id="screen-planner" class="screen">
+      <header class="top-bar">
+        <div>
+          <div class="brand-eyebrow">Vigil</div>
+          <h1 class="page-title">Planner</h1>
+          <p class="page-subtitle">Turn intentions into a realistic schedule</p>
+        </div>
+        <div class="motto-pill">FOCUS • PLAN • IMPROVE</div>
+      </header>
+
+      <section class="hero-card">
+        <div class="eyebrow-mint">Daily planner</div>
+        <h2 class="hero-headline">Build a day you can actually complete.</h2>
+        <p class="card-body">Timetable • subject targets • chapter backlog • revision • deadlines</p>
+        <div class="btn-stack">
+          <button class="btn-primary" type="button">+ Add a task</button>
+        </div>
+      </section>
+
+      <section class="section-group">
+        <div class="section-header">
+          <h2 class="section-title">Schedule</h2>
+          <p class="section-sub">UI shell — no tasks are stored yet</p>
+        </div>
+
+        <article class="surface-card">
+          <div class="planner-card-head">
+            <div class="icon-badge">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            </div>
+            <h3 class="card-title">Your timetable will appear here</h3>
+          </div>
+          <p class="card-body">
+            Time blocks will show planned subject, chapter, estimated duration, priority and completion state.
+          </p>
+
+          <div class="timeline-list">
+            <div class="timeline-row">
+              <span class="time-tag">07:00</span>
+              <span class="slot-label">Morning study block</span>
+              <span class="slot-status">Empty</span>
+            </div>
+            <div class="timeline-row">
+              <span class="time-tag">12:00</span>
+              <span class="slot-label">Afternoon study block</span>
+              <span class="slot-status">Empty</span>
+            </div>
+            <div class="timeline-row">
+              <span class="time-tag">16:00</span>
+              <span class="slot-label">Evening revision</span>
+              <span class="slot-status">Empty</span>
+            </div>
+            <div class="timeline-row">
+              <span class="time-tag">20:00</span>
+              <span class="slot-label">Break / personal time</span>
+              <span class="slot-status">Empty</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="section-group">
+        <div class="section-header">
+          <h2 class="section-title">Backlog &amp; targets</h2>
+        </div>
+
+        <article class="accent-left-card">
+          <div class="eyebrow-mint">Smart rescheduling • shell</div>
+          <p class="card-body">
+            When a task overruns, the planner will show the effect on the remaining day and suggest adjustments. It will never silently mark unfinished work as complete.
+          </p>
+        </article>
+
+        <article class="accent-left-card purple">
+          <div class="eyebrow-purple">No-fake-progress rule</div>
+          <p class="card-body">
+            Planned completion, timer-recorded completion and user-confirmed completion will remain separate states.
+          </p>
+        </article>
+      </section>
+    </div>
+
+    <!-- =======================================================
+         3. FOCUS SCREEN
+         ======================================================= -->
+    <div id="screen-focus" class="screen">
+      <header class="top-bar">
+        <div>
+          <div class="brand-eyebrow">Vigil</div>
+          <h1 class="page-title">Focus</h1>
+          <p class="page-subtitle">Start a focused session and protect your attention</p>
+        </div>
+        <div class="motto-pill">FOCUS • PLAN • IMPROVE</div>
+      </header>
+
+      <section class="hero-card">
+        <div class="eyebrow-mint">Focus session</div>
+        <h2 class="hero-headline">Make the next block count.</h2>
+        <p class="card-body">Timer controls and session history are UI placeholders in this batch.</p>
+
+        <div class="timer-display-box">
+          <div class="timer-digits">00:00:00</div>
+          <div class="timer-sub">Deep work timer • standby</div>
+        </div>
+
+        <button class="btn-primary" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+          Start focus timer • shell
+        </button>
+      </section>
+
+      <section class="section-group">
+        <div class="section-header">
+          <h2 class="section-title">Focus tools</h2>
+        </div>
+
+        <article class="surface-card">
+          <div class="planner-card-head">
+            <div class="icon-badge purple">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            </div>
+            <h3 class="card-title">Pomodoro</h3>
+          </div>
+          <p class="card-body">
+            Study / short break / long break cycles with custom durations.
+          </p>
+          <div class="btn-stack">
+            <button class="btn-dark" type="button">Configure cycles • shell</button>
+          </div>
+        </article>
+
+        <article class="surface-card">
+          <div class="eyebrow-mint">App &amp; website restrictions</div>
+          <p class="card-body">
+            Existing tier gates and the restricted study browser remain available.
+          </p>
+          <div class="btn-stack">
+            <button class="btn-primary" type="button">Open study browser</button>
+            <button class="btn-dark" type="button">Manage installed app tiers</button>
+            <button class="btn-secondary" type="button">Enable accessibility blocking</button>
+          </div>
+        </article>
+      </section>
+    </div>
+
+    <!-- =======================================================
+         4. REPORTS SCREEN
+         ======================================================= -->
+    <div id="screen-reports" class="screen">
+      <header class="top-bar">
+        <div>
+          <div class="brand-eyebrow">Vigil</div>
+          <h1 class="page-title">Reports</h1>
+          <p class="page-subtitle">Understand consistency, not just screen time</p>
+        </div>
+        <div class="motto-pill">FOCUS • PLAN • IMPROVE</div>
+      </header>
+
+      <section class="hero-card">
+        <div class="eyebrow-mint">Performance overview</div>
+        <h2 class="hero-headline">Your progress, backed by real records.</h2>
+        <p class="card-body">
+          Reports will become meaningful after local tracking and planner data are implemented.
+        </p>
+      </section>
+
+      <section class="section-group">
+        <div class="section-header">
+          <h2 class="section-title">Daily report</h2>
+          <p class="section-sub">Shell — no fabricated metrics</p>
+        </div>
+
+        <div class="metrics-grid">
+          <article class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">Planned study</span>
+              <span class="metric-icon">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line></svg>
+              </span>
+            </div>
+            <div class="metric-dash mint"></div>
+            <div class="metric-footer">Stage 2/3</div>
+          </article>
+
+          <article class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">Actual study</span>
+              <span class="metric-icon">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+              </span>
+            </div>
+            <div class="metric-dash purple"></div>
+            <div class="metric-footer">Stage 2</div>
+          </article>
+
+          <article class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">Completion rate</span>
+              <span class="metric-icon">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </span>
+            </div>
+            <div class="metric-dash purple"></div>
+            <div class="metric-footer">Stage 2/3</div>
+          </article>
+
+          <article class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">Interruptions</span>
+              <span class="metric-icon">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+              </span>
+            </div>
+            <div class="metric-dash mint"></div>
+            <div class="metric-footer">Stage 2</div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section-group">
+        <div class="section-header">
+          <h2 class="section-title">Analytics</h2>
+        </div>
+
+        <div class="analytics-list">
+          <article class="analytics-item">
+            <div class="analytics-left">
+              <div class="analytics-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+              </div>
+              <div>
+                <div class="analytics-title">Planned vs actual study time</div>
+                <div class="analytics-sub">Planned report component • not active</div>
+              </div>
+            </div>
+            <span class="shell-pill">Shell</span>
+          </article>
+
+          <article class="analytics-item">
+            <div class="analytics-left">
+              <div class="analytics-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path><path d="M22 12A10 10 0 0 0 12 2v10z"></path></svg>
+              </div>
+              <div>
+                <div class="analytics-title">Subject-wise time distribution</div>
+                <div class="analytics-sub">Planned report component • not active</div>
+              </div>
+            </div>
+            <span class="shell-pill">Shell</span>
+          </article>
+
+          <article class="analytics-item">
+            <div class="analytics-left">
+              <div class="analytics-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+              </div>
+              <div>
+                <div class="analytics-title">Distraction heatmap and reopening patterns</div>
+                <div class="analytics-sub">Planned report component • not active</div>
+              </div>
+            </div>
+            <span class="shell-pill">Shell</span>
+          </article>
+
+          <article class="analytics-item">
+            <div class="analytics-left">
+              <div class="analytics-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+              </div>
+              <div>
+                <div class="analytics-title">Focus stability and recovery time</div>
+                <div class="analytics-sub">Planned report component • not active</div>
+              </div>
+            </div>
+            <span class="shell-pill">Shell</span>
+          </article>
+
+          <article class="analytics-item">
+            <div class="analytics-left">
+              <div class="analytics-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
+              </div>
+              <div>
+                <div class="analytics-title">Planning accuracy and backlog trends</div>
+                <div class="analytics-sub">Planned report component • not active</div>
+              </div>
+            </div>
+            <span class="shell-pill">Shell</span>
+          </article>
+
+          <article class="analytics-item">
+            <div class="analytics-left">
+              <div class="analytics-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+              </div>
+              <div>
+                <div class="analytics-title">Consistency calendar and weekly comparison</div>
+                <div class="analytics-sub">Planned report component • not active</div>
+              </div>
+            </div>
+            <span class="shell-pill">Shell</span>
+          </article>
+        </div>
+      </section>
+    </div>
+
+    <!-- =======================================================
+         5. SETTINGS SCREEN
+         ======================================================= -->
+    <div id="screen-settings" class="screen">
+      <header class="top-bar">
+        <div>
+          <div class="brand-eyebrow">Vigil</div>
+          <h1 class="page-title">Settings</h1>
+          <p class="page-subtitle">Control your study environment</p>
+        </div>
+        <div class="motto-pill">FOCUS • PLAN • IMPROVE</div>
+      </header>
+
+      <section class="hero-card">
+        <div class="eyebrow-mint">Focus configuration</div>
+        <h2 class="hero-headline">Your restrictions stay in place.</h2>
+        <p class="card-body">JEE lock date: 22 Jan 2027</p>
+
+        <div class="btn-stack">
+          <button class="btn-dark" type="button">Set / extend lock date</button>
+          <button class="btn-primary" type="button">Enable app + website blocking</button>
+        </div>
+      </section>
+
+      <section class="section-group">
+        <div class="section-header">
+          <h2 class="section-title">App tiers</h2>
+          <p class="section-sub">Existing gate configuration</p>
+        </div>
+
+        <!-- Free Tier -->
+        <article class="tier-card">
+          <div class="tier-header">
+            <div class="eyebrow-mint" style="margin-bottom:0;">Free tier</div>
+            <span class="tier-badge free">Unrestricted</span>
+          </div>
+          <p class="card-body">Essential apps remain available.</p>
+          <div class="app-chip-grid">
+            <span class="app-chip"><span class="dot"></span>Phone</span>
+            <span class="app-chip"><span class="dot"></span>Phone</span>
+            <span class="app-chip"><span class="dot"></span>Messages</span>
+            <span class="app-chip"><span class="dot"></span>Gmail</span>
+            <span class="app-chip"><span class="dot"></span>WhatsApp</span>
+            <span class="app-chip"><span class="dot"></span>WhatsApp Business</span>
+            <span class="app-chip"><span class="dot"></span>DigiLocker</span>
+            <span class="app-chip"><span class="dot"></span>Drive</span>
+            <span class="app-chip"><span class="dot"></span>Musicolet</span>
+            <span class="app-chip"><span class="dot"></span>Photos</span>
+          </div>
+        </article>
+
+        <!-- Tier 1 -->
+        <article class="tier-card">
+          <div class="tier-header">
+            <div class="eyebrow-mint" style="margin-bottom:0;">Tier 1 • 10-minute session</div>
+            <span class="tier-badge t1">Timed Gate</span>
+          </div>
+          <p class="card-body">Quick accountability gate; each app has its own session.</p>
+          <div class="app-chip-grid">
+            <span class="app-chip amber"><span class="dot"></span>Telegram</span>
+          </div>
+        </article>
+
+        <!-- Tier 2 -->
+        <article class="tier-card">
+          <div class="tier-header">
+            <div class="eyebrow-mint" style="margin-bottom:0;">Tier 2 • 30-layer gate</div>
+            <span class="tier-badge t2">Speech Lock</span>
+          </div>
+          <p class="card-body">Thirty editable layers with read-aloud verification.</p>
+        </article>
+
+        <!-- Tier 3 -->
+        <article class="tier-card">
+          <div class="tier-header">
+            <div class="eyebrow-mint" style="margin-bottom:0;">Tier 3 • Locked</div>
+            <span class="tier-badge t3">Hard Lock</span>
+          </div>
+          <p class="card-body">Blocked until the configured lock date.</p>
+          <div class="app-chip-grid">
+            <span class="app-chip rose"><span class="dot"></span>YouTube</span>
+          </div>
+        </article>
+
+        <div class="btn-stack" style="margin-top:4px;">
+          <button class="btn-primary" type="button">+ Add / move installed apps</button>
+          <button class="btn-dark" type="button">+ Add a distracting website</button>
+        </div>
+      </section>
+
+      <section class="surface-card compact">
+        <div class="eyebrow-mint">Emergency recovery</div>
+        <p class="card-body">
+          Resume monitoring after the emergency pause condition has been cleared.
+        </p>
+        <div class="btn-stack">
+          <button class="btn-secondary" type="button">Resume monitoring</button>
+        </div>
+      </section>
+
+      <section class="accent-left-card purple">
+        <div class="eyebrow-purple">Coming in later batches</div>
+        <p class="card-body">
+          Local tracking database • profile selection • academic profile import • AI provider keys and privacy controls • backup/export
+        </p>
+      </section>
+    </div>
+
+    <!-- =======================================================
+         BOTTOM NAVIGATION BAR (Switches between the 5 screens)
+         ======================================================= -->
+    <nav class="bottom-nav" aria-label="Primary Navigation">
+      <button class="nav-item active" type="button" data-target="screen-dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+          <polyline points="9 22 9 12 15 12 15 22"></polyline>
+        </svg>
+        <span>Dashboard</span>
+      </button>
+
+      <button class="nav-item" type="button" data-target="screen-planner">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="16" y1="2" x2="16" y2="6"></line>
+          <line x1="8" y1="2" x2="8" y2="6"></line>
+          <line x1="3" y1="10" x2="21" y2="10"></line>
+        </svg>
+        <span>Planner</span>
+      </button>
+
+      <button class="nav-item" type="button" data-target="screen-focus">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+        <span>Focus</span>
+      </button>
+
+      <button class="nav-item" type="button" data-target="screen-reports">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="20" x2="18" y2="10"></line>
+          <line x1="12" y1="20" x2="12" y2="4"></line>
+          <line x1="6" y1="20" x2="6" y2="14"></line>
+        </svg>
+        <span>Reports</span>
+      </button>
+
+      <button class="nav-item" type="button" data-target="screen-settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+
+  </main>
+
+  <script>
+    // Minimal tab switcher so you can inspect all 5 screens in one HTML file
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.target).classList.add('active');
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,7 +1,5 @@
 name: Cleanup Actions History Then Build APK
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   actions: write
