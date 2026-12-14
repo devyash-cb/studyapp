@@ -60,7 +60,7 @@ class BrowserActivity : Activity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 address.setText(url.orEmpty())
-                val host = runCatching { Uri.parse(url).host.orEmpty() }.getOrDefault("")
+                val host = runCatching { Uri.parse(url.orEmpty()).host.orEmpty() }.getOrDefault("")
                 if (host.isNotBlank()) UsageTracker.website(this@BrowserActivity, host, packageName)
             }
         }
