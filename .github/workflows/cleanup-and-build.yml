@@ -1,0 +1,49 @@
+name: Cleanup Actions History Then Build APK
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove previous artifacts and workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Deleting existing artifacts..."
+          gh api --paginate "repos/${REPOSITORY}/actions/artifacts" --jq '.artifacts[].id' |
+          while read -r artifact_id; do
+            [ -z "$artifact_id" ] && continue
+            gh api --silent --method DELETE "repos/${REPOSITORY}/actions/artifacts/${artifact_id}" || true
+          done
+
+          echo "Cancelling previous in-progress workflow runs..."
+          gh api --paginate "repos/${REPOSITORY}/actions/runs?per_page=100" --jq '.workflow_runs[] | select(.id != '${CURRENT_RUN_ID}' and (.status == "queued" or .status == "in_progress")) | .id' |
+          while read -r run_id; do
+            [ -z "$run_id" ] && continue
+            gh api --silent --method POST "repos/${REPOSITORY}/actions/runs/${run_id}/cancel" || true
+          done
+
+          sleep 8
+
+          echo "Deleting previous workflow runs..."
+          gh api --paginate "repos/${REPOSITORY}/actions/runs?per_page=100" --jq '.workflow_runs[].id' |
+          while read -r run_id; do
+            [ -z "$run_id" ] && continue
+            if [ "$run_id" != "$CURRENT_RUN_ID" ]; then
+              gh api --silent --method DELETE "repos/${REPOSITORY}/actions/runs/${run_id}" || true
+            fi
+          done
+
+      - name: Start clean APK build after cleanup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: gh workflow run build-apk.yml --repo "${REPOSITORY}" --ref main
