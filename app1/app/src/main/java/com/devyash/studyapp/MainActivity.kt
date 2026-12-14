@@ -294,7 +294,7 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             setImageDrawable(runCatching {
                 packageManager.getApplicationIcon(entry.pkg)
-            }.getOrElse { packageManager.defaultActivityIcon })
+            }.getOrElse { packageManager.getDefaultActivityIcon() })
             contentDescription = entry.label
         }
         chip.addView(icon)
