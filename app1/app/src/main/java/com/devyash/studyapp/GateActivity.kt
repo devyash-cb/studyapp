@@ -1,5 +1,7 @@
 package com.devyash.studyapp
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -44,7 +46,7 @@ class GateActivity:Activity(){
  }
  private fun tierThree(){
   root=base("This app is in Tier 3","It remains blocked until your selected lock date. Open StudyApp to review your settings.")
-  root.addView(Button(this).apply{text="Return";setOnClickListener{finish()}})
+  root.addView(Button(this).apply{text="Return to home";setOnClickListener{startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));finish()}})
   setContentView(root)
  }
  private fun tierTwo(){
@@ -82,6 +84,7 @@ class GateActivity:Activity(){
  }
  private fun LinearLayout.childrenEnabled(enabled:Boolean){for(i in 0 until childCount)getChildAt(i).isEnabled=enabled}
  private fun listenToPrompt(){
+  if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),41);return}
   if(!SpeechRecognizer.isRecognitionAvailable(this)){status.text="Speech recognition unavailable. Use the text fallback.";return}
   recognizer?.destroy();recognizer=SpeechRecognizer.createSpeechRecognizer(this)
   recognizer?.setRecognitionListener(object:RecognitionListener{
@@ -109,6 +112,7 @@ class GateActivity:Activity(){
   val key=if(targetPackage.isBlank())"grant_until" else "grant_until_$targetPackage"
   getSharedPreferences("sessions",0).edit().putLong(key,System.currentTimeMillis()+minutes*60_000L).apply()
  }
+ override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==41&&grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED)listenToPrompt()}
  override fun onStop(){super.onStop();timer?.cancel();recognizer?.cancel()}
  override fun onDestroy(){timer?.cancel();recognizer?.destroy();super.onDestroy()}
 }
