@@ -116,7 +116,9 @@ class MainActivity : Activity() {
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ).orEmpty()
         return enabled.contains(SiteGuardService::class.java.name, ignoreCase = true)
-    }\n\n    private fun pageSubtitle(): String = when (currentPage) {
+    }
+
+    private fun pageSubtitle(): String = when (currentPage) {
         "Dashboard" -> "Your study command centre"
         "Planner" -> "Turn intentions into a realistic schedule"
         "Focus" -> "Start a focused session and protect your attention"
