@@ -22,13 +22,13 @@ class MainActivity : Activity() {
     private lateinit var navHost: LinearLayout
     private var activePanel: LinearLayout? = null
 
-    private val bg = Color.rgb(9, 13, 25)
-    private val surface = Color.rgb(19, 26, 43)
-    private val surface2 = Color.rgb(25, 34, 54)
-    private val text = Color.rgb(241, 245, 255)
-    private val muted = Color.rgb(151, 164, 190)
-    private val accent = Color.rgb(111, 224, 197)
-    private val purple = Color.rgb(164, 147, 255)
+    private val bg = Color.rgb(8, 12, 20)
+    private val surface = Color.rgb(16, 23, 38)
+    private val surface2 = Color.rgb(21, 30, 49)
+    private val text = Color.rgb(248, 250, 252)
+    private val muted = Color.rgb(148, 163, 184)
+    private val accent = Color.rgb(94, 234, 212)
+    private val purple = Color.rgb(167, 139, 250)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -251,7 +251,7 @@ class MainActivity : Activity() {
                 addView(label(names[tier], 11, accent, true))
                 addView(label(descriptions[tier], 12, muted))
                 AppPolicy.all(this@MainActivity).filter { it.tier == tier }.forEach {
-                    addView(label("•  " + it.label, 12, text))
+                    addView(appChip(it), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(7) })
                 }
             }
         }
@@ -275,6 +275,31 @@ class MainActivity : Activity() {
             addView(label("COMING IN LATER BATCHES", 11, accent, true))
             addView(label("Local tracking database • profile selection • academic profile import • AI provider keys and privacy controls • backup/export", 12, muted))
         }
+    }
+
+
+    private fun appChip(entry: AppPolicy.Entry): View {
+        val chip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(9), dp(7), dp(12), dp(7))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(11, 16, 27))
+                cornerRadius = dp(9).toFloat()
+                setStroke(dp(1), Color.argb(28, 255, 255, 255))
+            }
+        }
+        val icon = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(21), dp(21)).apply { marginEnd = dp(8) }
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setImageDrawable(runCatching {
+                packageManager.getApplicationIcon(entry.pkg)
+            }.getOrElse { packageManager.defaultActivityIcon })
+            contentDescription = entry.label
+        }
+        chip.addView(icon)
+        chip.addView(label(entry.label, 12, text))
+        return chip
     }
 
     private fun buildNavigation() {
