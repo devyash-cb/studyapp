@@ -164,7 +164,10 @@ object UsageTracker {
     fun foregroundApp(context: Context, packageName: String) {
         val ignored = packageName.isBlank() || packageName == context.packageName ||
             packageName == "com.android.systemui" ||
-            packageName.contains("launcher", ignoreCase = true)
+            packageName.contains("launcher", ignoreCase = true) ||
+            packageName.contains("inputmethod", ignoreCase = true) ||
+            packageName.contains("keyboard", ignoreCase = true) ||
+            packageName.contains("honeyboard", ignoreCase = true)
         if (ignored) {
             closeAppSession(context)
             closeSiteSession(context)
