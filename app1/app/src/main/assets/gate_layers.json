@@ -1,0 +1,213 @@
+{
+  "version": 1,
+  "description": "Editable 30-layer focus gate. Add, remove or edit layer objects without changing Kotlin code.",
+  "minimumSpeechMatchPercent": 70,
+  "initialPauseSeconds": 10,
+  "maximumPauseSeconds": 60,
+  "layers": [
+    {
+      "type": "statement",
+      "text": "I opened this app for a reason. I should be able to name that reason before I continue."
+    },
+    {
+      "type": "statement",
+      "text": "A quick check can become a long distraction when I have no clear stopping point."
+    },
+    {
+      "type": "statement",
+      "text": "My JEE preparation improves through solved questions, revision and honest test analysis, not endless scrolling."
+    },
+    {
+      "type": "statement",
+      "text": "If I am looking for a break, I should choose a real break instead of pretending a feed is study."
+    },
+    {
+      "type": "question",
+      "text": "How many JEE questions have I attempted independently today?",
+      "options": [
+        {
+          "label": "None yet; I have not started the planned practice.",
+          "addSeconds": 10
+        },
+        {
+          "label": "A few, but I stopped before a meaningful set.",
+          "addSeconds": 6
+        },
+        {
+          "label": "A planned set, with mistakes reviewed.",
+          "addSeconds": 0
+        }
+      ]
+    },
+    {
+      "type": "statement",
+      "text": "A lecture is useful when I know what I am learning and actively take notes or solve along."
+    },
+    {
+      "type": "statement",
+      "text": "Watching another strategy video will not replace the next concrete task on my study list."
+    },
+    {
+      "type": "statement",
+      "text": "I can stop browsing now and return when I have a specific academic question."
+    },
+    {
+      "type": "statement",
+      "text": "My syllabus moves forward when I complete topics and practise them, not when I keep reorganising plans."
+    },
+    {
+      "type": "question",
+      "text": "When did I last complete a timed practice test and review the mistakes?",
+      "options": [
+        {
+          "label": "I have been postponing both the test and its analysis.",
+          "addSeconds": 10
+        },
+        {
+          "label": "I attempted a test but have not properly reviewed it.",
+          "addSeconds": 6
+        },
+        {
+          "label": "Recently, and I have an error list to revise.",
+          "addSeconds": 0
+        }
+      ]
+    },
+    {
+      "type": "statement",
+      "text": "A difficult chapter is a reason to break the work into smaller steps, not to escape into unrelated content."
+    },
+    {
+      "type": "statement",
+      "text": "I do not need to feel motivated before I begin one focused twenty-five minute block."
+    },
+    {
+      "type": "statement",
+      "text": "If I came here for one concept, I should open that lesson and avoid recommendations."
+    },
+    {
+      "type": "statement",
+      "text": "I can tell the difference between a planned study session and passive watching."
+    },
+    {
+      "type": "question",
+      "text": "What is the main reason I am trying to open this app right now?",
+      "options": [
+        {
+          "label": "I am bored, restless or avoiding a task.",
+          "addSeconds": 12
+        },
+        {
+          "label": "I need a specific answer but have not identified it clearly.",
+          "addSeconds": 6
+        },
+        {
+          "label": "I have a specific lesson or question ready.",
+          "addSeconds": 0
+        }
+      ]
+    },
+    {
+      "type": "statement",
+      "text": "The time I spend here should have a clear purpose and a clear end."
+    },
+    {
+      "type": "statement",
+      "text": "My notes, practice questions and error log are more valuable than another recommendation."
+    },
+    {
+      "type": "statement",
+      "text": "I can be honest about a weak study day without insulting myself; the next action still matters."
+    },
+    {
+      "type": "statement",
+      "text": "A short revision session now can make a real difference to what I remember tomorrow."
+    },
+    {
+      "type": "question",
+      "text": "How have I revised formulas and key facts this week?",
+      "options": [
+        {
+          "label": "I have mostly postponed active revision.",
+          "addSeconds": 10
+        },
+        {
+          "label": "I reread notes but did little recall practice.",
+          "addSeconds": 6
+        },
+        {
+          "label": "I tested myself and corrected gaps.",
+          "addSeconds": 0
+        }
+      ]
+    },
+    {
+      "type": "statement",
+      "text": "I am responsible for choosing what happens in the next few minutes."
+    },
+    {
+      "type": "statement",
+      "text": "A planned lecture with a notebook open is different from browsing without a goal."
+    },
+    {
+      "type": "statement",
+      "text": "If I cannot name the exact page, topic or question I need, I should close this app."
+    },
+    {
+      "type": "question",
+      "text": "If I continue browsing for another half hour, what planned task will get pushed back?",
+      "options": [
+        {
+          "label": "A task I already know I am avoiding.",
+          "addSeconds": 12
+        },
+        {
+          "label": "A task that can wait, but I have not checked my schedule.",
+          "addSeconds": 6
+        },
+        {
+          "label": "Nothing; this is a planned study slot with a defined lesson.",
+          "addSeconds": 0
+        }
+      ]
+    },
+    {
+      "type": "statement",
+      "text": "I have already spent enough time deciding whether to focus; I can take the next useful step now."
+    },
+    {
+      "type": "statement",
+      "text": "One completed practice set gives me better feedback than an hour of unplanned browsing."
+    },
+    {
+      "type": "statement",
+      "text": "When the lesson or answer is finished, I should close it instead of following unrelated suggestions."
+    },
+    {
+      "type": "statement",
+      "text": "My goal is consistent progress, not a perfect day or a dramatic promise."
+    },
+    {
+      "type": "question",
+      "text": "What will I do immediately after this gate?",
+      "options": [
+        {
+          "label": "I have no task in mind; I only want to keep browsing.",
+          "addSeconds": 12
+        },
+        {
+          "label": "I will decide after opening the app.",
+          "addSeconds": 6
+        },
+        {
+          "label": "I can name the exact lecture, topic or question now.",
+          "addSeconds": 0
+        }
+      ]
+    },
+    {
+      "type": "statement",
+      "text": "I choose the next action deliberately: learn the specific thing I came for, then return to my plan."
+    }
+  ]
+}

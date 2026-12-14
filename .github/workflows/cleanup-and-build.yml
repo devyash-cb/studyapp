@@ -1,0 +1,68 @@
+name: Cleanup Actions History Then Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove previous artifacts and workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Collecting all artifact IDs..."
+          artifact_ids="$(gh api --paginate "repos/${REPOSITORY}/actions/artifacts" --jq '.artifacts[].id')"
+          while read -r artifact_id; do
+            [ -z "$artifact_id" ] && continue
+            gh api --silent --method DELETE "repos/${REPOSITORY}/actions/artifacts/${artifact_id}" || true
+          done <<< "$artifact_ids"
+
+          echo "Collecting all previous workflow run IDs..."
+          run_ids="$(gh api --paginate "repos/${REPOSITORY}/actions/runs?per_page=100" --jq '.workflow_runs[].id')"
+
+          echo "Cancelling previous active runs..."
+          while read -r run_id; do
+            [ -z "$run_id" ] && continue
+            [ "$run_id" = "$CURRENT_RUN_ID" ] && continue
+            status="$(gh api "repos/${REPOSITORY}/actions/runs/${run_id}" --jq '.status' 2>/dev/null || echo unknown)"
+            if [ "$status" = "queued" ] || [ "$status" = "in_progress" ]; then
+              gh api --silent --method POST "repos/${REPOSITORY}/actions/runs/${run_id}/cancel" || true
+            fi
+          done <<< "$run_ids"
+
+          echo "Waiting until previous runs stop..."
+          while read -r run_id; do
+            [ -z "$run_id" ] && continue
+            [ "$run_id" = "$CURRENT_RUN_ID" ] && continue
+            for attempt in $(seq 1 30); do
+              status="$(gh api "repos/${REPOSITORY}/actions/runs/${run_id}" --jq '.status' 2>/dev/null || echo completed)"
+              [ "$status" != "queued" ] && [ "$status" != "in_progress" ] && break
+              sleep 2
+            done
+            if [ "$status" = "queued" ] || [ "$status" = "in_progress" ]; then
+              echo "Run ${run_id} is still active; refusing to start a competing build."
+              exit 1
+            fi
+          done <<< "$run_ids"
+
+          echo "Deleting previous workflow runs..."
+          while read -r run_id; do
+            [ -z "$run_id" ] && continue
+            [ "$run_id" = "$CURRENT_RUN_ID" ] && continue
+            gh api --silent --method DELETE "repos/${REPOSITORY}/actions/runs/${run_id}" || true
+          done <<< "$run_ids"
+
+      - name: Start APK build only after cleanup completes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: gh workflow run build-apk.yml --repo "${REPOSITORY}" --ref main
