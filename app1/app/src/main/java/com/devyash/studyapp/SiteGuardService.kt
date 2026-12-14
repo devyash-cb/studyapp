@@ -129,6 +129,12 @@ class SiteGuardService : AccessibilityService() {
     }
 
     private fun observeForeground(pkg: String, periodic: Boolean) {
+        if (pkg == "com.android.systemui" ||
+            pkg.contains("inputmethod", ignoreCase = true) ||
+            pkg.contains("keyboard", ignoreCase = true) ||
+            pkg.contains("honeyboard", ignoreCase = true)
+        ) return
+
         if (pkg == packageName) {
             UsageTracker.closeAppSession(this)
             lastApp = ""
