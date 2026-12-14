@@ -76,7 +76,7 @@ private class UsageDatabase(context: Context) :
 
     fun appLaunches(since: Long): Int =
         readableDatabase.rawQuery(
-            "SELECT COUNT(*) FROM app_sessions WHERE ended_ms > ?",
+            "SELECT COUNT(*) FROM app_sessions WHERE started_ms >= ?",
             arrayOf(since.toString())
         ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
@@ -89,11 +89,16 @@ private class UsageDatabase(context: Context) :
     fun topApps(since: Long, limit: Int): List<UsageTotal> {
         val result = mutableListOf<UsageTotal>()
         readableDatabase.rawQuery(
-            """SELECT app_label, SUM(MAX(0, ended_ms - MAX(started_ms, ?))), COUNT(*)
+            """SELECT app_label,
+                      SUM(MAX(0, ended_ms - MAX(started_ms, ?))),
+                      SUM(CASE WHEN started_ms >= ? THEN 1 ELSE 0 END)
                FROM app_sessions WHERE ended_ms > ?
                GROUP BY package_name, app_label
                ORDER BY SUM(MAX(0, ended_ms - MAX(started_ms, ?))) DESC LIMIT ?""",
-            arrayOf(since.toString(), since.toString(), since.toString(), limit.toString())
+            arrayOf(
+                since.toString(), since.toString(), since.toString(),
+                since.toString(), limit.toString()
+            )
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 result.add(UsageTotal(cursor.getString(0), cursor.getLong(1), cursor.getInt(2)))
@@ -251,15 +256,17 @@ object UsageTracker {
         val pkg = prefs.getString(APP_PKG, null)
         if (pkg != null) {
             val label = prefs.getString(APP_LABEL, pkg) ?: pkg
-            val duration = (System.currentTimeMillis() - maxOf(prefs.getLong(APP_START, start), start)).coerceAtLeast(0L)
+            val activeStart = prefs.getLong(APP_START, start)
+            val duration = (System.currentTimeMillis() - maxOf(activeStart, start)).coerceAtLeast(0L)
+            val launchesToday = if (activeStart >= start) 1 else 0
             val existing = items.indexOfFirst { it.label == label }
             if (existing >= 0) {
                 items[existing] = items[existing].copy(
                     durationMs = items[existing].durationMs + duration,
-                    launches = items[existing].launches + 1
+                    launches = items[existing].launches + launchesToday
                 )
             } else {
-                items.add(UsageTotal(label, duration, 1))
+                items.add(UsageTotal(label, duration, launchesToday))
             }
         }
         return items.sortedByDescending { it.durationMs }.take(limit)
