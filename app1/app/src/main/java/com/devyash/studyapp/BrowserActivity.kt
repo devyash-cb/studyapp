@@ -39,7 +39,7 @@ class BrowserActivity:Activity(){
   val host=SitePolicy.normalize(uri.host.orEmpty())
   if(host.isBlank())return false
   val youtube=host=="youtube.com"||host.endsWith(".youtube.com")||host=="youtu.be"
-  if(youtube){val path=uri.path.orEmpty();if(path.startsWith("/shorts")||path=="/"||path.startsWith("/feed")||path.startsWith("/results")){Toast.makeText(this,"YouTube Shorts, feeds and browsing are blocked. Open a specific study video only.",Toast.LENGTH_LONG).show();return false};return path=="/watch"||host=="youtu.be"}
+  if(youtube){val path=uri.path.orEmpty();if(path.startsWith("/shorts")||path=="/"||path.startsWith("/feed")||path.startsWith("/results")||path.startsWith("/@")||path.startsWith("/channel/")){Toast.makeText(this,"YouTube Shorts, feeds, search and channel browsing are blocked. Open a lesson video from an approved study site.",Toast.LENGTH_LONG).show();return false};val source=runCatching{Uri.parse(web.url.orEmpty()).host.orEmpty()}.getOrDefault("");val fromStudy=SitePolicy.isStudy(SitePolicy.normalize(source));return (path=="/watch"||host=="youtu.be")&&fromStudy}
   if(SitePolicy.isBlocked(this,host)){Toast.makeText(this,"This distracting site is blocked.",Toast.LENGTH_LONG).show();return false}
   if(!SitePolicy.isStudy(host)){Toast.makeText(this,"The inbuilt browser is limited to approved study websites.",Toast.LENGTH_LONG).show();return false}
   return true

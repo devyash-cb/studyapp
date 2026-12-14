@@ -19,14 +19,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          echo "Collecting all artifact IDs before deleting..."
+          echo "Collecting all artifact IDs..."
           artifact_ids="$(gh api --paginate "repos/${REPOSITORY}/actions/artifacts" --jq '.artifacts[].id')"
           while read -r artifact_id; do
             [ -z "$artifact_id" ] && continue
             gh api --silent --method DELETE "repos/${REPOSITORY}/actions/artifacts/${artifact_id}" || true
           done <<< "$artifact_ids"
 
-          echo "Collecting previous workflow run IDs..."
+          echo "Collecting all previous workflow run IDs..."
           run_ids="$(gh api --paginate "repos/${REPOSITORY}/actions/runs?per_page=100" --jq '.workflow_runs[].id')"
 
           echo "Cancelling previous active runs..."
@@ -39,10 +39,22 @@ jobs:
             fi
           done <<< "$run_ids"
 
-          echo "Waiting briefly for cancellations..."
-          sleep 15
+          echo "Waiting until previous runs stop..."
+          while read -r run_id; do
+            [ -z "$run_id" ] && continue
+            [ "$run_id" = "$CURRENT_RUN_ID" ] && continue
+            for attempt in $(seq 1 30); do
+              status="$(gh api "repos/${REPOSITORY}/actions/runs/${run_id}" --jq '.status' 2>/dev/null || echo completed)"
+              [ "$status" != "queued" ] && [ "$status" != "in_progress" ] && break
+              sleep 2
+            done
+            if [ "$status" = "queued" ] || [ "$status" = "in_progress" ]; then
+              echo "Run ${run_id} is still active; refusing to start a competing build."
+              exit 1
+            fi
+          done <<< "$run_ids"
 
-          echo "Deleting all previous workflow runs..."
+          echo "Deleting previous workflow runs..."
           while read -r run_id; do
             [ -z "$run_id" ] && continue
             [ "$run_id" = "$CURRENT_RUN_ID" ] && continue
