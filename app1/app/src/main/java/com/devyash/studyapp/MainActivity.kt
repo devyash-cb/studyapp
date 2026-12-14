@@ -20,6 +20,7 @@ class MainActivity : Activity() {
     private var currentPage = "Dashboard"
     private lateinit var pageHost: LinearLayout
     private lateinit var navHost: LinearLayout
+    private var activePanel: LinearLayout? = null
 
     private val bg = Color.rgb(9, 13, 25)
     private val surface = Color.rgb(19, 26, 43)
@@ -110,12 +111,12 @@ class MainActivity : Activity() {
         }
         sectionTitle("TODAY AT A GLANCE", "Live metrics arrive in Stage 2")
         row {
-            metric("Study time", "—", "Tracking shell", accent)
-            metric("Plan progress", "—", "Planner shell", purple)
+            addView(metric("Study time", "—", "Tracking shell", accent), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(metric("Plan progress", "—", "Planner shell", purple), LinearLayout.LayoutParams(0, -2, 1f))
         }
         row {
-            metric("App launches", "—", "Tracking shell", purple)
-            metric("Focus sessions", "—", "Focus shell", accent)
+            addView(metric("App launches", "—", "Tracking shell", purple), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(metric("Focus sessions", "—", "Focus shell", accent), LinearLayout.LayoutParams(0, -2, 1f))
         }
         sectionTitle("YOUR DAY", "The planner interface is ready; scheduling logic is a later batch")
         panel {
@@ -125,10 +126,10 @@ class MainActivity : Activity() {
         }
         sectionTitle("QUICK ACCESS")
         row {
-            shortcut("Open study browser", "Approved study websites") {
-                startActivity(Intent(this, BrowserActivity::class.java))
-            }
-            shortcut("Manage app tiers", "Free · Tier 1 · Tier 2 · Tier 3") { picker() }
+            addView(shortcut("Open study browser", "Approved study websites") {
+                startActivity(Intent(this@MainActivity, BrowserActivity::class.java))
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(shortcut("Manage app tiers", "Free · Tier 1 · Tier 2 · Tier 3") { picker() }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         panel {
             addView(label("STAGE STATUS", 10, accent, true))
@@ -205,12 +206,12 @@ class MainActivity : Activity() {
         }
         sectionTitle("DAILY REPORT", "Shell — no fabricated metrics")
         row {
-            metric("Planned study", "—", "Stage 2/3", accent)
-            metric("Actual study", "—", "Stage 2", purple)
+            addView(metric("Planned study", "—", "Stage 2/3", accent), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(metric("Actual study", "—", "Stage 2", purple), LinearLayout.LayoutParams(0, -2, 1f))
         }
         row {
-            metric("Completion rate", "—", "Stage 2/3", purple)
-            metric("Interruptions", "—", "Stage 2", accent)
+            addView(metric("Completion rate", "—", "Stage 2/3", purple), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(metric("Interruptions", "—", "Stage 2", accent), LinearLayout.LayoutParams(0, -2, 1f))
         }
         sectionTitle("ANALYTICS")
         listOf(
@@ -317,6 +318,9 @@ class MainActivity : Activity() {
         }
         val params = LinearLayout.LayoutParams(-1, -2)
         params.bottomMargin = dp(10)
+        activePanel = box
+        box.build()
+        activePanel = null
         pageHost.addView(box, params)
     }
 
@@ -328,7 +332,7 @@ class MainActivity : Activity() {
         }
         val params = LinearLayout.LayoutParams(-1, -2)
         params.bottomMargin = dp(9)
-        pageHost.addView(line, params)
+        (activePanel ?: pageHost).addView(line, params)
     }
 
     private fun metric(title: String, value: String, note: String, color: Int): View {
@@ -373,18 +377,12 @@ class MainActivity : Activity() {
         }
         val params = LinearLayout.LayoutParams(-1, -2)
         params.topMargin = dp(9)
-        addViewToCurrentPanel(view, params)
-    }
-
-    private fun addViewToCurrentPanel(view: View, params: LinearLayout.LayoutParams) {
-        // Actions are appended to the most recently created panel.
-        val panel = pageHost.getChildAt(pageHost.childCount - 1)
-        if (panel is LinearLayout) panel.addView(view, params) else pageHost.addView(view, params)
+        (activePanel ?: pageHost).addView(view, params)
     }
 
     private fun divider() {
         val line = View(this).apply { setBackgroundColor(Color.rgb(43, 54, 77)) }
-        pageHost.addView(line, LinearLayout.LayoutParams(-1, dp(1)).apply {
+        (activePanel ?: pageHost).addView(line, LinearLayout.LayoutParams(-1, dp(1)).apply {
             topMargin = dp(6)
             bottomMargin = dp(6)
         })
