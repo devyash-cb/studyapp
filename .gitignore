@@ -7,5 +7,7 @@ local.properties
 # Never commit signing material or credentials
 *.jks
 *.keystore
+*.p12
+*.pfx
 keystore.properties
 signing.properties
