@@ -65,7 +65,9 @@ class SiteGuardService : AccessibilityService() {
         val pkg = event.packageName?.toString().orEmpty()
         if (pkg.isBlank()) return
 
-        observeForeground(pkg, false)
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            observeForeground(pkg, false)
+        }
 
         if (pkg !in browserPackages) {
             lastBlocked = ""
@@ -126,7 +128,7 @@ class SiteGuardService : AccessibilityService() {
         if (tier == 3 && AppPolicy.active(this) && lastApp != pkg) {
             launchGate(3, pkg)
         } else if ((tier == 1 || tier == 2) && !valid &&
-            (lastApp != pkg || previousGrantValid || (periodic && now - lastGateAt >= 60_000L))
+            (lastApp != pkg || previousGrantValid || periodic)
         ) {
             launchGate(tier, pkg)
         }
