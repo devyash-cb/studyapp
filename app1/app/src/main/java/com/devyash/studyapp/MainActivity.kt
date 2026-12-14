@@ -105,7 +105,18 @@ class MainActivity : Activity() {
         buildNavigation()
     }
 
-    override fun onResume() {\n        super.onResume()\n        UsageTracker.closeSiteSession(this)\n    }\n\n    private fun trackingEnabled(): Boolean {\n        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()\n        return enabled.contains(SiteGuardService::class.java.name, ignoreCase = true)\n    }\n\n    private fun pageSubtitle(): String = when (currentPage) {
+    override fun onResume() {
+        super.onResume()
+        UsageTracker.closeSiteSession(this)
+    }
+
+    private fun trackingEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        return enabled.contains(SiteGuardService::class.java.name, ignoreCase = true)
+    }\n\n    private fun pageSubtitle(): String = when (currentPage) {
         "Dashboard" -> "Your study command centre"
         "Planner" -> "Turn intentions into a realistic schedule"
         "Focus" -> "Start a focused session and protect your attention"
