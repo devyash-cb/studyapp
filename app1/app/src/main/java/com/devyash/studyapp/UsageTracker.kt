@@ -1,0 +1,290 @@
+package com.devyash.studyapp
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+data class UsageTotal(val label: String, val durationMs: Long, val launches: Int)
+data class UsageActivity(val title: String, val durationMs: Long, val startedAt: Long, val kind: String)
+
+private class UsageDatabase(context: Context) :
+    SQLiteOpenHelper(context.applicationContext, "vigil_usage.db", null, 1) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE app_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                package_name TEXT NOT NULL,
+                app_label TEXT NOT NULL,
+                started_ms INTEGER NOT NULL,
+                ended_ms INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL
+            )"""
+        )
+        db.execSQL(
+            """CREATE TABLE site_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                domain TEXT NOT NULL,
+                browser_package TEXT NOT NULL,
+                started_ms INTEGER NOT NULL,
+                ended_ms INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL
+            )"""
+        )
+        db.execSQL("CREATE INDEX app_sessions_started ON app_sessions(started_ms)")
+        db.execSQL("CREATE INDEX site_sessions_started ON site_sessions(started_ms)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+
+    fun addApp(pkg: String, label: String, start: Long, end: Long) {
+        val duration = (end - start).coerceAtLeast(0L)
+        if (duration < 1_000L) return
+        val values = ContentValues().apply {
+            put("package_name", pkg)
+            put("app_label", label)
+            put("started_ms", start)
+            put("ended_ms", end)
+            put("duration_ms", duration)
+        }
+        writableDatabase.insert("app_sessions", null, values)
+    }
+
+    fun addSite(domain: String, browser: String, start: Long, end: Long) {
+        val duration = (end - start).coerceAtLeast(0L)
+        if (duration < 1_000L) return
+        val values = ContentValues().apply {
+            put("domain", domain)
+            put("browser_package", browser)
+            put("started_ms", start)
+            put("ended_ms", end)
+            put("duration_ms", duration)
+        }
+        writableDatabase.insert("site_sessions", null, values)
+    }
+
+    fun appDuration(since: Long): Long =
+        readableDatabase.rawQuery(
+            "SELECT COALESCE(SUM(duration_ms),0) FROM app_sessions WHERE ended_ms > ?",
+            arrayOf(since.toString())
+        ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+
+    fun appLaunches(since: Long): Int =
+        readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM app_sessions WHERE started_ms >= ?",
+            arrayOf(since.toString())
+        ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
+    fun siteVisits(since: Long): Int =
+        readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM site_sessions WHERE started_ms >= ?",
+            arrayOf(since.toString())
+        ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
+    fun topApps(since: Long, limit: Int): List<UsageTotal> {
+        val result = mutableListOf<UsageTotal>()
+        readableDatabase.rawQuery(
+            """SELECT app_label, SUM(duration_ms), COUNT(*)
+               FROM app_sessions WHERE ended_ms > ?
+               GROUP BY package_name, app_label
+               ORDER BY SUM(duration_ms) DESC LIMIT ?""",
+            arrayOf(since.toString(), limit.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result.add(UsageTotal(cursor.getString(0), cursor.getLong(1), cursor.getInt(2)))
+            }
+        }
+        return result
+    }
+
+    fun recent(since: Long, limit: Int): List<UsageActivity> {
+        val result = mutableListOf<UsageActivity>()
+        readableDatabase.rawQuery(
+            """SELECT title, duration_ms, started_ms, kind FROM (
+                 SELECT 'Opened ' || app_label AS title, duration_ms, started_ms, 'app' AS kind
+                 FROM app_sessions WHERE ended_ms > ?
+                 UNION ALL
+                 SELECT domain AS title, duration_ms, started_ms, 'site' AS kind
+                 FROM site_sessions WHERE ended_ms > ?
+               ) ORDER BY started_ms DESC LIMIT ?""",
+            arrayOf(since.toString(), since.toString(), limit.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result.add(UsageActivity(cursor.getString(0), cursor.getLong(1), cursor.getLong(2), cursor.getString(3)))
+            }
+        }
+        return result
+    }
+
+    fun aiSummary(start: Long, end: Long): String {
+        val rows = mutableListOf<UsageActivity>()
+        readableDatabase.rawQuery(
+            """SELECT title, duration_ms, started_ms, kind FROM (
+                 SELECT 'Opened ' || app_label AS title, duration_ms, started_ms, 'app' AS kind
+                 FROM app_sessions WHERE started_ms < ? AND ended_ms >= ?
+                 UNION ALL
+                 SELECT domain AS title, duration_ms, started_ms, 'site' AS kind
+                 FROM site_sessions WHERE started_ms < ? AND ended_ms >= ?
+               ) WHERE duration_ms >= 180000 ORDER BY started_ms ASC""",
+            arrayOf(end.toString(), start.toString(), end.toString(), start.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows.add(UsageActivity(cursor.getString(0), cursor.getLong(1), cursor.getLong(2), cursor.getString(3)))
+            }
+        }
+        if (rows.isEmpty()) return "No app or website session of 3 minutes or longer in this period."
+        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+        return rows.joinToString("\n") {
+            "${timeFormat.format(Date(it.startedAt))}  ${it.title} — ${formatDuration(it.durationMs)}"
+        }
+    }
+}
+
+object UsageTracker {
+    private const val STATE = "usage_active"
+    private const val APP_PKG = "app_package"
+    private const val APP_LABEL = "app_label"
+    private const val APP_START = "app_start"
+    private const val SITE_DOMAIN = "site_domain"
+    private const val SITE_BROWSER = "site_browser"
+    private const val SITE_START = "site_start"
+
+    @Volatile private var database: UsageDatabase? = null
+
+    private fun db(context: Context): UsageDatabase =
+        database ?: synchronized(this) {
+            database ?: UsageDatabase(context).also { database = it }
+        }
+
+    fun foregroundApp(context: Context, packageName: String) {
+        if (packageName.isBlank() || packageName == context.packageName) {
+            closeAppSession(context)
+            closeSiteSession(context)
+            return
+        }
+        val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
+        if (prefs.getString(APP_PKG, "") == packageName) return
+        closeAppSession(context)
+        closeSiteSession(context)
+        val label = runCatching {
+            context.packageManager.getApplicationLabel(
+                context.packageManager.getApplicationInfo(packageName, 0)
+            ).toString()
+        }.getOrDefault(packageName)
+        prefs.edit()
+            .putString(APP_PKG, packageName)
+            .putString(APP_LABEL, label)
+            .putLong(APP_START, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun website(context: Context, rawDomain: String, browserPackage: String) {
+        val domain = rawDomain.lowercase(Locale.ROOT).removePrefix("www.").trim().trimEnd('.')
+        if (domain.isBlank() || !domain.contains('.')) return
+        val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
+        if (prefs.getString(SITE_DOMAIN, "") == domain &&
+            prefs.getString(SITE_BROWSER, "") == browserPackage
+        ) return
+        closeSiteSession(context)
+        prefs.edit()
+            .putString(SITE_DOMAIN, domain)
+            .putString(SITE_BROWSER, browserPackage)
+            .putLong(SITE_START, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun closeAppSession(context: Context) {
+        val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
+        val pkg = prefs.getString(APP_PKG, null) ?: return
+        val label = prefs.getString(APP_LABEL, pkg) ?: pkg
+        val start = prefs.getLong(APP_START, 0L)
+        db(context).addApp(pkg, label, start, System.currentTimeMillis())
+        prefs.edit().remove(APP_PKG).remove(APP_LABEL).remove(APP_START).apply()
+    }
+
+    fun closeSiteSession(context: Context) {
+        val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
+        val domain = prefs.getString(SITE_DOMAIN, null) ?: return
+        val browser = prefs.getString(SITE_BROWSER, "") ?: ""
+        val start = prefs.getLong(SITE_START, 0L)
+        db(context).addSite(domain, browser, start, System.currentTimeMillis())
+        prefs.edit().remove(SITE_DOMAIN).remove(SITE_BROWSER).remove(SITE_START).apply()
+    }
+
+    fun todayAppDuration(context: Context): Long {
+        val start = dayStart()
+        val stored = db(context).appDuration(start)
+        val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
+        val activeStart = prefs.getLong(APP_START, 0L)
+        return stored + if (activeStart > 0L) (System.currentTimeMillis() - maxOf(activeStart, start)).coerceAtLeast(0L) else 0L
+    }
+
+    fun todayLaunches(context: Context): Int {
+        val start = dayStart()
+        val stored = db(context).appLaunches(start)
+        val activeStart = context.getSharedPreferences(STATE, Context.MODE_PRIVATE).getLong(APP_START, 0L)
+        return stored + if (activeStart >= start) 1 else 0
+    }
+
+    fun todaySiteVisits(context: Context): Int {
+        val start = dayStart()
+        val stored = db(context).siteVisits(start)
+        val activeStart = context.getSharedPreferences(STATE, Context.MODE_PRIVATE).getLong(SITE_START, 0L)
+        return stored + if (activeStart >= start) 1 else 0
+    }
+
+    fun topAppsToday(context: Context, limit: Int = 5): List<UsageTotal> {
+        val start = dayStart()
+        val items = db(context).topApps(start, limit).toMutableList()
+        val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
+        val pkg = prefs.getString(APP_PKG, null)
+        if (pkg != null) {
+            val label = prefs.getString(APP_LABEL, pkg) ?: pkg
+            val duration = (System.currentTimeMillis() - maxOf(prefs.getLong(APP_START, start), start)).coerceAtLeast(0L)
+            val existing = items.indexOfFirst { it.label == label }
+            if (existing >= 0) items[existing] = items[existing].copy(durationMs = items[existing].durationMs + duration)
+            else items.add(UsageTotal(label, duration, 1))
+        }
+        return items.sortedByDescending { it.durationMs }.take(limit)
+    }
+
+    fun recentToday(context: Context, limit: Int = 12): List<UsageActivity> {
+        val start = dayStart()
+        val items = db(context).recent(start, limit).toMutableList()
+        val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        prefs.getString(APP_PKG, null)?.let {
+            items.add(UsageActivity("Opened ${prefs.getString(APP_LABEL, it)}", now - prefs.getLong(APP_START, now), prefs.getLong(APP_START, now), "app"))
+        }
+        prefs.getString(SITE_DOMAIN, null)?.let {
+            items.add(UsageActivity(it, now - prefs.getLong(SITE_START, now), prefs.getLong(SITE_START, now), "site"))
+        }
+        return items.sortedByDescending { it.startedAt }.take(limit)
+    }
+
+    fun aiReadySummaryToday(context: Context): String = db(context).aiSummary(dayStart(), System.currentTimeMillis())
+
+    private fun dayStart(): Long = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+}
+
+fun formatDuration(durationMs: Long): String {
+    val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return when {
+        hours > 0 -> "${hours}h ${minutes}m"
+        minutes > 0 -> "${minutes}m ${seconds}s"
+        else -> "${seconds}s"
+    }
+}
