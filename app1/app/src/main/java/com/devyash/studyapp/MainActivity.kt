@@ -51,7 +51,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        top.addView(label("STUDYAPP", 12, accent, true), LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(label("VIGIL", 12, accent, true), LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(label("FOCUS • PLAN • IMPROVE", 9, muted, true))
         header.addView(top)
         header.addView(label(currentPage, 27, text, true).apply { setPadding(0, dp(8), 0, dp(2)) })
