@@ -16,7 +16,7 @@ Native Android focus, app-accountability and study-planning app.
 - Tracking represents the focused foreground app. Android does not expose reliable per-app time apportionment for two simultaneously visible split-screen apps through this Accessibility-only design.
 - Picture-in-picture overlays and some Recents transitions may report the underlying focused app rather than the floating video app. Do not treat those cases as exact per-app accounting.
 - Browser domain detection depends on what the browser exposes to Accessibility.
-- Vigil does not capture screenshots or keystrokes and does not run continuous microphone recording. Tier 2's optional **Read aloud** button activates Android speech recognition only while the user invokes that check; Vigil does not save audio recordings.
+- Vigil does not capture screenshots or keystrokes and does not run continuous microphone recording. Tier 2's optional **Read aloud** button activates Android speech recognition only while the user invokes that check; Vigil does not save audio recordings. The configured Android speech-recognition service may process live audio according to the device's own service and privacy settings.
 
 ### Planner
 - Planner tasks are stored locally and can be grouped by lectures, notes, question practice, short notes, revision, tests, analysis, assignments and other.
