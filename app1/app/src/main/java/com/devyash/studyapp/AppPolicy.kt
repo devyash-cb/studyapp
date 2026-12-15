@@ -51,10 +51,13 @@ object AppPolicy {
         return seeded
     }
 
-    private fun isLaunchable(context: Context, packageName: String): Boolean {
-        if (packageName == context.packageName) return false
-        val intent = context.packageManager.getLaunchIntentForPackage(packageName)
-        return intent != null && intent.component != null
+    @Suppress("DEPRECATION")
+    private fun installedPackages(context: Context): Set<String> {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return context.packageManager.queryIntentActivities(launcher, 0)
+            .mapNotNull { it.activityInfo?.packageName }
+            .filter { it != context.packageName }
+            .toSet()
     }
 
     /** Defaults remain stored if an app is temporarily absent; only installed launchable apps are shown. */
@@ -94,22 +97,13 @@ object AppPolicy {
     fun active(context: Context) = end(context) > System.currentTimeMillis()
 
     @Suppress("DEPRECATION")
-    private fun installedPackages(context: Context): Set<String> {
-        val pm = context.packageManager
-        return pm.getInstalledApplications(PackageManager.GET_META_DATA)
-            .asSequence()
-            .map { it.packageName }
-            .filter { isLaunchable(context, it) }
-            .toSet()
-    }
-
-    @Suppress("DEPRECATION")
     fun installed(context: Context): List<Entry> {
         val pm = context.packageManager
+        val launchable = installedPackages(context)
         val configured = readStored(context).associateBy { it.pkg }
         return pm.getInstalledApplications(PackageManager.GET_META_DATA)
             .asSequence()
-            .filter { isLaunchable(context, it.packageName) }
+            .filter { it.packageName in launchable }
             .map { app ->
                 val pkg = app.packageName
                 val existing = configured[pkg]
