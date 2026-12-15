@@ -344,7 +344,7 @@ class MainActivity : Activity() {
             return EditText(this).apply {
                 hint = hintText
                 setSingleLine(hintText != "Notes")
-                inputType = inputType
+                this.inputType = inputType
                 setTextColor(this@MainActivity.text)
                 setHintTextColor(this@MainActivity.muted)
             }.also { form.addView(it) }
