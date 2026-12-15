@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.os.Bundle
 import android.provider.Settings
 import android.graphics.Color
@@ -11,16 +14,23 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.Gravity
+import android.widget.PopupWindow
 import android.widget.*
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 class MainActivity : Activity() {
     private var currentPage = "Dashboard"
     private lateinit var pageHost: LinearLayout
     private lateinit var navHost: LinearLayout
     private var activePanel: LinearLayout? = null
+    private var drawerAnchor: View? = null
+    private var drawer: PopupWindow? = null
+    private val plannerImportRequest = 41
 
     private val bg = Color.rgb(8, 12, 20)
     private val surface = Color.rgb(16, 23, 38)
@@ -57,6 +67,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val menuButton = label("☰", 23, text, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(7), dp(5), dp(12), dp(5))
+            contentDescription = "Open navigation menu"
+            setOnClickListener { showDrawer(this) }
+        }
+        drawerAnchor = menuButton
+        top.addView(menuButton, LinearLayout.LayoutParams(dp(42), dp(42)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -100,6 +118,7 @@ class MainActivity : Activity() {
             "Planner" -> planner()
             "Focus" -> focus()
             "Reports" -> reports()
+            "AI Studio" -> aiStudio()
             else -> settings()
         }
         buildNavigation()
@@ -120,9 +139,10 @@ class MainActivity : Activity() {
 
     private fun pageSubtitle(): String = when (currentPage) {
         "Dashboard" -> "Your study command centre"
-        "Planner" -> "Turn intentions into a realistic schedule"
-        "Focus" -> "Start a focused session and protect your attention"
+        "Planner" -> "Plan lectures, practice, revision and tests"
+        "Focus" -> "Protect your attention one session at a time"
         "Reports" -> "Understand consistency, not just screen time"
+        "AI Studio" -> "A private workspace for future AI assistance"
         else -> "Control your study environment"
     }
 
@@ -200,41 +220,268 @@ class MainActivity : Activity() {
     }
 
     private fun planner() {
+        val tasks = PlannerStore.all(this)
+        val pending = tasks.count { it.status != "completed" }
+        val completed = tasks.count { it.status == "completed" }
+        val minutes = tasks.filter { it.status != "completed" }.sumOf { it.plannedMinutes }
+
         panel {
-            addView(label("DAILY PLANNER", 10, accent, true))
-            addView(label("Build a day you can actually complete.", 21, text, true))
-            addView(label("Timetable • subject targets • chapter backlog • revision • deadlines", 12, muted))
-            action("＋ Add a task", true) { showNotice("Task entry is not available yet.") }
+            addView(label("YOUR STUDY PLAN", 10, accent, true))
+            addView(label("Make progress visible.", 24, text, true).apply {
+                setPadding(0, dp(5), 0, dp(4))
+            })
+            addView(label("A practical backlog for lectures, notes, practice, revision and tests.", 12, muted))
+            row {
+                addView(metric("Pending", pending.toString(), "Tasks to work on", purple),
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(7) })
+                addView(metric("Completed", completed.toString(), "Marked by you", accent),
+                    LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            addView(label("$minutes planned minutes remaining", 11, muted))
+            action("＋ Create a task", true) { showTaskEditor() }
+            action("Import planner JSON", false) { importPlannerJson() }
         }
-        sectionTitle("SCHEDULE")
-        panel {
-            addView(label("Your timetable", 16, text, true))
-            addView(label("Add study blocks and revision sessions here when planner editing is available.", 12, muted))
-            val slots = listOf("Morning study block", "Afternoon study block", "Evening revision", "Break / personal time")
-            slots.forEachIndexed { index, name ->
-                row {
-                    addView(label(listOf("07:00", "12:00", "16:00", "20:00")[index], 11, accent, true),
-                        LinearLayout.LayoutParams(dp(58), -2))
-                    addView(label(name, 13, muted))
-                    addView(label("—", 13, muted, true),
-                        LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
+
+        sectionTitle("BACKLOG", "Tasks stay on this device until you choose to export them")
+        if (tasks.isEmpty()) {
+            panel {
+                addView(label("Your planner is ready.", 17, text, true))
+                addView(label("Start with one concrete task. You can organise it by subject, chapter and study activity.", 12, muted))
+                action("Add your first task", true) { showTaskEditor() }
+            }
+        } else {
+            val categoryLabels = mapOf(
+                "lecture" to "Lectures", "notes" to "Notes",
+                "question_practice" to "Question practice", "short_notes" to "Short notes",
+                "revision" to "Revision", "test" to "Tests", "analysis" to "Test analysis",
+                "assignment" to "Assignments", "other" to "Other"
+            )
+            tasks.groupBy { it.category }.forEach { (category, grouped) ->
+                sectionTitle(categoryLabels[category] ?: category.replace('_', ' ').uppercase(),
+                    "${grouped.size} task${if (grouped.size == 1) "" else "s"}")
+                grouped.forEach { task ->
+                    panel {
+                        row {
+                            addView(label(task.title, 15, text, true),
+                                LinearLayout.LayoutParams(0, -2, 1f))
+                            addView(label(
+                                when (task.status) {
+                                    "completed" -> "DONE"
+                                    "in_progress" -> "IN PROGRESS"
+                                    else -> "PENDING"
+                                }, 9, if (task.status == "completed") accent else purple, true
+                            ))
+                        }
+                        val contextLine = listOf(task.subject, task.chapter).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (contextLine.isNotBlank()) addView(label(contextLine, 11, muted))
+                        addView(label(
+                            listOf(task.plannedDate.ifBlank { "No date" }, "${task.plannedMinutes} min",
+                                "Priority ${task.priority}").joinToString("  •  "),
+                            10, muted
+                        ))
+                        if (task.category == "test" && task.testScore != null && task.testMaximum != null) {
+                            val percent = if (task.testMaximum > 0) task.testScore / task.testMaximum * 100.0 else 0.0
+                            addView(label("Score: ${task.testScore}/${task.testMaximum}  ·  ${"%.1f".format(Locale.getDefault(), percent)}%",
+                                12, accent, true))
+                        }
+                        if (task.notes.isNotBlank()) addView(label(task.notes, 11, muted))
+                        row {
+                            val nextStatus = if (task.status == "completed") "pending" else "completed"
+                            addView(label(if (task.status == "completed") "Reopen" else "Mark done", 11, accent, true).apply {
+                                setPadding(dp(8), dp(8), dp(12), dp(8))
+                                setOnClickListener {
+                                    PlannerStore.update(this@MainActivity, task.copy(status = nextStatus))
+                                    render()
+                                }
+                            })
+                            if (task.category == "test") {
+                                addView(label("Record marks", 11, purple, true).apply {
+                                    setPadding(dp(8), dp(8), dp(12), dp(8))
+                                    setOnClickListener { recordTestMarks(task) }
+                                })
+                            }
+                            addView(label("Delete", 11, muted, true).apply {
+                                setPadding(dp(8), dp(8), dp(8), dp(8))
+                                setOnClickListener {
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setMessage("Delete this planner task?")
+                                        .setNegativeButton("Cancel", null)
+                                        .setPositiveButton("Delete") { _, _ ->
+                                            PlannerStore.remove(this@MainActivity, task.id)
+                                            render()
+                                        }.show()
+                                }
+                            })
+                        }
+                    }
                 }
-                divider()
             }
         }
-        sectionTitle("BACKLOG & TARGETS")
-        row {
-            metric("Pending tasks", "—", "No tasks entered", purple)
-            metric("Due soon", "—", "No deadlines entered", accent)
+        panel {
+            addView(label("PLANNER DATA", 10, accent, true))
+            addView(label("Import a JSON plan generated by an AI assistant or prepared manually. Review it before importing. Test marks and completion are always recorded by you.", 12, muted))
+            action("View AI JSON schema", false) {
+                copyText("Vigil planner schema", "See app/src/main/assets/AI_BACKLOG_SCHEMA.md for the version 1 JSON contract.")
+            }
+        }
+    }
+
+    private fun showTaskEditor() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        fun field(hintText: String, inputType: Int = android.text.InputType.TYPE_CLASS_TEXT): EditText {
+            return EditText(this).apply {
+                hint = hintText
+                setSingleLine(hintText != "Notes")
+                inputType = inputType
+                setTextColor(text)
+                setHintTextColor(muted)
+            }.also { form.addView(it) }
+        }
+        val titleInput = field("Task title")
+        val subjectInput = field("Subject (optional)")
+        val chapterInput = field("Chapter / topic (optional)")
+        val category = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                PlannerStore.categories.map { it.replace('_', ' ').replaceFirstChar { ch -> ch.uppercase() } })
+        }
+        form.addView(category)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+        val dateInput = field("Planned date (YYYY-MM-DD)").apply { setText(today) }
+        val minutesInput = field("Planned minutes", android.text.InputType.TYPE_CLASS_NUMBER).apply { setText("45") }
+        val priorityInput = field("Priority (1–3)", android.text.InputType.TYPE_CLASS_NUMBER).apply { setText("2") }
+        val notesInput = field("Notes")
+        AlertDialog.Builder(this)
+            .setTitle("New study task")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val titleValue = titleInput.text.toString().trim()
+                        val minutes = minutesInput.text.toString().toIntOrNull() ?: 45
+                        val priority = priorityInput.text.toString().toIntOrNull() ?: 2
+                        if (titleValue.isBlank()) {
+                            titleInput.error = "Enter a task title"
+                            return@setOnClickListener
+                        }
+                        if (minutes !in 1..1440 || priority !in 1..3) {
+                            Toast.makeText(this, "Minutes must be 1–1440 and priority 1–3.", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        val categoryId = PlannerStore.categories[category.selectedItemPosition]
+                        PlannerStore.add(this, PlannerStore.newTask(
+                            titleValue, subjectInput.text.toString(), chapterInput.text.toString(),
+                            categoryId, dateInput.text.toString(), minutes, priority, notesInput.text.toString()
+                        ))
+                        dialog.dismiss()
+                        render()
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun recordTestMarks(task: StudyTask) {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val score = EditText(this).apply {
+            hint = "Marks obtained"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        val maximum = EditText(this).apply {
+            hint = "Maximum marks"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        form.addView(score); form.addView(maximum)
+        AlertDialog.Builder(this).setTitle("Record test result").setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val got = score.text.toString().toDoubleOrNull()
+                val total = maximum.text.toString().toDoubleOrNull()
+                if (got == null || total == null || total <= 0 || got < 0 || got > total) {
+                    Toast.makeText(this, "Enter valid marks (obtained cannot exceed maximum).", Toast.LENGTH_LONG).show()
+                } else {
+                    PlannerStore.update(this, task.copy(testScore = got, testMaximum = total))
+                    render()
+                }
+            }.show()
+    }
+
+    private fun importPlannerJson() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+        }
+        startActivityForResult(intent, plannerImportRequest)
+    }
+
+    @Deprecated("Deprecated in Android API; retained for minSdk 26 compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != plannerImportRequest || resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        runCatching {
+            contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: error("Could not read the selected file.")
+        }.onSuccess { raw ->
+            runCatching { PlannerStore.importJson(this, raw) }
+                .onSuccess { count ->
+                    Toast.makeText(this, "Imported $count planner tasks.", Toast.LENGTH_LONG).show()
+                    render()
+                }
+                .onFailure { error ->
+                    AlertDialog.Builder(this).setTitle("Import not completed")
+                        .setMessage(error.message ?: "The JSON file is invalid.")
+                        .setPositiveButton("OK", null).show()
+                }
+        }.onFailure {
+            Toast.makeText(this, it.message ?: "Could not read file.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun aiStudio() {
+        panel {
+            addView(label("VIGIL AI WORKSPACE", 10, accent, true))
+            addView(label("An integration-ready workspace.", 23, text, true))
+            addView(label("The provider boundary and prompt builders are in place. No AI provider is connected in this build, and nothing is uploaded automatically.", 12, muted))
+            addView(pill("CONNECTION", "NOT CONNECTED", purple))
+        }
+        sectionTitle("PREPARE STUDY CONTEXT", "Review what is copied before sharing it with any AI service")
+        panel {
+            addView(label("Planner context", 16, text, true))
+            addView(label("Create a structured prompt from your current backlog. It does not include app-usage history.", 12, muted))
+            action("Copy planner prompt", true) {
+                copyText("Vigil planner prompt", AiIntegrationShell.plannerPrompt(PlannerStore.all(this@MainActivity)))
+            }
         }
         panel {
-            addView(label("SMART RESCHEDULING", 10, purple, true))
-            addView(label("Unfinished tasks will remain incomplete when a schedule changes.", 12, muted))
+            addView(label("Usage summary", 16, text, true))
+            addView(label("A local preview can be copied manually. Only sessions of 3 minutes or longer are included in the existing summary.", 12, muted))
+            action("Copy today's usage summary", false) {
+                copyText("Vigil usage summary", AiIntegrationShell.localUsagePrompt(
+                    UsageTracker.aiReadySummaryToday(this@MainActivity)
+                ))
+            }
         }
         panel {
-            addView(label("PROGRESS RECORDS", 10, accent, true))
-            addView(label("Planned, timer-recorded and user-confirmed completion are separate records.", 13, text))
+            addView(label("INTEGRATION CONTRACT", 10, accent, true))
+            addView(label("Future providers implement VigilAiProvider. AI-generated planner JSON must follow the version 1 schema and be reviewed before import.", 12, muted))
+            action("Copy JSON schema reference", false) {
+                copyText("Vigil planner schema", "app/src/main/assets/AI_BACKLOG_SCHEMA.md · version 1 · tasks[]")
+            }
         }
+    }
+
+    private fun copyText(title: String, value: String) {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(title, value))
+        Toast.makeText(this, "Copied. Nothing was uploaded.", Toast.LENGTH_SHORT).show()
     }
 
     private fun focus() {
@@ -351,8 +598,9 @@ class MainActivity : Activity() {
         }
         action("＋ Add / move installed apps", true) { picker() }
         action("＋ Add a distracting website", false) { addDomain() }
-        SitePolicy.custom(this).sorted().forEach { domain ->
-            action("Remove custom block: $domain", false) {
+        SitePolicy.customEntries(this).forEach { (domain, displayName) ->
+            val display = if (displayName.isBlank()) domain else "$domain ($displayName)"
+            action("Remove custom block: $display", false) {
                 SitePolicy.remove(this, domain)
                 render()
             }
@@ -393,7 +641,7 @@ class MainActivity : Activity() {
     }
 
     private fun buildNavigation() {
-        val items = listOf("Dashboard" to "⌂", "Planner" to "▦", "Focus" to "◎", "Reports" to "▥", "Settings" to "⚙")
+        val items = listOf("Dashboard" to "⌂", "Planner" to "▦", "Focus" to "◎", "Reports" to "▤")
         items.forEach { (name, icon) ->
             val selected = currentPage == name
             val item = LinearLayout(this).apply {
@@ -404,8 +652,51 @@ class MainActivity : Activity() {
                 setOnClickListener { navigate(name) }
             }
             item.addView(label(icon, 19, if (selected) accent else muted, true).apply { gravity = Gravity.CENTER })
-            item.addView(label(name, 9, if (selected) text else muted, selected).apply { gravity = Gravity.CENTER })
+            item.addView(label(if (name == "Dashboard") "Home" else name, 9,
+                if (selected) text else muted, selected).apply { gravity = Gravity.CENTER })
             navHost.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+    }
+
+    private fun showDrawer(anchor: View) {
+        drawer?.dismiss()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = rounded(surface2, 18).apply {
+                setStroke(dp(1), Color.rgb(43, 54, 77))
+            }
+        }
+        content.addView(label("VIGIL MENU", 10, accent, true).apply {
+            setPadding(dp(10), dp(8), dp(10), dp(10))
+        })
+        val entries = listOf(
+            "Dashboard" to "Home",
+            "Planner" to "Study planner",
+            "Focus" to "Focus sessions",
+            "Reports" to "Usage reports",
+            "AI Studio" to "AI workspace",
+            "Settings" to "App tiers & controls",
+            "Study browser" to "Approved study sites"
+        )
+        entries.forEach { (page, title) ->
+            val item = label(title, 14, if (currentPage == page) accent else text, page == currentPage).apply {
+                setPadding(dp(12), dp(13), dp(12), dp(13))
+                background = if (currentPage == page) rounded(surface, 12) else null
+                setOnClickListener {
+                    drawer?.dismiss()
+                    if (page == "Study browser") {
+                        startActivity(Intent(this@MainActivity, BrowserActivity::class.java))
+                    } else navigate(page)
+                }
+            }
+            content.addView(item, LinearLayout.LayoutParams(-1, -2))
+        }
+        drawer = PopupWindow(content, dp(238), -2, true).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(rounded(surface2, 18))
+            elevation = dp(16).toFloat()
+            showAsDropDown(anchor, 0, dp(8), Gravity.START)
         }
     }
 
@@ -526,13 +817,20 @@ class MainActivity : Activity() {
     }
 
     private fun addDomain() {
-        val input = EditText(this).apply { hint = "example.com" }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        val domainInput = EditText(this).apply { hint = "example.com" }
+        val nameInput = EditText(this).apply { hint = "Display name (optional)" }
+        form.addView(domainInput)
+        form.addView(nameInput)
         AlertDialog.Builder(this)
             .setTitle("Add distracting website")
             .setMessage("Built-in blocked sites and approved study sites cannot be changed here.")
-            .setView(input)
+            .setView(form)
             .setPositiveButton("Add") { _, _ ->
-                SitePolicy.add(this, input.text.toString())
+                SitePolicy.add(this, domainInput.text.toString(), nameInput.text.toString())
                 render()
             }
             .setNegativeButton("Cancel", null)
