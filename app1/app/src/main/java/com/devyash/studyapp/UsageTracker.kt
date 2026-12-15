@@ -172,11 +172,31 @@ object UsageTracker {
             closeSiteSession(context)
             return
         }
-        if (packageName == "com.android.systemui" ||
-            packageName.contains("inputmethod", ignoreCase = true) ||
+        val appInfo = runCatching {
+            context.packageManager.getApplicationInfo(packageName, 0)
+        }.getOrNull()
+        if (appInfo == null) {
+            closeAppSession(context)
+            closeSiteSession(context)
+            return
+        }
+        val isYoutube = packageName == "com.google.android.youtube"
+        val isSystemApp =
+            (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 ||
+            (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+        if (isSystemApp && !isYoutube) {
+            closeAppSession(context)
+            closeSiteSession(context)
+            return
+        }
+        if (packageName.contains("inputmethod", ignoreCase = true) ||
             packageName.contains("keyboard", ignoreCase = true) ||
             packageName.contains("honeyboard", ignoreCase = true)
-        ) return
+        ) {
+            closeAppSession(context)
+            closeSiteSession(context)
+            return
+        }
         if (packageName.contains("launcher", ignoreCase = true)) {
             closeAppSession(context)
             closeSiteSession(context)
