@@ -299,7 +299,13 @@ object UsageTracker {
 
     fun recentToday(context: Context, limit: Int = 12): List<UsageActivity> {
         val start = dayStart()
-        val items = db(context).recent(start, limit).toMutableList()
+        val labels = SitePolicy.customEntries(context).associate { it.first to it.second }
+        val items = db(context).recent(start, limit).map { item ->
+            if (item.kind == "site") {
+                val displayName = labels[item.title].orEmpty()
+                if (displayName.isBlank()) item else item.copy(title = "${item.title} ($displayName)")
+            } else item
+        }.toMutableList()
         val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         prefs.getString(APP_PKG, null)?.let {
@@ -309,7 +315,9 @@ object UsageTracker {
         }
         prefs.getString(SITE_DOMAIN, null)?.let {
             val started = prefs.getLong(SITE_START, now)
-            items.add(UsageActivity(it,
+            val displayName = labels[it].orEmpty()
+            val title = if (displayName.isBlank()) it else "$it ($displayName)"
+            items.add(UsageActivity(title,
                 (now - maxOf(started, start)).coerceAtLeast(0L), started, "site"))
         }
         return items.sortedByDescending { it.startedAt }.take(limit)
