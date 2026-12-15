@@ -1,18 +1,35 @@
 # Vigil
 
-Native Android focus and app-accountability app.
+Native Android focus, app-accountability and study-planning app.
 
-## Stage 2 — local usage tracking
+## Stage 2 — local tracking, planner and AI integration shell
 
+### App and website monitoring
 - App sessions and website sessions are stored in a private on-device SQLite database.
-- App foreground changes are captured by the Accessibility service; a one-minute foreground audit provides an additional gate check.
-- Tier 1 and Tier 2 access is checked again during the periodic audit, so an expired grant returns to its gate.
-- The inbuilt browser records the exact page host. External browser hosts are detected from visible accessibility content when the browser exposes them.
-- Dashboard and Reports show daily usage totals, app launches, website sessions, per-app totals and recent activity.
-- The AI-ready chronological summary is built locally and includes only app or website sessions lasting at least three minutes. It is not sent to any AI provider in this stage.
-- Enable Vigil's Accessibility service in Android Settings for app tracking, website detection and gate enforcement. External browser address-bar visibility varies by browser.
+- Accessibility events detect foreground app changes; a one-minute foreground audit rechecks access gates.
+- Time spent in Android Recents is not attributed to the previously opened app.
+- Only launcher-visible apps are offered in tier settings. This excludes background Android components while retaining user-visible system apps such as Phone and Messages where the device exposes a launcher activity.
+- Bundled tier defaults are package-ID-only JSON files in `app1/app/src/main/assets/tiers/`. Missing packages are hidden from settings, but their defaults remain stored and are checked daily when Vigil is opened.
+- The built-in browser records the exact page host. External browser domains are detected from visible accessibility content where the browser exposes it.
 
-Usage records remain in the app's private local database. No tracking API or AI network upload is implemented in this stage.
+### Usage limitations
+- Tracking represents the focused foreground app. Android does not expose reliable per-app time apportionment for two simultaneously visible split-screen apps through this Accessibility-only design.
+- Picture-in-picture overlays and some Recents transitions may report the underlying focused app rather than the floating video app. Do not treat those cases as exact per-app accounting.
+- Browser domain detection depends on what the browser exposes to Accessibility.
+- Vigil does not capture screenshots or keystrokes and does not run continuous microphone recording. Tier 2's optional **Read aloud** button activates Android speech recognition only while the user invokes that check; Vigil does not save audio recordings.
+
+### Planner
+- Planner tasks are stored locally and can be grouped by lectures, notes, question practice, short notes, revision, tests, analysis, assignments and other.
+- Tasks support subject, chapter, planned date, estimated minutes, priority, notes and user-controlled completion status.
+- Test tasks support manually entered marks.
+- Import a JSON file from the Planner page to add tasks. The schema and AI-generation contract are documented in `app1/app/src/main/assets/AI_BACKLOG_SCHEMA.md`.
+
+### AI integration shell
+- AI Studio provides a future provider boundary (`VigilAiProvider`) and local prompt builders.
+- No AI provider is connected in this stage. Nothing is sent automatically.
+- Users can explicitly copy a planner prompt or selected usage summary to share elsewhere. The planner prompt does not include usage history.
+
+Usage records remain on-device. No tracking API or AI network upload is implemented in this stage.
 
 ## Persistent APK signing
 
