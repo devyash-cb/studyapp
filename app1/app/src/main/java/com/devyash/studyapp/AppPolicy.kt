@@ -5,6 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object AppPolicy {
     data class Entry(val pkg: String, val label: String, val tier: Int)
@@ -29,11 +32,16 @@ object AppPolicy {
                     Entry(item.getString("pkg"), item.getString("label"), item.getInt("tier"))
                 }
             }.getOrDefault(emptyList()).toMutableList()
-            val known = saved.map { it.pkg }.toSet()
-            val missingDefaults = readAssetDefaults(context).filterNot { it.pkg in known }
-            if (missingDefaults.isNotEmpty()) {
-                saved += missingDefaults
-                save(context, saved)
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val today = SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(Date())
+            if (prefs.getString("defaults_sync_day", "") != today) {
+                val known = saved.map { it.pkg }.toSet()
+                val missingDefaults = readAssetDefaults(context).filterNot { it.pkg in known }
+                if (missingDefaults.isNotEmpty()) {
+                    saved += missingDefaults
+                    save(context, saved)
+                }
+                prefs.edit().putString("defaults_sync_day", today).apply()
             }
             return saved
         }
