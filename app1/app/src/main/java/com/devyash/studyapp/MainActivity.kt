@@ -142,20 +142,20 @@ class MainActivity : Activity() {
 
         sectionTitle("TODAY AT A GLANCE")
         row {
-            addView(metric("App usage", formatDuration(UsageTracker.todayAppDuration(this)), "Tracked time", accent),
+            addView(metric("App usage", formatDuration(UsageTracker.todayAppDuration(this@MainActivity)), "Tracked time", accent),
                 LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-            addView(metric("App launches", UsageTracker.todayLaunches(this).toString(), "Opened today", purple),
+            addView(metric("App launches", UsageTracker.todayLaunches(this@MainActivity).toString(), "Opened today", purple),
                 LinearLayout.LayoutParams(0, -2, 1f))
         }
         row {
-            addView(metric("Website sessions", UsageTracker.todaySiteVisits(this).toString(), "Visited today", purple),
+            addView(metric("Website sessions", UsageTracker.todaySiteVisits(this@MainActivity).toString(), "Visited today", purple),
                 LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-            addView(metric("Apps tracked", UsageTracker.topAppsToday(this, 50).size.toString(), "Used today", accent),
+            addView(metric("Apps tracked", UsageTracker.topAppsToday(this@MainActivity, 50).size.toString(), "Used today", accent),
                 LinearLayout.LayoutParams(0, -2, 1f))
         }
 
         sectionTitle("TOP APPS TODAY")
-        val topApps = UsageTracker.topAppsToday(this)
+        val topApps = UsageTracker.topAppsToday(this@MainActivity)
         if (topApps.isEmpty()) {
             panel {
                 addView(label("No app sessions recorded yet", 15, text, true))
@@ -184,7 +184,7 @@ class MainActivity : Activity() {
         }
 
         sectionTitle("RECENT ACTIVITY")
-        val recent = UsageTracker.recentToday(this, 6)
+        val recent = UsageTracker.recentToday(this@MainActivity, 6)
         if (recent.isEmpty()) {
             panel { addView(label("Your app and website sessions will appear here.", 12, muted)) }
         } else {
@@ -272,15 +272,15 @@ class MainActivity : Activity() {
         }
         sectionTitle("TODAY")
         row {
-            addView(metric("App usage", formatDuration(UsageTracker.todayAppDuration(this)), "Total tracked time", accent),
+            addView(metric("App usage", formatDuration(UsageTracker.todayAppDuration(this@MainActivity)), "Total tracked time", accent),
                 LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-            addView(metric("App launches", UsageTracker.todayLaunches(this).toString(), "Recorded sessions", purple),
+            addView(metric("App launches", UsageTracker.todayLaunches(this@MainActivity).toString(), "Recorded sessions", purple),
                 LinearLayout.LayoutParams(0, -2, 1f))
         }
         row {
-            addView(metric("Website sessions", UsageTracker.todaySiteVisits(this).toString(), "Recorded visits", purple),
+            addView(metric("Website sessions", UsageTracker.todaySiteVisits(this@MainActivity).toString(), "Recorded visits", purple),
                 LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-            addView(metric("Apps used", UsageTracker.topAppsToday(this, 50).size.toString(), "Unique apps", accent),
+            addView(metric("Apps used", UsageTracker.topAppsToday(this@MainActivity, 50).size.toString(), "Unique apps", accent),
                 LinearLayout.LayoutParams(0, -2, 1f))
         }
 
@@ -301,7 +301,7 @@ class MainActivity : Activity() {
         }
 
         sectionTitle("RECENT APP & WEBSITE SESSIONS")
-        val recent = UsageTracker.recentToday(this, 20)
+        val recent = UsageTracker.recentToday(this@MainActivity, 20)
         if (recent.isEmpty()) {
             panel { addView(label("No sessions recorded yet.", 12, muted)) }
         } else {
@@ -318,7 +318,7 @@ class MainActivity : Activity() {
 
         sectionTitle("AI SUMMARY PREVIEW", "Only sessions lasting 3 minutes or longer are included")
         panel {
-            val summary = UsageTracker.aiReadySummaryToday(this)
+            val summary = UsageTracker.aiReadySummaryToday(this@MainActivity)
             addView(label(summary, 11, text).apply { setTextIsSelectable(true) })
         }
     }
