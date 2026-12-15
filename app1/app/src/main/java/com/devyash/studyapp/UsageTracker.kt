@@ -111,13 +111,17 @@ private class UsageDatabase(context: Context) :
         val result = mutableListOf<UsageActivity>()
         readableDatabase.rawQuery(
             """SELECT title, duration_ms, started_ms, kind FROM (
-                 SELECT 'Opened ' || app_label AS title, duration_ms, started_ms, 'app' AS kind
+                 SELECT 'Opened ' || app_label AS title,
+                        MAX(0, ended_ms - MAX(started_ms, ?)) AS duration_ms,
+                        started_ms, 'app' AS kind
                  FROM app_sessions WHERE ended_ms > ?
                  UNION ALL
-                 SELECT domain AS title, duration_ms, started_ms, 'site' AS kind
+                 SELECT domain AS title,
+                        MAX(0, ended_ms - MAX(started_ms, ?)) AS duration_ms,
+                        started_ms, 'site' AS kind
                  FROM site_sessions WHERE ended_ms > ?
                ) ORDER BY started_ms DESC LIMIT ?""",
-            arrayOf(since.toString(), since.toString(), limit.toString())
+            arrayOf(since.toString(), since.toString(), since.toString(), since.toString(), limit.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 result.add(UsageActivity(cursor.getString(0), cursor.getLong(1), cursor.getLong(2), cursor.getString(3)))
@@ -130,13 +134,18 @@ private class UsageDatabase(context: Context) :
         val rows = mutableListOf<UsageActivity>()
         readableDatabase.rawQuery(
             """SELECT title, duration_ms, started_ms, kind FROM (
-                 SELECT 'Opened ' || app_label AS title, duration_ms, started_ms, 'app' AS kind
+                 SELECT 'Opened ' || app_label AS title,
+                        MAX(0, ended_ms - MAX(started_ms, ?)) AS duration_ms,
+                        started_ms, 'app' AS kind
                  FROM app_sessions WHERE started_ms < ? AND ended_ms >= ?
                  UNION ALL
-                 SELECT domain AS title, duration_ms, started_ms, 'site' AS kind
+                 SELECT domain AS title,
+                        MAX(0, ended_ms - MAX(started_ms, ?)) AS duration_ms,
+                        started_ms, 'site' AS kind
                  FROM site_sessions WHERE started_ms < ? AND ended_ms >= ?
                ) WHERE duration_ms >= 180000 ORDER BY started_ms ASC""",
-            arrayOf(end.toString(), start.toString(), end.toString(), start.toString())
+            arrayOf(start.toString(), end.toString(), start.toString(),
+                start.toString(), end.toString(), start.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 rows.add(UsageActivity(cursor.getString(0), cursor.getLong(1), cursor.getLong(2), cursor.getString(3)))
