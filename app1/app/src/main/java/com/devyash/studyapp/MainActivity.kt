@@ -286,8 +286,17 @@ class MainActivity : Activity() {
                         }
                         if (task.notes.isNotBlank()) addView(label(task.notes, 11, muted))
                         row {
-                            val nextStatus = if (task.status == "completed") "pending" else "completed"
-                            addView(label(if (task.status == "completed") "Reopen" else "Mark done", 11, accent, true).apply {
+                            val nextStatus = when (task.status) {
+                                "pending" -> "in_progress"
+                                "in_progress" -> "completed"
+                                else -> "pending"
+                            }
+                            val statusAction = when (task.status) {
+                                "pending" -> "Start"
+                                "in_progress" -> "Mark done"
+                                else -> "Reopen"
+                            }
+                            addView(label(statusAction, 11, accent, true).apply {
                                 setPadding(dp(8), dp(8), dp(12), dp(8))
                                 setOnClickListener {
                                     PlannerStore.update(this@MainActivity, task.copy(status = nextStatus))
