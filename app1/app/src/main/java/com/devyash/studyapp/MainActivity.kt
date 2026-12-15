@@ -372,6 +372,13 @@ class MainActivity : Activity() {
                             Toast.makeText(this, "Minutes must be 1–1440 and priority 1–3.", Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
+                        val dateValue = dateInput.text.toString().trim()
+                        if (dateValue.isNotBlank() && runCatching {
+                                SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }.parse(dateValue)
+                            }.getOrNull() == null) {
+                            dateInput.error = "Use YYYY-MM-DD"
+                            return@setOnClickListener
+                        }
                         val categoryId = PlannerStore.categories[category.selectedItemPosition]
                         PlannerStore.add(this, PlannerStore.newTask(
                             titleValue, subjectInput.text.toString(), chapterInput.text.toString(),
