@@ -323,7 +323,13 @@ object UsageTracker {
         return items.sortedByDescending { it.startedAt }.take(limit)
     }
 
-    fun aiReadySummaryToday(context: Context): String = db(context).aiSummary(dayStart(), System.currentTimeMillis())
+    fun aiReadySummaryToday(context: Context): String {
+        var summary = db(context).aiSummary(dayStart(), System.currentTimeMillis())
+        SitePolicy.customEntries(context).forEach { (domain, displayName) ->
+            if (displayName.isNotBlank()) summary = summary.replace(domain, "$domain ($displayName)")
+        }
+        return summary
+    }
 
     private fun dayStart(): Long = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0)
