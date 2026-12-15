@@ -565,7 +565,7 @@ class MainActivity : Activity() {
                         addView(label(item.title, 12, text, true), LinearLayout.LayoutParams(0, -2, 1f))
                         addView(label(formatDuration(item.durationMs), 11, accent, true))
                     }
-                    addView(label(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.startedAt)), 10, muted))
+                    addView(label("Started at " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.startedAt)), 10, muted))
                 }
             }
         }
