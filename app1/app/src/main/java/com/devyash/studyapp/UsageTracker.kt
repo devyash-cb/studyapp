@@ -180,11 +180,12 @@ object UsageTracker {
             closeSiteSession(context)
             return
         }
-        val isYoutube = packageName == "com.google.android.youtube"
-        val isSystemApp =
-            (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 ||
-            (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-        if (isSystemApp && !isYoutube) {
+        // Only user-visible launchable apps are tracked. This naturally excludes
+        // background Android services/components while retaining launchable OEM apps.
+        val launchIntent = runCatching {
+            context.packageManager.getLaunchIntentForPackage(packageName)
+        }.getOrNull()
+        if (launchIntent?.component == null) {
             closeAppSession(context)
             closeSiteSession(context)
             return
