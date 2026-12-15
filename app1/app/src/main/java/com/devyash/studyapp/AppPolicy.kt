@@ -22,16 +22,23 @@ object AppPolicy {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_APPS, null)
         if (raw != null) {
-            return runCatching {
+            val saved = runCatching {
                 val array = JSONArray(raw)
                 (0 until array.length()).map { index ->
                     val item = array.getJSONObject(index)
                     Entry(item.getString("pkg"), item.getString("label"), item.getInt("tier"))
                 }
-            }.getOrDefault(emptyList())
+            }.getOrDefault(emptyList()).toMutableList()
+            val known = saved.map { it.pkg }.toSet()
+            val missingDefaults = readAssetDefaults(context).filterNot { it.pkg in known }
+            if (missingDefaults.isNotEmpty()) {
+                saved += missingDefaults
+                save(context, saved)
+            }
+            return saved
         }
 
-        val seeded = mutableListOf<Entry>()
+        val seeded = readAssetDefaults(context)
         tierFiles.forEach { (path, tier) ->
             runCatching {
                 val json = context.assets.open(path).bufferedReader().use { it.readText() }
@@ -49,6 +56,23 @@ object AppPolicy {
         }
         save(context, seeded)
         return seeded
+    }
+
+    private fun readAssetDefaults(context: Context): List<Entry> {
+        val result = mutableListOf<Entry>()
+        tierFiles.forEach { (path, tier) ->
+            runCatching {
+                val packages = JSONArray(context.assets.open(path).bufferedReader().use { it.readText() })
+                for (i in 0 until packages.length()) {
+                    val pkg = packages.getString(i)
+                    val label = runCatching {
+                        context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
+                    }.getOrDefault(pkg)
+                    result += Entry(pkg, label, tier)
+                }
+            }
+        }
+        return result.distinctBy { it.pkg }
     }
 
     @Suppress("DEPRECATION")
