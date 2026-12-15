@@ -39,21 +39,6 @@ object AppPolicy {
         }
 
         val seeded = readAssetDefaults(context)
-        tierFiles.forEach { (path, tier) ->
-            runCatching {
-                val json = context.assets.open(path).bufferedReader().use { it.readText() }
-                val packages = JSONArray(json)
-                for (i in 0 until packages.length()) {
-                    val pkg = packages.getString(i)
-                    val label = runCatching {
-                        context.packageManager.getApplicationLabel(
-                            context.packageManager.getApplicationInfo(pkg, 0)
-                        ).toString()
-                    }.getOrDefault(pkg)
-                    seeded += Entry(pkg, label, tier)
-                }
-            }
-        }
         save(context, seeded)
         return seeded
     }
