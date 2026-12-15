@@ -44,7 +44,7 @@ class SiteGuardService : AccessibilityService() {
     private val browserPackages: Set<String> by lazy {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
             .addCategory(Intent.CATEGORY_BROWSABLE)
-        val discovered = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        val discovered = packageManager.queryIntentActivities(intent, 0)
             .mapNotNull { info ->
                 val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
                 val label = runCatching {
