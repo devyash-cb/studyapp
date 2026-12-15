@@ -129,8 +129,16 @@ class SiteGuardService : AccessibilityService() {
     }
 
     private fun observeForeground(pkg: String, periodic: Boolean) {
-        if (pkg == "com.android.systemui" ||
-            pkg.contains("inputmethod", ignoreCase = true) ||
+        if (pkg == "com.android.systemui") {
+            // Recents / system navigation is not app usage; close the previous session
+            // instead of counting the time spent browsing Recents as the last app.
+            UsageTracker.closeAppSession(this)
+            UsageTracker.closeSiteSession(this)
+            lastApp = ""
+            previousGrantValid = false
+            return
+        }
+        if (pkg.contains("inputmethod", ignoreCase = true) ||
             pkg.contains("keyboard", ignoreCase = true) ||
             pkg.contains("honeyboard", ignoreCase = true)
         ) return
