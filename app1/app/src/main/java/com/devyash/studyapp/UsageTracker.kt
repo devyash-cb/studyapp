@@ -303,10 +303,14 @@ object UsageTracker {
         val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         prefs.getString(APP_PKG, null)?.let {
-            items.add(UsageActivity("Opened ${prefs.getString(APP_LABEL, it)}", now - prefs.getLong(APP_START, now), prefs.getLong(APP_START, now), "app"))
+            val started = prefs.getLong(APP_START, now)
+            items.add(UsageActivity("Opened ${prefs.getString(APP_LABEL, it)}",
+                (now - maxOf(started, start)).coerceAtLeast(0L), started, "app"))
         }
         prefs.getString(SITE_DOMAIN, null)?.let {
-            items.add(UsageActivity(it, now - prefs.getLong(SITE_START, now), prefs.getLong(SITE_START, now), "site"))
+            val started = prefs.getLong(SITE_START, now)
+            items.add(UsageActivity(it,
+                (now - maxOf(started, start)).coerceAtLeast(0L), started, "site"))
         }
         return items.sortedByDescending { it.startedAt }.take(limit)
     }
