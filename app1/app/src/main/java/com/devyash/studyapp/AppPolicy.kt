@@ -16,5 +16,22 @@ object AppPolicy {
  fun end(c:Context)=c.getSharedPreferences(P,0).getLong("end",0L)
  fun setEnd(c:Context,v:Long){val old=end(c);if(old==0L||v>=old)c.getSharedPreferences(P,0).edit().putLong("end",v).apply()}
  fun active(c:Context)=end(c)>System.currentTimeMillis()
- @Suppress("DEPRECATION") fun installed(c:Context):List<Entry> = c.packageManager.getInstalledApplications(PackageManager.GET_META_DATA).filter{it.packageName!=c.packageName}.map{Entry(it.packageName,c.packageManager.getApplicationLabel(it).toString(),tier(c,it.packageName))}.sortedBy{it.label.lowercase()}
+ @Suppress("DEPRECATION")
+ fun installed(c:Context):List<Entry>{
+  val pm=c.packageManager
+  val apps=pm.getInstalledApplications(PackageManager.GET_META_DATA)
+   .filter{it.packageName!=c.packageName}
+   .filter{
+    val system=(it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM)!=0 ||
+     (it.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)!=0
+    !system || it.packageName=="com.google.android.youtube"
+   }
+   .map{Entry(it.packageName,pm.getApplicationLabel(it).toString(),tier(c,it.packageName))}
+   .toMutableList()
+  val youtube=runCatching{pm.getApplicationInfo("com.google.android.youtube",0)}.getOrNull()
+  if(youtube!=null && apps.none{it.pkg==youtube.packageName}){
+   apps.add(Entry(youtube.packageName,pm.getApplicationLabel(youtube).toString(),tier(c,youtube.packageName)))
+  }
+  return apps.distinctBy{it.pkg}.sortedBy{it.label.lowercase()}
+ }
 }
