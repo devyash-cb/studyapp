@@ -213,6 +213,7 @@ class MainActivity : Activity() {
                         addView(label(item.title, 12, text, true), LinearLayout.LayoutParams(0, -2, 1f))
                         addView(label(formatDuration(item.durationMs), 11, accent, true))
                     }
+                    addView(label("Duration used · Started ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.startedAt))}", 10, muted))
                 }
             }
         }
@@ -335,8 +336,8 @@ class MainActivity : Activity() {
                 hint = hintText
                 setSingleLine(hintText != "Notes")
                 inputType = inputType
-                setTextColor(text)
-                setHintTextColor(muted)
+                setTextColor(this@MainActivity.text)
+                setHintTextColor(this@MainActivity.muted)
             }.also { form.addView(it) }
         }
         val titleInput = field("Task title")
@@ -718,7 +719,10 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(15), dp(16), dp(15))
-            background = rounded(surface, 18)
+            background = rounded(surface, 18).apply {
+                setStroke(dp(1), Color.rgb(31, 43, 63))
+            }
+            elevation = dp(1).toFloat()
         }
         val params = LinearLayout.LayoutParams(-1, -2)
         params.bottomMargin = dp(10)
