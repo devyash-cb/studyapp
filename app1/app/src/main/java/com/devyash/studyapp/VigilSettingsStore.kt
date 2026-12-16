@@ -12,6 +12,13 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+data class ProviderAccount(
+    val name: String = "",
+    val endpoint: String = "",
+    val model: String = "",
+    val apiKey: String = ""
+)
+
 /** Local profile and provider configuration. API keys are encrypted with an Android Keystore AES key. */
 object VigilSettingsStore {
     private const val PREFS = "vigil_settings"
@@ -60,8 +67,59 @@ object VigilSettingsStore {
         return decryptProviderKey(legacy).takeIf { it.isNotBlank() }?.let(::listOf) ?: emptyList()
     }
 
+    fun providerAccounts(context: Context, type: Int): List<ProviderAccount> {
+        if (type !in 1..3) return emptyList()
+        val prefs = context.getSharedPreferences(PREFS, 0)
+        val packed = prefs.getString("provider_accounts_$type", null)
+        if (packed != null) {
+            return runCatching {
+                val array = JSONArray(packed)
+                (0 until array.length()).map { index ->
+                    val item = array.getJSONObject(index)
+                    ProviderAccount(
+                        name = item.optString("name"),
+                        endpoint = item.optString("endpoint"),
+                        model = item.optString("model"),
+                        apiKey = decryptProviderKey(item.optString("key"))
+                    )
+                }
+            }.getOrDefault(emptyList())
+        }
+        val oldKeys = providerKeys(context, type)
+        if (oldKeys.isEmpty()) return emptyList()
+        val endpoint = providerEndpoint(context, type)
+        val model = providerModel(context, type)
+        return oldKeys.mapIndexed { index, key ->
+            ProviderAccount(
+                name = if (index == 0) "Legacy provider" else "Legacy provider ${index + 1}",
+                endpoint = endpoint, model = model, apiKey = key
+            )
+        }
+    }
+
+    fun setProviderAccounts(context: Context, type: Int, accounts: List<ProviderAccount>) {
+        if (type !in 1..3) return
+        val cleaned = accounts.take(10).filter {
+            it.name.isNotBlank() || it.endpoint.isNotBlank() || it.model.isNotBlank() || it.apiKey.isNotBlank()
+        }
+        val packed = JSONArray()
+        cleaned.forEach { account ->
+            packed.put(JSONObject()
+                .put("name", account.name.trim().take(80))
+                .put("endpoint", account.endpoint.trim().take(300))
+                .put("model", account.model.trim().take(120))
+                .put("key", if (account.apiKey.isBlank()) "" else encryptProviderKey(account.apiKey.trim())))
+        }
+        context.getSharedPreferences(PREFS, 0).edit()
+            .putString("provider_accounts_$type", packed.toString())
+            .remove("provider_keys_$type")
+            .remove("provider_key_$type")
+            .apply()
+    }
+
     fun providerKey(context: Context, type: Int): String =
-        providerKeys(context, type).firstOrNull().orEmpty()
+        providerAccounts(context, type).firstOrNull { it.apiKey.isNotBlank() }?.apiKey
+            ?: providerKeys(context, type).firstOrNull().orEmpty()
 
     fun setProviderKey(context: Context, type: Int, key: String) {
         setProviderKeys(context, type, listOf(key))
@@ -122,10 +180,14 @@ object VigilSettingsStore {
     fun exportJson(context: Context): String {
         val providers = JSONArray()
         for (type in 1..3) {
-            providers.put(JSONObject()
-                .put("type", type)
-                .put("endpoint", providerEndpoint(context, type))
-                .put("model", providerModel(context, type)))
+            val accounts = JSONArray()
+            providerAccounts(context, type).forEach { account ->
+                accounts.put(JSONObject()
+                    .put("name", account.name)
+                    .put("endpoint", account.endpoint)
+                    .put("model", account.model))
+            }
+            providers.put(JSONObject().put("type", type).put("accounts", accounts))
         }
         val tierWindows = JSONObject()
             .put("tier1Minutes", TierSessionManager.durationMinutes(context, 1))
@@ -161,8 +223,23 @@ object VigilSettingsStore {
                 val item = providers.getJSONObject(i)
                 val type = item.optInt("type")
                 require(type in 1..3) { "Provider type must be 1, 2 or 3." }
-                setProviderEndpoint(context, type, item.optString("endpoint", defaultEndpoint(type)))
-                setProviderModel(context, type, item.optString("model"))
+                val accounts = item.optJSONArray("accounts")
+                if (accounts != null) {
+                    require(accounts.length() <= 10) { "Each provider type can contain at most 10 provider entries." }
+                    val imported = (0 until accounts.length()).map { index ->
+                        val account = accounts.getJSONObject(index)
+                        ProviderAccount(
+                            name = account.optString("name"),
+                            endpoint = account.optString("endpoint"),
+                            model = account.optString("model"),
+                            apiKey = ""
+                        )
+                    }
+                    setProviderAccounts(context, type, imported)
+                } else {
+                    setProviderEndpoint(context, type, item.optString("endpoint", defaultEndpoint(type)))
+                    setProviderModel(context, type, item.optString("model"))
+                }
             }
         }
         val appTiers = root.optJSONArray("appTiers")
