@@ -138,17 +138,18 @@ private fun AtelierButton(
     primary: Boolean = false,
     accent: Boolean = false,
     compact: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val c = LocalAtelier.current
-    val fill = when { accent -> c.accent; primary -> c.ink; else -> c.surface }
+    val fill = (when { accent -> c.accent; primary -> c.ink; else -> c.surface }).copy(alpha = if (enabled) 1f else .45f)
     val lip = when { accent -> c.accentLip; primary -> Color.Black; else -> c.border }
     val text = when { accent -> Color(0xFFFFFDF9); primary -> c.bg; else -> c.ink }
     Column(
         modifier = modifier.padding(bottom = 3.dp)
             .shadow(1.dp, RoundedCornerShape(if (compact) 10.dp else 12.dp))
             .background(lip, RoundedCornerShape(if (compact) 10.dp else 12.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
     ) {
         Box(
             modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp)
@@ -556,8 +557,8 @@ private fun DashboardScreen(activity: MainActivity) {
 @Composable
 private fun AtelierNotice(title: String, body: String, action: String, tone: String, onClick: () -> Unit) {
     val c = LocalAtelier.current
-    val bg = if (tone == "crimson") c.crimsonSoft else c.ochreSoft
-    val fg = if (tone == "crimson") c.crimson else c.ochre
+    val bg = when (tone) { "crimson" -> c.crimsonSoft; "sage" -> c.sageSoft; else -> c.ochreSoft }
+    val fg = when (tone) { "crimson" -> c.crimson; "sage" -> c.sage; else -> c.ochre }
     Row(
         Modifier.fillMaxWidth().padding(bottom = 11.dp).background(bg, RoundedCornerShape(16.dp))
             .border(1.dp, fg.copy(alpha = .28f), RoundedCornerShape(16.dp)).padding(12.dp),
@@ -1311,7 +1312,7 @@ fun GateScreen(
                         AtelierStamp(pauseLabel, if (canContinue) "sage" else "ochre")
                     }
                     Spacer(Modifier.height(12.dp))
-                    AtelierButton("Next layer", accent = true, onClick = onNext)
+                    AtelierButton("Next layer", accent = true, enabled = canContinue, onClick = onNext)
                     if (!canContinue) AText("Complete the voice/text check and reflection pause to continue.", size = 9, color = c.muted, modifier = Modifier.padding(top = 6.dp))
                 }
                 AtelierButton("Return to study", onClick = onReturn)
