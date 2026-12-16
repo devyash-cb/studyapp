@@ -99,14 +99,16 @@ class SiteGuardService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            handler.removeCallbacks(periodicAudit)
+            handler.post(periodicAudit)
+            return
+        }
         val pkg = event.packageName?.toString().orEmpty()
         if (pkg.isBlank()) return
 
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             observeForeground(pkg, false)
-        } else if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-            handler.removeCallbacks(periodicAudit)
-            handler.post(periodicAudit)
         }
 
         if (pkg !in browserPackages) {
