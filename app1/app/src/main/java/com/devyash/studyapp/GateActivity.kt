@@ -21,6 +21,7 @@ import kotlin.math.ceil
 
 class GateActivity : ComponentActivity() {
     private var tier = 1
+    private var cooldownMode = false
     private var layers = emptyList<GateUiLayer>()
     private var layerIndex by mutableIntStateOf(0)
     private var pauseSeconds by mutableIntStateOf(10)
@@ -38,34 +39,44 @@ class GateActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         UsageTracker.closeSiteSession(this)
         tier = intent.getIntExtra("tier", 1)
+        cooldownMode = intent.getBooleanExtra("cooldown_mode", false)
         layers = loadLayers()
         applySystemBars()
         setContent {
             val dark = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
             VigilAtelierTheme(dark) {
-                val lock = AppPolicy.end(this)
-                val days = if (lock > 0L) ceil((lock - System.currentTimeMillis()).coerceAtLeast(0L) / 86400000.0).toInt() else null
-                GateScreen(
-                    tier = tier,
-                    targetDate = lock,
-                    targetText = if (lock > 0L) DateFormat.getDateInstance(DateFormat.LONG).format(Date(lock)) else "Not configured",
-                    daysRemaining = days,
-                    layer = layers.getOrNull(layerIndex),
-                    layerIndex = layerIndex,
-                    layerCount = layers.size,
-                    pauseSeconds = pauseSeconds,
-                    pauseLabel = pauseLabel,
-                    status = status,
-                    typed = typed,
-                    speechVerified = speechVerified,
-                    canContinue = canContinue,
-                    onChoice = ::choose,
-                    onTypedChange = { typed = it },
-                    onVerify = { verify(typed) },
-                    onListen = ::listenToPrompt,
-                    onNext = ::nextLayer,
-                    onReturn = ::returnToStudy
-                )
+                if (cooldownMode && tier in 1..2) {
+                    CooldownScreen(targetPackage, tier) {
+                        packageManager.getLaunchIntentForPackage(targetPackage)?.let { launch ->
+                            startActivity(launch)
+                        }
+                        finish()
+                    }
+                } else {
+                    val lock = AppPolicy.end(this)
+                    val days = if (lock > 0L) ceil((lock - System.currentTimeMillis()).coerceAtLeast(0L) / 86400000.0).toInt() else null
+                    GateScreen(
+                        tier = tier,
+                        targetDate = lock,
+                        targetText = if (lock > 0L) DateFormat.getDateInstance(DateFormat.LONG).format(Date(lock)) else "Not configured",
+                        daysRemaining = days,
+                        layer = layers.getOrNull(layerIndex),
+                        layerIndex = layerIndex,
+                        layerCount = layers.size,
+                        pauseSeconds = pauseSeconds,
+                        pauseLabel = pauseLabel,
+                        status = status,
+                        typed = typed,
+                        speechVerified = speechVerified,
+                        canContinue = canContinue,
+                        onChoice = ::choose,
+                        onTypedChange = { typed = it },
+                        onVerify = { verify(typed) },
+                        onListen = ::listenToPrompt,
+                        onNext = ::nextLayer,
+                        onReturn = ::returnToStudy
+                    )
+                }
             }
         }
         resetLayer()
