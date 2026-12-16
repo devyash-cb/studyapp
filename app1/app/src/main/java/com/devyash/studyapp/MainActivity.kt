@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         darkTheme = getSharedPreferences("vigil_appearance", MODE_PRIVATE)
             .getBoolean("espresso", false)
+        applySystemBars()
         setContent {
             VigilAtelierTheme(darkTheme) {
                 VigilAtelierApp(
@@ -59,8 +60,17 @@ class MainActivity : ComponentActivity() {
 
     private fun toggleTheme() {
         darkTheme = !darkTheme
+        applySystemBars()
         getSharedPreferences("vigil_appearance", MODE_PRIVATE)
             .edit().putBoolean("espresso", darkTheme).apply()
+    }
+
+    private fun applySystemBars() {
+        window.statusBarColor = android.graphics.Color.parseColor(if (darkTheme) "#13100D" else "#F4EFE6")
+        window.navigationBarColor = android.graphics.Color.parseColor(if (darkTheme) "#13100D" else "#F4EFE6")
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (darkTheme) 0 else
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
 
     fun refreshUi() {
