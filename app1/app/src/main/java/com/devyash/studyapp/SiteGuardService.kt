@@ -179,6 +179,11 @@ class SiteGuardService : AccessibilityService() {
             (lastApp != pkg || periodic)
         ) {
             launchCooldownGate(tier, pkg)
+        } else if ((tier == 1 || tier == 2) && !exhausted &&
+            !TierSessionManager.gateCompleted(this, pkg, tier) &&
+            (lastApp != pkg || periodic)
+        ) {
+            launchGate(tier, pkg)
         }
 
         previousGrantValid = !exhausted
