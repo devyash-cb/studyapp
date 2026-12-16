@@ -1563,7 +1563,7 @@ private fun ProviderSettingsCard(
     val c = LocalAtelier.current
     var endpoint by remember(type, activity.settingsRevision) { mutableStateOf(VigilSettingsStore.providerEndpoint(activity, type)) }
     var model by remember(type, activity.settingsRevision) { mutableStateOf(VigilSettingsStore.providerModel(activity, type)) }
-    var key by remember(type) { mutableStateOf(VigilSettingsStore.providerKey(activity, type)) }
+    var keysText by remember(type) { mutableStateOf(VigilSettingsStore.providerKeys(activity, type).joinToString("\n")) }
     AtelierCard(compact = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AText(heading, size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold,
@@ -1578,20 +1578,20 @@ private fun ProviderSettingsCard(
         AText("Model ID", size = 9, color = c.muted, family = Technical)
         AtelierField(model, { model = it }, "Enter provider model ID")
         Spacer(Modifier.height(6.dp))
-        AText("API key", size = 9, color = c.muted, family = Technical)
-        AtelierSecretField(key, { key = it }, keyHint)
+        AText("API keys · one key per line · up to 10", size = 9, color = c.muted, family = Technical)
+        AtelierSecretField(keysText, { keysText = it }, "Paste one API key per line", singleLine = false)
         Spacer(Modifier.height(8.dp))
         AtelierButton("Save Type $type configuration", accent = true, onClick = {
             VigilSettingsStore.setProviderEndpoint(activity, type, endpoint)
             VigilSettingsStore.setProviderModel(activity, type, model)
-            VigilSettingsStore.setProviderKey(activity, type, key)
-            activity.showNotice("Type $type settings saved securely on this device.")
+            VigilSettingsStore.setProviderKeys(activity, type, keysText.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList())
+            activity.showNotice("Type $type settings and ${keysText.lineSequence().count { it.isNotBlank() }} API key(s) saved securely.")
         })
     }
 }
 
 @Composable
-private fun AtelierSecretField(value: String, onValue: (String) -> Unit, hint: String) {
+private fun AtelierSecretField(value: String, onValue: (String) -> Unit, hint: String, singleLine: Boolean = true) {
     val c = LocalAtelier.current
     Row(
         Modifier.fillMaxWidth().background(c.surface2, RoundedCornerShape(12.dp))
@@ -1600,11 +1600,11 @@ private fun AtelierSecretField(value: String, onValue: (String) -> Unit, hint: S
         BasicTextField(
             value = value,
             onValueChange = onValue,
-            singleLine = true,
+            singleLine = singleLine,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             textStyle = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = Technical),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(if (singleLine) Modifier else Modifier.heightIn(min = 58.dp, max = 132.dp)),
             decorationBox = { inner ->
                 Box {
                     if (value.isEmpty()) AText(hint, size = 11, color = c.muted)
