@@ -26,3 +26,27 @@ object AiIntegrationShell {
         appendLine(summary)
     }
 }
+
+
+enum class AiWorkload {
+    PLANNING,
+    COMPLEX_REASONING,
+    SHORT_TASK,
+    SUMMARY,
+    NOTIFICATION
+}
+
+/** Central routing policy: expensive reasoning is isolated from routine generation. */
+object AiProviderRouting {
+    fun providerTypeFor(workload: AiWorkload): Int = when (workload) {
+        AiWorkload.PLANNING, AiWorkload.COMPLEX_REASONING -> 1
+        AiWorkload.SHORT_TASK, AiWorkload.SUMMARY -> 2
+        AiWorkload.NOTIFICATION -> 3
+    }
+
+    fun configured(context: android.content.Context, workload: AiWorkload): Boolean {
+        val type = providerTypeFor(workload)
+        return VigilSettingsStore.providerKey(context, type).isNotBlank() &&
+            VigilSettingsStore.providerModel(context, type).isNotBlank()
+    }
+}
