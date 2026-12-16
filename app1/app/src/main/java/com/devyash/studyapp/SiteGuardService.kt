@@ -178,18 +178,19 @@ class SiteGuardService : AccessibilityService() {
 
         val tier = AppPolicy.tier(this, pkg)
         val exhausted = TierSessionManager.onForeground(this, pkg, tier)
+        val windowMode = windowModeFor(pkg)
 
         if (tier == 3 && AppPolicy.active(this) && lastApp != pkg) {
-            launchGate(3, pkg)
+            launchGate(3, pkg, windowMode)
         } else if ((tier == 1 || tier == 2) && exhausted &&
             (lastApp != pkg || periodic)
         ) {
-            launchCooldownGate(tier, pkg)
+            launchCooldownGate(tier, pkg, windowMode)
         } else if ((tier == 1 || tier == 2) && !exhausted &&
             !TierSessionManager.gateCompleted(this, pkg, tier) &&
             (lastApp != pkg || periodic)
         ) {
-            launchGate(tier, pkg)
+            launchGate(tier, pkg, windowMode)
         }
 
         previousGrantValid = !exhausted
