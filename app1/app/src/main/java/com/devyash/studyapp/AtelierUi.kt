@@ -488,7 +488,7 @@ private fun DashboardScreen(activity: MainActivity) {
         Spacer(Modifier.height(13.dp))
         Canvas(Modifier.fillMaxWidth().height(8.dp)) {
             drawRoundRect(c.surface2, cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
-            drawRoundRect(c.accent, size = Size(size.width * if (lock == 0L) 0f else .62f, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
+
         }
         Spacer(Modifier.height(13.dp))
         Canvas(Modifier.fillMaxWidth().height(13.dp)) {
