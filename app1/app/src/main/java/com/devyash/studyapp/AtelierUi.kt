@@ -1561,32 +1561,58 @@ private fun ProviderSettingsCard(
     keyHint: String
 ) {
     val c = LocalAtelier.current
-    var endpoint by remember(type, activity.settingsRevision) { mutableStateOf(VigilSettingsStore.providerEndpoint(activity, type)) }
-    var model by remember(type, activity.settingsRevision) { mutableStateOf(VigilSettingsStore.providerModel(activity, type)) }
-    var keysText by remember(type) { mutableStateOf(VigilSettingsStore.providerKeys(activity, type).joinToString("\n")) }
+    var accounts by remember(type, activity.settingsRevision) {
+        mutableStateOf(VigilSettingsStore.providerAccounts(activity, type).ifEmpty {
+            listOf(ProviderAccount(endpoint = VigilSettingsStore.defaultEndpoint(type)))
+        })
+    }
     AtelierCard(compact = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AText(heading, size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold,
-                modifier = Modifier.weight(1f))
+            AText(heading, size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
             AText("KEY GUIDE", size = 8, color = c.accent, weight = FontWeight.Bold,
                 modifier = Modifier.clickable { activity.openExternal(keyUrl) }.padding(5.dp))
         }
         AText(detail, size = 10, color = c.muted, modifier = Modifier.padding(bottom = 8.dp))
-        AText("API endpoint", size = 9, color = c.muted, family = Technical)
-        AtelierField(endpoint, { endpoint = it }, "https://provider.example/v1")
-        Spacer(Modifier.height(6.dp))
-        AText("Model ID", size = 9, color = c.muted, family = Technical)
-        AtelierField(model, { model = it }, "Enter provider model ID")
-        Spacer(Modifier.height(6.dp))
-        AText("API keys · one key per line · up to 10", size = 9, color = c.muted, family = Technical)
-        AtelierSecretField(keysText, { keysText = it }, "Paste one API key per line", singleLine = false)
-        Spacer(Modifier.height(8.dp))
-        AtelierButton("Save Type $type configuration", accent = true, onClick = {
-            VigilSettingsStore.setProviderEndpoint(activity, type, endpoint)
-            VigilSettingsStore.setProviderModel(activity, type, model)
-            val savedKeys = keysText.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.distinct().take(10).toList()
-            VigilSettingsStore.setProviderKeys(activity, type, savedKeys)
-            activity.showNotice("Type $type settings and ${savedKeys.size} API key(s) saved securely.")
+        AText("UP TO 10 INDEPENDENT PROVIDERS · EACH HAS ITS OWN MODEL + KEY", size = 8, color = c.muted, family = Technical)
+        accounts.forEachIndexed { index, account ->
+            Spacer(Modifier.height(10.dp))
+            AtelierCard(compact = true) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AText("PROVIDER ${index + 1}", size = 9, color = c.accent, family = Technical, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if (accounts.size > 1) {
+                        AText("REMOVE", size = 8, color = c.muted, modifier = Modifier.clickable {
+                            accounts = accounts.toMutableList().also { it.removeAt(index) }
+                        }.padding(5.dp))
+                    }
+                }
+                AText("Provider name", size = 9, color = c.muted, family = Technical)
+                AtelierField(account.name, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(name = value) } }, "e.g. OpenAI, Gemini, Groq")
+                Spacer(Modifier.height(5.dp))
+                AText("API endpoint", size = 9, color = c.muted, family = Technical)
+                AtelierField(account.endpoint, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(endpoint = value) } }, "https://provider.example/v1")
+                Spacer(Modifier.height(5.dp))
+                AText("Model ID · individual for this provider", size = 9, color = c.muted, family = Technical)
+                AtelierField(account.model, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(model = value) } }, "Enter this provider's model ID")
+                Spacer(Modifier.height(5.dp))
+                AText("API key", size = 9, color = c.muted, family = Technical)
+                AtelierSecretField(account.apiKey, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(apiKey = value) } }, "Paste this provider's API key")
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Add another provider (${accounts.size}/10)", enabled = accounts.size < 10, onClick = {
+            if (accounts.size < 10) accounts = accounts + ProviderAccount(endpoint = "https://")
+        })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Save Type $type providers", accent = true, onClick = {
+            val saved = accounts.take(10)
+            val invalid = saved.indexOfFirst { it.apiKey.isNotBlank() && (it.endpoint.isBlank() || it.model.isBlank()) }
+            if (invalid >= 0) {
+                activity.showNotice("Complete the endpoint and model ID for Provider ${invalid + 1}.")
+            } else {
+                VigilSettingsStore.setProviderAccounts(activity, type, saved)
+                val active = saved.count { it.apiKey.isNotBlank() && it.model.isNotBlank() && it.endpoint.isNotBlank() }
+                activity.showNotice("Saved $active configured provider(s) for Type $type. API keys are encrypted on this device.")
+            }
         })
     }
 }
