@@ -208,7 +208,7 @@ class GateActivity : ComponentActivity() {
             .putLong(key, System.currentTimeMillis() + minutes * 60_000L).apply()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 41 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) listenToPrompt()
     }
