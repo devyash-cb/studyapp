@@ -1005,6 +1005,13 @@ private fun ControlsScreen(
                     size = 9, color = c.muted, modifier = Modifier.padding(top = 7.dp))
             }
         }
+        if (tier == 3) {
+            AtelierCard(compact = true) {
+                AText("RECENTS LIMITATION", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
+                AText("Android does not provide a supported public API for Vigil to remove another app's task from Recents. Tier 3 therefore blocks re-entry instead of silently dismissing another app's task.",
+                    size = 9, color = c.muted, modifier = Modifier.padding(top = 5.dp))
+            }
+        }
     }
     AtelierButton("＋  Add / move installed apps", accent = true, onClick = onTiers)
     SectionTitle("CUSTOM BLOCKED SITES")
