@@ -4,9 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.os.Build
-import android.app.PictureInPictureParams
-import android.util.Rational
 import android.os.CountDownTimer
 import android.speech.*
 import android.widget.Toast
@@ -23,9 +20,6 @@ import java.text.DateFormat
 import kotlin.math.ceil
 
 class GateActivity : SingleWindowActivity() {
-    override fun allowsCounterWindowMode(): Boolean =
-        intent.getStringExtra("counter_window_mode")?.let { it == "split" || it == "pip" } == true
-
     private var tier = 1
     private var cooldownMode = false
     private var layers = emptyList<GateUiLayer>()
@@ -86,20 +80,8 @@ class GateActivity : SingleWindowActivity() {
             }
         }
         resetLayer()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            intent.getStringExtra("counter_window_mode") == "pip"
-        ) {
-            window.decorView.post {
-                if (!isFinishing && !isInPictureInPictureMode) {
-                    runCatching {
-                        enterPictureInPictureMode(
-                            PictureInPictureParams.Builder()
-                                .setAspectRatio(Rational(16, 9))
-                                .build()
-                        )
-                    }
-                }
-            }
+        intent.getStringExtra("window_mode_block")?.takeIf { it.isNotBlank() }?.let { mode ->
+            Toast.makeText(this, "Split-screen and picture-in-picture are blocked for this app.", Toast.LENGTH_LONG).show()
         }
     }
 
