@@ -10,8 +10,12 @@ object FocusTimerStore {
     fun mode(context: Context) = p(context).getString("mode", "focus").orEmpty()
     fun sessions(context: Context) = p(context).getInt("focus_sessions", 0)
     fun isRunning(context: Context) = p(context).getLong("end_elapsed", 0L) > 0L
-    fun remainingMs(context: Context): Long =
-        (p(context).getLong("end_elapsed", 0L) - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+    fun isPaused(context: Context) = !isRunning(context) && p(context).getLong("paused_remaining", 0L) > 0L
+    fun remainingMs(context: Context): Long {
+        val end = p(context).getLong("end_elapsed", 0L)
+        return if (end > 0L) (end - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        else p(context).getLong("paused_remaining", 0L).coerceAtLeast(0L)
+    }
 
     fun durationMinutes(context: Context, phase: String): Int {
         val key = when (phase) {
