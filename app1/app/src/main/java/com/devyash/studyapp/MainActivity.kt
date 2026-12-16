@@ -139,7 +139,12 @@ class MainActivity : SingleWindowActivity() {
                     .onFailure { error -> showNotice(error.message ?: "The JSON file is invalid.") }
             } else {
                 runCatching { VigilSettingsStore.importJson(this, raw) }
-                    .onSuccess { showNotice("Settings imported. API keys were not included in the file."); refreshUi() }
+                    .onSuccess {
+                        darkTheme = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
+                        applySystemBars()
+                        showNotice("Settings imported. API keys were not included in the file.")
+                        refreshUi()
+                    }
                     .onFailure { error -> showNotice(error.message ?: "The settings JSON is invalid.") }
             }
         }.onFailure {
