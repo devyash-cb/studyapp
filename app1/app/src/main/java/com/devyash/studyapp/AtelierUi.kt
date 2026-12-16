@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.WebView
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -1113,5 +1115,207 @@ private fun TierDialog(activity: MainActivity, onDismiss: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         AtelierButton("Done", primary = true, onClick = onDismiss)
+    }
+}
+
+
+@Composable
+fun StudyBrowserScreen(
+    web: WebView,
+    initialUrl: String,
+    onUrlChange: (String) -> Unit,
+    onNavigate: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    val c = LocalAtelier.current
+    var address by remember { mutableStateOf(initialUrl) }
+    LaunchedEffect(initialUrl) { address = initialUrl }
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AText("‹", size = 27, color = c.accent, modifier = Modifier.clickable { onBack() }.padding(end = 12.dp))
+                Column(Modifier.weight(1f)) {
+                    AText("STUDY SPACE", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold, tracking = 1f)
+                    AText("Browser", size = 25, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                }
+                AtelierStamp("13 study domains", "sage")
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    AtelierField(address, { address = it }, "Study website address")
+                }
+                Spacer(Modifier.width(8.dp))
+                AtelierButton("Go", accent = true, modifier = Modifier.width(64.dp), onClick = { onNavigate(address) })
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    "MathonGo" to "https://www.mathongo.com",
+                    "Quizrr" to "https://quizrr.in",
+                    "PW" to "https://www.pw.live",
+                    "Allen" to "https://www.allen.in",
+                    "Unacademy" to "https://unacademy.com"
+                ).forEach { (name, url) ->
+                    Box(Modifier.background(c.surface, RoundedCornerShape(999.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(999.dp))
+                        .clickable { address = url; onNavigate(url) }.padding(horizontal = 11.dp, vertical = 8.dp)) {
+                        AText(name, size = 10, color = c.ink2, weight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(9.dp))
+            AtelierNotice("Approved study websites only", "Distracting domains and non-study destinations remain restricted by Vigil.", "Rules", "sage") {
+                onBack()
+            }
+        }
+        AndroidView(factory = { web }, modifier = Modifier.weight(1f).fillMaxWidth())
+    }
+}
+
+@Composable
+fun BlockedSiteScreen(domain: String, onBrowser: () -> Unit, onClose: () -> Unit) {
+    val c = LocalAtelier.current
+    Column(
+        Modifier.fillMaxSize().background(c.bg).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(Modifier.size(74.dp).background(c.accentSoft, CircleShape).border(1.dp, c.accent.copy(alpha = .3f), CircleShape), contentAlignment = Alignment.Center) {
+            AText("×", size = 42, color = c.accent, family = Editorial)
+        }
+        Spacer(Modifier.height(22.dp))
+        AtelierStamp("Vigil restriction", "accent")
+        AText("This site is blocked.", size = 29, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, align = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+        AText(if (domain.isBlank()) "This destination is on your distraction blocklist." else "$domain is on your distraction blocklist.", size = 12, color = c.muted, align = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(24.dp))
+        AtelierCard {
+            AText("Return to your study space", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+            AText("The restriction is part of the focus rules configured on this device.", size = 11, color = c.muted)
+            Spacer(Modifier.height(12.dp))
+            AtelierButton("Open Vigil browser", accent = true, onClick = onBrowser)
+            Spacer(Modifier.height(7.dp))
+            AtelierButton("Close", onClick = onClose)
+        }
+    }
+}
+
+data class GateUiOption(val label: String, val penalty: Int)
+data class GateUiLayer(val type: String, val text: String, val options: List<GateUiOption>)
+
+@Composable
+fun GateScreen(
+    tier: Int,
+    targetDate: Long,
+    targetText: String,
+    daysRemaining: Int?,
+    layer: GateUiLayer?,
+    layerIndex: Int,
+    layerCount: Int,
+    pauseSeconds: Int,
+    pauseLabel: String,
+    status: String,
+    typed: String,
+    speechVerified: Boolean,
+    canContinue: Boolean,
+    onChoice: (Int) -> Unit,
+    onTypedChange: (String) -> Unit,
+    onVerify: () -> Unit,
+    onListen: () -> Unit,
+    onNext: () -> Unit,
+    onReturn: () -> Unit
+) {
+    val c = LocalAtelier.current
+    Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).background(c.ink, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+                AText("V", size = 18, color = c.bg, family = Editorial, weight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(9.dp))
+            AText("VIGIL  /  FOCUS GATE", size = 10, color = c.muted, family = Technical, weight = FontWeight.Bold, tracking = 1f)
+        }
+        Spacer(Modifier.height(25.dp))
+        when (tier) {
+            1 -> {
+                AtelierStamp("Tier 1 · Quick pause", "ochre")
+                AText("Name your purpose.", size = 31, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                AText("Choose the reason you are opening this app. Access lasts up to 10 minutes.", size = 12, color = c.muted)
+                Spacer(Modifier.height(18.dp))
+                listOf(
+                    "I need to complete one specific task." to "A clear task, then back to study.",
+                    "I am checking something necessary." to "A short, intentional visit.",
+                    "I am bored or avoiding my planned work." to "Pause and return to the next planned task."
+                ).forEachIndexed { index, item ->
+                    AtelierCard(modifier = Modifier.clickable { onChoice(index) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(30.dp).background(c.surface2, CircleShape), contentAlignment = Alignment.Center) {
+                                AText((index + 1).toString(), size = 12, color = c.accent, family = Technical, weight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                AText(item.first, size = 13, color = c.ink, weight = FontWeight.SemiBold)
+                                AText(item.second, size = 10, color = c.muted)
+                            }
+                            AText("›", size = 21, color = c.accent)
+                        }
+                    }
+                }
+                AtelierButton("Return to study", onClick = onReturn)
+            }
+            3 -> {
+                AtelierStamp("Tier 3 · Locked", "crimson")
+                AText("Not yet.", size = 40, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                AText("This app remains blocked until your selected lock date.", size = 12, color = c.muted)
+                Spacer(Modifier.height(24.dp))
+                AtelierCard {
+                    AText("LOCK DATE", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                    AText(targetText, size = 23, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                    AText(daysRemaining?.let { "$it days remaining" } ?: "No lock date configured", size = 11, color = c.accent)
+                }
+                AtelierButton("Return to home", accent = true, onClick = onReturn)
+            }
+            else -> {
+                AtelierStamp("Tier 2 · 30-layer focus check", "ochre")
+                AText("A moment of intention.", size = 29, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                AText("Read the statement or question aloud. A 70% word match is required before the reflection pause.", size = 11, color = c.muted)
+                Spacer(Modifier.height(18.dp))
+                AtelierCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AText("LAYER ${layerIndex + 1} / $layerCount", modifier = Modifier.weight(1f), size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold)
+                        AText("PAUSE ${pauseSeconds}s", size = 9, color = c.muted, family = Technical)
+                    }
+                    Spacer(Modifier.height(9.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        repeat(layerCount.coerceAtMost(30)) { i ->
+                            Box(Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(2.dp)).background(if (i <= layerIndex) c.accent else c.surface2))
+                        }
+                    }
+                    AText(layer?.text.orEmpty(), size = 19, color = c.ink, family = Editorial, weight = FontWeight.Medium, modifier = Modifier.padding(vertical = 22.dp))
+                    AtelierButton("Read aloud", accent = true, onClick = onListen)
+                    Spacer(Modifier.height(7.dp))
+                    AtelierField(typed, onTypedChange, "Speech fallback · type the displayed text", singleLine = false)
+                    Spacer(Modifier.height(7.dp))
+                    AtelierButton("Check typed text", onClick = onVerify)
+                    Spacer(Modifier.height(9.dp))
+                    AText(status, size = 11, color = if (speechVerified) c.sage else c.muted)
+                    if (layer?.type == "question" && layer.options.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        AText("Choose the answer closest to the truth:", size = 11, color = c.ink2, weight = FontWeight.SemiBold)
+                        layer.options.forEach { option ->
+                            Spacer(Modifier.height(6.dp))
+                            AtelierButton(option.label, compact = true, onClick = { onChoice(option.penalty) })
+                        }
+                    }
+                    if (pauseLabel.isNotBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        AtelierStamp(pauseLabel, if (canContinue) "sage" else "ochre")
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    AtelierButton("Next layer", accent = true, onClick = onNext)
+                    if (!canContinue) AText("Complete the voice/text check and reflection pause to continue.", size = 9, color = c.muted, modifier = Modifier.padding(top = 6.dp))
+                }
+                AtelierButton("Return to study", onClick = onReturn)
+            }
+        }
     }
 }
