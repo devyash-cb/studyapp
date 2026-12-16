@@ -296,7 +296,7 @@ fun VigilAtelierApp(
             }
             Spacer(Modifier.height(11.dp))
             AText(
-                when (page) { "Dashboard" -> "Today"; "Planner" -> "Planner"; "Focus" -> "Focus"; "Reports" -> "Reports"; "AI Studio" -> "AI Studio"; else -> "Controls" },
+                when (page) { "Dashboard" -> "Today"; "Planner" -> "Planner"; "Focus" -> "Focus"; "Reports" -> "Reports"; "AI Studio" -> "AI Studio"; "Settings" -> "Settings"; else -> "Controls" },
                 size = 30, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, tracking = -.6f
             )
             AText(
@@ -306,6 +306,7 @@ fun VigilAtelierApp(
                     "Focus" -> "Protect your attention, one block at a time."
                     "Reports" -> "A local record of how the day unfolded."
                     "AI Studio" -> "Prepare context. You decide what leaves the device."
+                    "Settings" -> "Configure your profile, providers and study environment."
                     else -> "Shape the boundaries around your study time."
                 }, size = 11, color = c.muted
             )
@@ -1031,6 +1032,13 @@ private fun ControlsScreen(
         }
     }
     AtelierButton("＋  Add a distracting website", onClick = onSite)
+    SectionTitle("WINDOWING LIMITS")
+    AtelierCard {
+        AText("No PiP or split-screen for Vigil", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Vigil activities declare non-resizable and non-PiP behavior, and close if Android forces them into multi-window. Android does not let an ordinary app globally disable PiP or split-screen for every other app; that requires device-owner / kiosk provisioning.",
+            size = 10, color = c.muted)
+    }
+
     SectionTitle("EMERGENCY RECOVERY")
     AtelierCard {
         AText("Resume monitoring", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
