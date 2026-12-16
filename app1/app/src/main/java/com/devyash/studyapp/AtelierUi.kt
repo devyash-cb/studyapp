@@ -1054,7 +1054,7 @@ private fun ControlsScreen(
     }
 
     SectionTitle("PROFILE & PERSONAL SETTINGS")
-    var profileName by remember { mutableStateOf(VigilSettingsStore.profileName(activity)) }
+    var profileName by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.profileName(activity)) }
     AtelierCard {
         AText("Your profile", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         AtelierField(profileName, { profileName = it }, "Your name")
@@ -1561,8 +1561,8 @@ private fun ProviderSettingsCard(
     keyHint: String
 ) {
     val c = LocalAtelier.current
-    var endpoint by remember(type) { mutableStateOf(VigilSettingsStore.providerEndpoint(activity, type)) }
-    var model by remember(type) { mutableStateOf(VigilSettingsStore.providerModel(activity, type)) }
+    var endpoint by remember(type, activity.settingsRevision) { mutableStateOf(VigilSettingsStore.providerEndpoint(activity, type)) }
+    var model by remember(type, activity.settingsRevision) { mutableStateOf(VigilSettingsStore.providerModel(activity, type)) }
     var key by remember(type) { mutableStateOf(VigilSettingsStore.providerKey(activity, type)) }
     AtelierCard(compact = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
