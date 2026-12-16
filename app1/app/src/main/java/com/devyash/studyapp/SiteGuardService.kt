@@ -231,6 +231,8 @@ class SiteGuardService : AccessibilityService() {
     }
 
     private fun auditRestrictedWindowModes() {
+        // Do not re-trigger while Vigil's own full-screen blocker is already visible.
+        if (rootInActiveWindow?.packageName?.toString() == packageName) return
         val candidates = windows.mapNotNull { window ->
             if (window.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) return@mapNotNull null
             val root = runCatching { window.root }.getOrNull() ?: return@mapNotNull null
