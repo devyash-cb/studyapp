@@ -1410,7 +1410,7 @@ fun GateScreen(
     onReturn: () -> Unit
 ) {
     val c = LocalAtelier.current
-    Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(20.dp)) {
+    Column(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(32.dp).background(c.ink, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
                 AText("V", size = 18, color = c.bg, family = Editorial, weight = FontWeight.Bold)
@@ -1523,7 +1523,7 @@ fun CooldownScreen(targetPackage: String, tier: Int, onReturn: () -> Unit) {
         }
     }
     Column(
-        Modifier.fillMaxSize().background(c.bg).padding(22.dp),
+        Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing).padding(22.dp),
         verticalArrangement = Arrangement.Center
     ) {
         AtelierCard {
