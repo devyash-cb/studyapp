@@ -57,7 +57,8 @@ object FocusTimerStore {
     }
 
     fun stop(context: Context) {
-        p(context).edit().putLong("end_elapsed", 0L).putLong("paused_remaining", 0L).apply()
+        p(context).edit().putString("mode", "focus")
+            .putLong("end_elapsed", 0L).putLong("paused_remaining", 0L).apply()
     }
 
     /** Advance automatically to the next Pomodoro phase after a countdown finishes. */
