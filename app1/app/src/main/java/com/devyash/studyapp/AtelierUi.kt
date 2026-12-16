@@ -959,7 +959,7 @@ private fun AiStudioScreen(activity: MainActivity) {
         }
         AText("Reviews the last seven days, app-switching patterns, planned versus recorded activity and next week's realistic improvements.", size = 11, color = c.muted)
         Spacer(Modifier.height(8.dp))
-        PaperSlip(AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage).take(1700))
+        PaperSlip(AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
         Spacer(Modifier.height(9.dp))
         AtelierButton("Copy weekly coach brief", onClick = {
             activity.copyText("Vigil weekly coach brief", AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
@@ -975,6 +975,12 @@ private fun AiStudioScreen(activity: MainActivity) {
         AText("Ranks revision needs from entered test marks and planner records, then creates a realistic follow-up practice sequence.", size = 11, color = c.muted)
         Spacer(Modifier.height(8.dp))
         AtelierStamp("TYPE 1 · DEEP REASONING")
+        Spacer(Modifier.height(8.dp))
+        AText("REVISION PRIORITIES · PROMPT PREVIEW", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        PaperSlip(AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
+        Spacer(Modifier.height(8.dp))
+        AText("FOLLOW-UP PRACTICE · PROMPT PREVIEW", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        PaperSlip(AiIntegrationShell.followUpPracticePrompt(coachTasks))
         Spacer(Modifier.height(8.dp))
         AtelierButton("Copy revision-priority brief", onClick = {
             activity.copyText("Vigil revision priorities", AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
