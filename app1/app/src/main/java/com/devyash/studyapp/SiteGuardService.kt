@@ -21,14 +21,19 @@ class SiteGuardService : AccessibilityService() {
     private var lastGateAt = 0L
     private val handler = Handler(Looper.getMainLooper())
     private var screenReceiverRegistered = false
+    private var screenOff = false
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                UsageTracker.closeAppSession(this@SiteGuardService)
-                UsageTracker.closeSiteSession(this@SiteGuardService)
-                TierSessionManager.leaveForeground(this@SiteGuardService)
-                lastApp = ""
-                previousGrantValid = false
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOff = true
+                    UsageTracker.closeAppSession(this@SiteGuardService)
+                    UsageTracker.closeSiteSession(this@SiteGuardService)
+                    TierSessionManager.leaveForeground(this@SiteGuardService)
+                    lastApp = ""
+                    previousGrantValid = false
+                }
+                Intent.ACTION_SCREEN_ON -> screenOff = false
             }
         }
     }
@@ -64,7 +69,7 @@ class SiteGuardService : AccessibilityService() {
 
     private val periodicAudit = object : Runnable {
         override fun run() {
-            val foreground = rootInActiveWindow?.packageName?.toString().orEmpty()
+            val foreground = if (screenOff) "" else rootInActiveWindow?.packageName?.toString().orEmpty()
             if (foreground.isNotBlank()) observeForeground(foreground, true)
             handler.postDelayed(this, 60_000L)
         }
@@ -74,7 +79,10 @@ class SiteGuardService : AccessibilityService() {
         super.onServiceConnected()
         handler.removeCallbacks(periodicAudit)
         if (!screenReceiverRegistered) {
-            val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
             if (Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
@@ -130,6 +138,7 @@ class SiteGuardService : AccessibilityService() {
     }
 
     private fun observeForeground(pkg: String, periodic: Boolean) {
+        if (screenOff) return
         if (pkg == "com.android.systemui") {
             // Recents / system navigation is not app usage; close the previous session
             // instead of counting the time spent browsing Recents as the last app.
