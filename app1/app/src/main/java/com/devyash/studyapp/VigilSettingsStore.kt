@@ -102,10 +102,24 @@ object VigilSettingsStore {
                 .put("endpoint", providerEndpoint(context, type))
                 .put("model", providerModel(context, type)))
         }
+        val tierWindows = JSONObject()
+            .put("tier1Minutes", TierSessionManager.durationMinutes(context, 1))
+            .put("tier2Minutes", TierSessionManager.durationMinutes(context, 2))
+        val focusTimer = JSONObject()
+            .put("focusMinutes", FocusTimerStore.durationMinutes(context, "focus"))
+            .put("shortBreakMinutes", FocusTimerStore.durationMinutes(context, "short_break"))
+            .put("longBreakMinutes", FocusTimerStore.durationMinutes(context, "long_break"))
+        val appTiers = JSONArray()
+        AppPolicy.installed(context).forEach { app ->
+            appTiers.put(JSONObject().put("package", app.pkg).put("label", app.label).put("tier", app.tier))
+        }
         return JSONObject()
             .put("version", VERSION)
             .put("profile", JSONObject().put("name", profileName(context)))
             .put("providers", providers)
+            .put("tierWindows", tierWindows)
+            .put("focusTimer", focusTimer)
+            .put("appTiers", appTiers)
             .put("theme", if (context.getSharedPreferences("vigil_appearance", 0).getBoolean("espresso", false)) "espresso" else "paper")
             .toString(2)
     }
@@ -125,6 +139,36 @@ object VigilSettingsStore {
                 setProviderEndpoint(context, type, item.optString("endpoint", defaultEndpoint(type)))
                 setProviderModel(context, type, item.optString("model"))
             }
+        }
+        val appTiers = root.optJSONArray("appTiers")
+        if (appTiers != null) {
+            require(appTiers.length() <= 500) { "The appTiers array is too large." }
+            for (i in 0 until appTiers.length()) {
+                val item = appTiers.getJSONObject(i)
+                val pkg = item.optString("package").trim()
+                val tier = item.optInt("tier", -1)
+                require(pkg.isNotBlank() && tier in 0..3) { "Invalid app tier entry at row ${i + 1}." }
+                require(pkg != "com.google.android.youtube" || tier == 3) { "YouTube must remain in Tier 3." }
+                AppPolicy.put(context, AppPolicy.Entry(pkg, item.optString("label", pkg), tier))
+            }
+        }
+        root.optJSONObject("tierWindows")?.let { windows ->
+            val tier1 = windows.optInt("tier1Minutes", 10)
+            val tier2 = windows.optInt("tier2Minutes", 10)
+            require(tier1 in listOf(5, 10, 30, 60) && tier2 in listOf(5, 10, 30, 60)) {
+                "Tier access windows must be 5, 10, 30 or 60 minutes."
+            }
+            TierSessionManager.setDurationMinutes(context, 1, tier1)
+            TierSessionManager.setDurationMinutes(context, 2, tier2)
+        }
+        root.optJSONObject("focusTimer")?.let { timer ->
+            val focus = timer.optInt("focusMinutes", 25)
+            val short = timer.optInt("shortBreakMinutes", 5)
+            val long = timer.optInt("longBreakMinutes", 15)
+            require(focus in 1..180 && short in 1..60 && long in 1..90) {
+                "Invalid Pomodoro durations."
+            }
+            FocusTimerStore.setDurations(context, focus, short, long)
         }
         val theme = root.optString("theme")
         if (theme == "paper" || theme == "espresso") {
