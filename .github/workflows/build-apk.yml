@@ -1,7 +1,7 @@
 name: Build Vigil APK
 on:
   push:
-    branches: [main]
+    branches: [main, feature/stage-2]
     paths:
       - 'track.json'
   workflow_dispatch:
