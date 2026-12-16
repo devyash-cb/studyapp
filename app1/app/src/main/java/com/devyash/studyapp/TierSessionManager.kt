@@ -26,9 +26,8 @@ object TierSessionManager {
         p.edit().putInt("duration_tier_$tier", minutes).apply()
         val cap = minutes * 60_000L
         AppPolicy.installed(context).filter { it.tier == tier }.forEach { app ->
-            val key = "remaining_${app.pkg}"
-            if (!p.contains(key)) p.edit().putLong(key, cap).apply()
-            else p.edit().putLong(key, min(p.getLong(key, cap), cap)).apply()
+            p.edit().putLong("remaining_${app.pkg}", cap)
+                .putLong("closed_${app.pkg}", 0L).apply()
         }
     }
 
