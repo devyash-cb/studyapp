@@ -351,7 +351,7 @@ object UsageTracker {
             val wallSlice = (now - maxOf(started, start)).coerceAtLeast(0L)
             val elapsedSlice = if (elapsedStart > 0L) (SystemClock.elapsedRealtime() - elapsedStart).coerceAtLeast(0L) else wallSlice
             items.add(UsageActivity("Opened ${prefs.getString(APP_LABEL, it)}",
-                minOf(wallSlice, elapsedSlice), started, "app"))
+                minOf(wallSlice, elapsedSlice).coerceAtMost(86_400_000L), started, "app"))
         }
         prefs.getString(SITE_DOMAIN, null)?.let {
             val started = prefs.getLong(SITE_START, now)
@@ -361,7 +361,7 @@ object UsageTracker {
             val wallSlice = (now - maxOf(started, start)).coerceAtLeast(0L)
             val elapsedSlice = if (elapsedStart > 0L) (SystemClock.elapsedRealtime() - elapsedStart).coerceAtLeast(0L) else wallSlice
             items.add(UsageActivity(title,
-                minOf(wallSlice, elapsedSlice), started, "site"))
+                minOf(wallSlice, elapsedSlice).coerceAtMost(86_400_000L), started, "site"))
         }
         return items.sortedByDescending { it.startedAt }.take(limit)
     }
