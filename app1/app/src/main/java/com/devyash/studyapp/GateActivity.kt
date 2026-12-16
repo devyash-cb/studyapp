@@ -19,7 +19,7 @@ import java.util.Date
 import java.text.DateFormat
 import kotlin.math.ceil
 
-class GateActivity : ComponentActivity() {
+class GateActivity : SingleWindowActivity() {
     private var tier = 1
     private var cooldownMode = false
     private var layers = emptyList<GateUiLayer>()
