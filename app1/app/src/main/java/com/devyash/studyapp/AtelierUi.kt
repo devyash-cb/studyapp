@@ -446,7 +446,7 @@ private fun HubSheet(
         AText("A small collection of secondary workspaces.", size = 12, color = c.muted)
         Spacer(Modifier.height(12.dp))
         HubRow("AI Studio", "Manual prompt workspace · not connected") { onNavigate("AI Studio") }
-        HubRow("Controls & tiers", "Lock date, app tiers and site restrictions") { onNavigate("Settings") }
+        HubRow("Settings & controls", "Profile, AI providers, theme, tiers and restrictions") { onNavigate("Settings") }
         HubRow("Study Browser", "Open the approved study web space") { onBrowser() }
         HubRow(if (darkTheme) "Switch to Paper" else "Switch to Espresso", "Change the Atelier palette", onTheme)
         Spacer(Modifier.height(8.dp))
@@ -1070,7 +1070,7 @@ private fun ControlsScreen(
     SectionTitle("AI PROVIDERS", "Three independent cost tiers. Keys are encrypted with Android Keystore and never included in settings exports.")
     ProviderSettingsCard(activity, 1, "TYPE 1 · ADVANCED", "Expensive models for planning, complex reasoning and high-effort decisions.", "https://platform.openai.com/api-keys", "OpenAI API keys")
     ProviderSettingsCard(activity, 2, "TYPE 2 · BALANCED", "Lower-cost models for short tasks, summaries and routine assistance.", "https://aistudio.google.com/app/apikey", "Google AI Studio keys")
-    ProviderSettingsCard(activity, 3, "TYPE 3 · ECONOMICAL", "Lowest-cost models for notifications, labels and small generation tasks. Groq offers a free tier; model availability and limits can change.", "https://console.groq.com/keys", "Groq API keys")
+    ProviderSettingsCard(activity, 3, "TYPE 3 · ECONOMICAL", "Lowest-cost models for notifications, labels and small generation tasks. Use an 80–120B-class model when your provider offers one; Groq has a free tier, but model availability and limits change.", "https://console.groq.com/keys", "Groq API keys")
     AtelierCard {
         AText("API key setup", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         AText("Open the provider link, sign in, create an API key, copy it and paste it into the matching field above. Keep keys private. Do not share them in messages or screenshots. Add a model ID supported by that provider. The app stores keys encrypted on this device; provider requests remain disabled until the explicit AI routing integration is enabled.",
