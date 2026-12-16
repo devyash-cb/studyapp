@@ -1073,7 +1073,7 @@ private fun ControlsScreen(
     ProviderSettingsCard(activity, 3, "TYPE 3 · ECONOMICAL", "Lowest-cost models for notifications, labels and small generation tasks. Use an 80–120B-class model when your provider offers one; Groq has a free tier, but model availability and limits change.", "https://console.groq.com/keys", "Groq API keys")
     AtelierCard {
         AText("API key setup", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Open the provider link, sign in, create an API key, copy it and paste it into the matching field above. Keep keys private. Do not share them in messages or screenshots. Add a model ID supported by that provider. The app stores keys encrypted on this device; provider requests remain disabled until the explicit AI routing integration is enabled.",
+        AText("Open the provider link, sign in, create an API key, copy it and paste it into the matching field above. Keep keys private. Do not share them in messages or screenshots. Add a model ID supported by that provider. The app stores up to 10 keys per type in fallback order, encrypted on this device. The routing helper is ready to advance after a confirmed quota/rate-limit response; live provider requests are not yet connected, so automatic network fallback is not active in this build.",
             size = 10, color = c.muted)
     }
 
