@@ -24,7 +24,7 @@ import kotlin.math.ceil
 
 class GateActivity : SingleWindowActivity() {
     override fun allowsCounterWindowMode(): Boolean =
-        intent.getStringExtra("counter_window_mode") in setOf("split", "pip")
+        intent.getStringExtra("counter_window_mode")?.let { it == "split" || it == "pip" } == true
 
     private var tier = 1
     private var cooldownMode = false
