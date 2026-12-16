@@ -19,6 +19,8 @@ class MainActivity : SingleWindowActivity() {
         private set
     var uiRevision by mutableIntStateOf(0)
         private set
+    var settingsRevision by mutableIntStateOf(0)
+        private set
     var darkTheme by mutableStateOf(false)
         private set
 
@@ -141,6 +143,7 @@ class MainActivity : SingleWindowActivity() {
                 runCatching { VigilSettingsStore.importJson(this, raw) }
                     .onSuccess {
                         darkTheme = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
+                        settingsRevision++
                         applySystemBars()
                         showNotice("Settings imported. API keys were not included in the file.")
                         refreshUi()
