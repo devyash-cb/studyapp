@@ -1166,8 +1166,12 @@ fun StudyBrowserScreen(
                 }
             }
             Spacer(Modifier.height(9.dp))
-            AtelierNotice("Approved study websites only", "Distracting domains and non-study destinations remain restricted by Vigil.", "Rules", "sage") {
-                onBack()
+            AtelierCard(compact = true) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AtelierStamp("Approved study websites", "sage")
+                    Spacer(Modifier.width(8.dp))
+                    AText("Distracting domains and non-study destinations remain restricted.", size = 9, color = c.muted)
+                }
             }
         }
         AndroidView(factory = { web }, modifier = Modifier.weight(1f).fillMaxWidth())
