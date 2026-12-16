@@ -121,8 +121,8 @@ private class UsageDatabase(context: Context) :
                  FROM app_sessions WHERE ended_ms > ?
                  UNION ALL
                  SELECT domain AS title,
-                        CASE WHEN started_ms >= ? THEN duration_ms
-                             ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END AS duration_ms,
+                        MIN(86400000, CASE WHEN started_ms >= ? THEN duration_ms
+                             ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END) AS duration_ms,
                         started_ms, 'site' AS kind
                  FROM site_sessions WHERE ended_ms > ?
                ) ORDER BY started_ms DESC LIMIT ?""",
@@ -141,14 +141,14 @@ private class UsageDatabase(context: Context) :
         readableDatabase.rawQuery(
             """SELECT title, duration_ms, started_ms, kind FROM (
                  SELECT 'Opened ' || app_label AS title,
-                        CASE WHEN started_ms >= ? THEN duration_ms
-                             ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END AS duration_ms,
+                        MIN(86400000, CASE WHEN started_ms >= ? THEN duration_ms
+                             ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END) AS duration_ms,
                         started_ms, 'app' AS kind
                  FROM app_sessions WHERE started_ms < ? AND ended_ms >= ?
                  UNION ALL
                  SELECT domain AS title,
-                        CASE WHEN started_ms >= ? THEN duration_ms
-                             ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END AS duration_ms,
+                        MIN(86400000, CASE WHEN started_ms >= ? THEN duration_ms
+                             ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END) AS duration_ms,
                         started_ms, 'site' AS kind
                  FROM site_sessions WHERE started_ms < ? AND ended_ms >= ?
                ) WHERE duration_ms >= 180000 ORDER BY started_ms ASC""",
