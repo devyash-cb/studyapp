@@ -1584,8 +1584,9 @@ private fun ProviderSettingsCard(
         AtelierButton("Save Type $type configuration", accent = true, onClick = {
             VigilSettingsStore.setProviderEndpoint(activity, type, endpoint)
             VigilSettingsStore.setProviderModel(activity, type, model)
-            VigilSettingsStore.setProviderKeys(activity, type, keysText.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList())
-            activity.showNotice("Type $type settings and ${keysText.lineSequence().count { it.isNotBlank() }} API key(s) saved securely.")
+            val savedKeys = keysText.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.distinct().take(10).toList()
+            VigilSettingsStore.setProviderKeys(activity, type, savedKeys)
+            activity.showNotice("Type $type settings and ${savedKeys.size} API key(s) saved securely.")
         })
     }
 }
