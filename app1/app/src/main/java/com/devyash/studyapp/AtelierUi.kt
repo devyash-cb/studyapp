@@ -867,6 +867,7 @@ private fun ControlsScreen(
     onSite: () -> Unit
 ) {
     val c = LocalAtelier.current
+    val revision = activity.uiRevision
     val end = AppPolicy.end(activity)
     AtelierCard {
         AtelierStamp("Focus configuration", "accent")
@@ -893,6 +894,32 @@ private fun ControlsScreen(
             }
             AText(descriptions[tier], size = 10, color = c.muted)
             if (apps.isNotEmpty()) AText(apps.take(8).joinToString("  ·  ") { it.label } + if (apps.size > 8) "  +${apps.size - 8} more" else "", size = 10, color = c.ink2, modifier = Modifier.padding(top = 7.dp))
+        }
+        if (tier == 1 || tier == 2) {
+            val selectedDuration = TierSessionManager.durationMinutes(activity, tier)
+            AtelierCard(compact = true) {
+                AText("ACCESS WINDOW", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    listOf(5, 10, 30, 60).forEach { minutes ->
+                        val selected = selectedDuration == minutes
+                        Box(
+                            Modifier.weight(1f)
+                                .background(if (selected) c.accentSoft else c.surface2, RoundedCornerShape(9.dp))
+                                .border(1.dp, if (selected) c.accent else c.border, RoundedCornerShape(9.dp))
+                                .clickable {
+                                    TierSessionManager.setDurationMinutes(activity, tier, minutes)
+                                    activity.refreshUi()
+                                }.padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AText(if (minutes == 60) "1 hr" else "$minutes min", size = 9,
+                                color = if (selected) c.accent else c.ink2, weight = FontWeight.Bold)
+                        }
+                    }
+                }
+                AText("After closing the app, access replenishes at 4× speed. A full refill takes a break equal to 25% of the selected window.",
+                    size = 9, color = c.muted, modifier = Modifier.padding(top = 7.dp))
+            }
         }
     }
     AtelierButton("＋  Add / move installed apps", accent = true, onClick = onTiers)
@@ -1092,6 +1119,7 @@ private fun SiteDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) 
 @Composable
 private fun TierDialog(activity: MainActivity, onDismiss: () -> Unit) {
     val c = LocalAtelier.current
+    val revision = activity.uiRevision
     var query by remember { mutableStateOf("") }
     val apps = activity.installedApps()
     AtelierDialog("Manage app tiers", onDismiss) {
@@ -1331,12 +1359,12 @@ fun GateScreen(
 @Composable
 fun CooldownScreen(targetPackage: String, tier: Int, onReturn: () -> Unit) {
     val c = LocalAtelier.current
+    val context = LocalContext.current
     var remaining by remember(targetPackage) {
         mutableLongStateOf(TierSessionManager.remainingMs(
-            LocalContext.current, targetPackage, tier, SystemClock.elapsedRealtime()
+            context, targetPackage, tier, SystemClock.elapsedRealtime()
         ))
     }
-    val context = LocalContext.current
     LaunchedEffect(targetPackage) {
         while (true) {
             remaining = TierSessionManager.remainingMs(
