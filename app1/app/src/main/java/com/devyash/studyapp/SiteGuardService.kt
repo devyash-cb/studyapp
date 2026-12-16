@@ -134,6 +134,7 @@ class SiteGuardService : AccessibilityService() {
             // instead of counting the time spent browsing Recents as the last app.
             UsageTracker.closeAppSession(this)
             UsageTracker.closeSiteSession(this)
+            TierSessionManager.leaveForeground(this)
             lastApp = ""
             previousGrantValid = false
             return
@@ -145,6 +146,7 @@ class SiteGuardService : AccessibilityService() {
 
         if (pkg == packageName) {
             UsageTracker.closeAppSession(this)
+            TierSessionManager.leaveForeground(this)
             lastApp = ""
             previousGrantValid = false
             gateShowing = false
@@ -158,21 +160,18 @@ class SiteGuardService : AccessibilityService() {
             .getBoolean("emergency_pause", false)
         if (emergencyPause || gateShowing) return
 
-        val now = System.currentTimeMillis()
         val tier = AppPolicy.tier(this, pkg)
-        val until = getSharedPreferences("sessions", 0)
-            .getLong("grant_until_$pkg", 0L)
-        val valid = until > now
+        val exhausted = TierSessionManager.onForeground(this, pkg, tier)
 
         if (tier == 3 && AppPolicy.active(this) && lastApp != pkg) {
             launchGate(3, pkg)
-        } else if ((tier == 1 || tier == 2) && !valid &&
-            (lastApp != pkg || previousGrantValid || periodic)
+        } else if ((tier == 1 || tier == 2) && exhausted &&
+            (lastApp != pkg || periodic)
         ) {
-            launchGate(tier, pkg)
+            launchCooldownGate(tier, pkg)
         }
 
-        previousGrantValid = valid
+        previousGrantValid = !exhausted
         lastApp = pkg
     }
 
@@ -204,6 +203,18 @@ class SiteGuardService : AccessibilityService() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra("tier", tier)
                 .putExtra("target_package", pkg)
+        )
+    }
+
+    private fun launchCooldownGate(tier: Int, pkg: String) {
+        if (gateShowing) return
+        gateShowing = true
+        startActivity(
+            Intent(this, GateActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra("tier", tier)
+                .putExtra("target_package", pkg)
+                .putExtra("cooldown_mode", true)
         )
     }
 
