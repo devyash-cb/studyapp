@@ -719,37 +719,118 @@ private fun TaskCard(task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit,
 @Composable
 private fun FocusScreen(activity: MainActivity) {
     val c = LocalAtelier.current
+    var phase by remember { mutableStateOf(FocusTimerStore.mode(activity)) }
+    var running by remember { mutableStateOf(FocusTimerStore.isRunning(activity)) }
+    var remaining by remember { mutableLongStateOf(FocusTimerStore.remainingMs(activity)) }
+    var focusMinutes by remember { mutableStateOf(FocusTimerStore.durationMinutes(activity, "focus").toString()) }
+    var shortMinutes by remember { mutableStateOf(FocusTimerStore.durationMinutes(activity, "short_break").toString()) }
+    var longMinutes by remember { mutableStateOf(FocusTimerStore.durationMinutes(activity, "long_break").toString()) }
+
+    LaunchedEffect(running, phase) {
+        while (running) {
+            remaining = FocusTimerStore.remainingMs(activity)
+            if (remaining <= 0L) {
+                phase = FocusTimerStore.completePhase(activity)
+                remaining = FocusTimerStore.remainingMs(activity)
+            }
+            delay(1000L)
+        }
+    }
+
+    val totalSeconds = (remaining / 1000L).coerceAtLeast(0L)
+    val clock = "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
+    val phaseTitle = when (phase) {
+        "short_break" -> "SHORT BREAK"
+        "long_break" -> "LONG BREAK"
+        else -> "FOCUS BLOCK"
+    }
+    val phaseDuration = FocusTimerStore.durationMinutes(activity, phase) * 60_000L
+    val progress = if (phaseDuration <= 0L) 0f else
+        (1f - remaining.toFloat() / phaseDuration.toFloat()).coerceIn(0f, 1f)
+
     AtelierCard {
-        AtelierStamp("Focus session", "accent")
-        AText("Make the next block count.", size = 23, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-        AText("Use the existing app and website restrictions while studying.", size = 11, color = c.muted)
+        AtelierStamp(if (running) "Pomodoro running" else if (FocusTimerStore.isPaused(activity)) "Paused" else "Focus session", "accent")
+        AText("Make the next block count.", size = 23, color = c.ink, family = Editorial,
+            weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+        AText("Focus sessions automatically alternate with short breaks. Every fourth completed focus block starts a long break.",
+            size = 11, color = c.muted)
         Spacer(Modifier.height(20.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(218.dp)) {
                 drawArc(c.surface2, -90f, 360f, false, style = Stroke(11.dp.toPx(), cap = StrokeCap.Round))
-                drawArc(c.accent, -90f, 270f, false, style = Stroke(11.dp.toPx(), cap = StrokeCap.Round))
+                drawArc(c.accent, -90f, progress * 360f, false, style = Stroke(11.dp.toPx(), cap = StrokeCap.Round))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                AText("25:00", size = 43, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-                AText("FOCUS BLOCK", size = 9, color = c.muted, family = Technical, tracking = 1f)
+                AText(clock, size = 43, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                AText(phaseTitle, size = 9, color = c.muted, family = Technical, tracking = 1f)
             }
         }
         Spacer(Modifier.height(14.dp))
-        AtelierStamp("Timer not connected", "ochre")
-        AText("This is a visual chronometer shell. No session is started or recorded by this control yet.", size = 10, color = c.muted, modifier = Modifier.padding(top = 7.dp))
-        Spacer(Modifier.height(10.dp))
-        AtelierButton("Start focus timer", accent = true) { activity.showNotice("The focus timer is not available yet.") }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (running) {
+                AtelierButton("Pause", modifier = Modifier.weight(1f), onClick = {
+                    FocusTimerStore.pause(activity)
+                    running = false
+                    remaining = FocusTimerStore.remainingMs(activity)
+                })
+            } else if (FocusTimerStore.isPaused(activity)) {
+                AtelierButton("Resume", modifier = Modifier.weight(1f), accent = true, onClick = {
+                    FocusTimerStore.resume(activity)
+                    running = true
+                })
+            } else {
+                AtelierButton(if (phase == "focus") "Start focus" else "Start break",
+                    modifier = Modifier.weight(1f), accent = true, onClick = {
+                        FocusTimerStore.start(activity, phase)
+                        running = true
+                        remaining = FocusTimerStore.remainingMs(activity)
+                    })
+            }
+            AtelierButton("Reset", modifier = Modifier.weight(1f), onClick = {
+                FocusTimerStore.stop(activity)
+                phase = "focus"
+                running = false
+                remaining = 0L
+            })
+        }
+        AText("Completed focus blocks: ${FocusTimerStore.sessions(activity)}",
+            size = 10, color = c.muted, modifier = Modifier.padding(top = 10.dp))
     }
-    SectionTitle("FOCUS TOOLS")
+
+    SectionTitle("POMODORO SETTINGS", "Defaults: 25 minutes focus · 5 minutes short break · 15 minutes long break.")
     AtelierCard {
-        AText("Pomodoro cadence", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Study, short break and long break cycles.", size = 11, color = c.muted)
-        Spacer(Modifier.height(9.dp))
-        AtelierButton("Configure cycles", onClick = { activity.showNotice("Pomodoro settings are not available yet.") })
+        AText("Cycle durations", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(Modifier.weight(1f)) {
+                AText("FOCUS (MIN)", size = 8, color = c.muted, family = Technical)
+                AtelierField(focusMinutes, { focusMinutes = it.filter(Char::isDigit).take(3) }, "25", keyboard = KeyboardType.Number)
+            }
+            Column(Modifier.weight(1f)) {
+                AText("SHORT BREAK", size = 8, color = c.muted, family = Technical)
+                AtelierField(shortMinutes, { shortMinutes = it.filter(Char::isDigit).take(2) }, "5", keyboard = KeyboardType.Number)
+            }
+            Column(Modifier.weight(1f)) {
+                AText("LONG BREAK", size = 8, color = c.muted, family = Technical)
+                AtelierField(longMinutes, { longMinutes = it.filter(Char::isDigit).take(2) }, "15", keyboard = KeyboardType.Number)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Save Pomodoro cycle", accent = true, onClick = {
+            val focus = focusMinutes.toIntOrNull()
+            val short = shortMinutes.toIntOrNull()
+            val long = longMinutes.toIntOrNull()
+            if (focus == null || short == null || long == null || focus !in 1..180 || short !in 1..60 || long !in 1..90) {
+                activity.showNotice("Use focus 1–180 min, short break 1–60 min and long break 1–90 min.")
+            } else {
+                FocusTimerStore.setDurations(activity, focus, short, long)
+                activity.showNotice("Pomodoro cycle saved.")
+            }
+        })
     }
     AtelierCard {
         AText("App & website restrictions", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Tier gates and the restricted study browser are enabled through Accessibility.", size = 11, color = c.muted)
+        AText("Tier gates, proportional recovery breaks and the restricted study browser are enabled through Accessibility.",
+            size = 11, color = c.muted)
         Spacer(Modifier.height(9.dp))
         AtelierButton("Open study browser", accent = true, onClick = { activity.openBrowser() })
         Spacer(Modifier.height(7.dp))
