@@ -4,6 +4,8 @@ on:
     branches: [main, feature/stage-2]
     paths:
       - 'track.json'
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
