@@ -28,6 +28,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -330,7 +331,8 @@ fun VigilAtelierApp(
                         activity,
                         onDate = { dateDialog = true },
                         onTiers = { tierDialog = true },
-                        onSite = { siteDialog = true }
+                        onSite = { siteDialog = true },
+                        onTheme = onToggleTheme
                     )
                 }
             }
@@ -864,7 +866,8 @@ private fun ControlsScreen(
     activity: MainActivity,
     onDate: () -> Unit,
     onTiers: () -> Unit,
-    onSite: () -> Unit
+    onSite: () -> Unit,
+    onTheme: () -> Unit
 ) {
     val c = LocalAtelier.current
     val revision = activity.uiRevision
@@ -945,6 +948,49 @@ private fun ControlsScreen(
         AText("Use this only after the emergency pause condition has been cleared.", size = 11, color = c.muted)
         Spacer(Modifier.height(8.dp))
         AtelierButton("Resume monitoring", onClick = { activity.resumeMonitoring() })
+    }
+
+    SectionTitle("PROFILE & PERSONAL SETTINGS")
+    var profileName by remember { mutableStateOf(VigilSettingsStore.profileName(activity)) }
+    AtelierCard {
+        AText("Your profile", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AtelierField(profileName, { profileName = it }, "Your name")
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Save profile", accent = true, onClick = {
+            VigilSettingsStore.setProfileName(activity, profileName)
+            activity.showNotice("Profile saved on this device.")
+        })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Change theme · ${if (activity.darkTheme) "Espresso" else "Paper"}", onClick = onTheme)
+    }
+
+    SectionTitle("AI PROVIDERS", "Three independent cost tiers. Keys are encrypted with Android Keystore and never included in settings exports.")
+    ProviderSettingsCard(activity, 1, "TYPE 1 · ADVANCED", "Expensive models for planning, complex reasoning and high-effort decisions.", "https://platform.openai.com/api-keys", "OpenAI API keys")
+    ProviderSettingsCard(activity, 2, "TYPE 2 · BALANCED", "Lower-cost models for short tasks, summaries and routine assistance.", "https://aistudio.google.com/app/apikey", "Google AI Studio keys")
+    ProviderSettingsCard(activity, 3, "TYPE 3 · ECONOMICAL", "Lowest-cost models for notifications, labels and small generation tasks. Groq offers a free tier; model availability and limits can change.", "https://console.groq.com/keys", "Groq API keys")
+    AtelierCard {
+        AText("API key setup", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Open the provider link, sign in, create an API key, copy it and paste it into the matching field above. Keep keys private. Do not share them in messages or screenshots. Add a model ID supported by that provider. The app stores keys encrypted on this device; provider requests remain disabled until the explicit AI routing integration is enabled.",
+            size = 10, color = c.muted)
+    }
+
+    SectionTitle("STRUCTURED DATA")
+    AtelierCard {
+        AText("Backlog & planner", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Import your planner/backlog using the documented version 1 JSON schema.", size = 10, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Import planner / backlog JSON", accent = true, onClick = { activity.importPlannerJson() })
+    }
+    AtelierCard {
+        AText("Settings JSON", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Import or export your profile, provider endpoints, model IDs and theme. API keys are deliberately excluded.", size = 10, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierButton("Import", modifier = Modifier.weight(1f), onClick = { activity.importSettingsJson() })
+            AtelierButton("Copy export", modifier = Modifier.weight(1f), onClick = {
+                activity.copyText("Vigil settings JSON", VigilSettingsStore.exportJson(activity))
+            })
+        }
     }
 }
 
@@ -1398,5 +1444,70 @@ fun CooldownScreen(targetPackage: String, tier: Int, onReturn: () -> Unit) {
             AText("Selected allowance: ${TierSessionManager.durationMinutes(context, tier)} minutes · 25% recovery ratio",
                 size = 9, color = c.muted, modifier = Modifier.padding(top = 8.dp))
         }
+    }
+}
+
+
+@Composable
+private fun ProviderSettingsCard(
+    activity: MainActivity,
+    type: Int,
+    heading: String,
+    detail: String,
+    keyUrl: String,
+    keyHint: String
+) {
+    val c = LocalAtelier.current
+    var endpoint by remember(type) { mutableStateOf(VigilSettingsStore.providerEndpoint(activity, type)) }
+    var model by remember(type) { mutableStateOf(VigilSettingsStore.providerModel(activity, type)) }
+    var key by remember(type) { mutableStateOf(VigilSettingsStore.providerKey(activity, type)) }
+    AtelierCard(compact = true) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AText(heading, size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold,
+                modifier = Modifier.weight(1f))
+            AText("KEY GUIDE", size = 8, color = c.accent, weight = FontWeight.Bold,
+                modifier = Modifier.clickable { activity.openExternal(keyUrl) }.padding(5.dp))
+        }
+        AText(detail, size = 10, color = c.muted, modifier = Modifier.padding(bottom = 8.dp))
+        AText("API endpoint", size = 9, color = c.muted, family = Technical)
+        AtelierField(endpoint, { endpoint = it }, "https://provider.example/v1")
+        Spacer(Modifier.height(6.dp))
+        AText("Model ID", size = 9, color = c.muted, family = Technical)
+        AtelierField(model, { model = it }, "Enter provider model ID")
+        Spacer(Modifier.height(6.dp))
+        AText("API key", size = 9, color = c.muted, family = Technical)
+        AtelierSecretField(key, { key = it }, keyHint)
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Save Type $type configuration", accent = true, onClick = {
+            VigilSettingsStore.setProviderEndpoint(activity, type, endpoint)
+            VigilSettingsStore.setProviderModel(activity, type, model)
+            VigilSettingsStore.setProviderKey(activity, type, key)
+            activity.showNotice("Type $type settings saved securely on this device.")
+        })
+    }
+}
+
+@Composable
+private fun AtelierSecretField(value: String, onValue: (String) -> Unit, hint: String) {
+    val c = LocalAtelier.current
+    Row(
+        Modifier.fillMaxWidth().background(c.surface2, RoundedCornerShape(12.dp))
+            .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 11.dp)
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValue,
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            textStyle = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = Technical),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) AText(hint, size = 11, color = c.muted)
+                    inner()
+                }
+            }
+        )
     }
 }
