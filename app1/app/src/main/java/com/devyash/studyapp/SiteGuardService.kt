@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.net.Uri
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
@@ -19,6 +20,7 @@ class SiteGuardService : AccessibilityService() {
     private var previousGrantValid = false
     private var gateShowing = false
     private var lastGateAt = 0L
+    private var lastWindowCounterKey = ""
     private val handler = Handler(Looper.getMainLooper())
     private var screenReceiverRegistered = false
     private var screenOff = false
@@ -71,6 +73,7 @@ class SiteGuardService : AccessibilityService() {
         override fun run() {
             val foreground = if (screenOff) "" else rootInActiveWindow?.packageName?.toString().orEmpty()
             if (foreground.isNotBlank()) observeForeground(foreground, true)
+            if (!screenOff) auditRestrictedWindowModes()
             handler.postDelayed(this, if (screenOff) 60_000L else 1_000L)
         }
     }
@@ -101,6 +104,9 @@ class SiteGuardService : AccessibilityService() {
 
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             observeForeground(pkg, false)
+        } else if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            handler.removeCallbacks(periodicAudit)
+            handler.post(periodicAudit)
         }
 
         if (pkg !in browserPackages) {
@@ -190,6 +196,60 @@ class SiteGuardService : AccessibilityService() {
         lastApp = pkg
     }
 
+    /**
+     * Window bounds provide a best-effort signal for another app's PiP/split-screen state.
+     * Android does not expose another package's isInPictureInPictureMode() directly.
+     */
+    private fun windowModeFor(pkg: String): String {
+        val metrics = resources.displayMetrics
+        val screenArea = metrics.widthPixels.toLong() * metrics.heightPixels.toLong()
+        if (screenArea <= 0L) return ""
+        val appWindows = windows.mapNotNull { window ->
+            if (window.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) return@mapNotNull null
+            val root = runCatching { window.root }.getOrNull() ?: return@mapNotNull null
+            val windowPkg = root.packageName?.toString().orEmpty()
+            root.recycle()
+            if (windowPkg.isBlank() || windowPkg == packageName || windowPkg == "com.android.systemui") return@mapNotNull null
+            val bounds = Rect()
+            window.getBoundsInScreen(bounds)
+            val area = bounds.width().coerceAtLeast(0).toLong() * bounds.height().coerceAtLeast(0).toLong()
+            if (area <= 0L) null else windowPkg to area
+        }
+        val targetArea = appWindows.firstOrNull { it.first == pkg }?.second ?: return ""
+        if (targetArea < screenArea * 35L / 100L) return "pip"
+        val substantialWindows = appWindows.count { it.second >= screenArea * 30L / 100L }
+        return if (substantialWindows >= 2) "split" else ""
+    }
+
+    private fun auditRestrictedWindowModes() {
+        val candidates = windows.mapNotNull { window ->
+            if (window.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) return@mapNotNull null
+            val root = runCatching { window.root }.getOrNull() ?: return@mapNotNull null
+            val pkg = root.packageName?.toString().orEmpty()
+            root.recycle()
+            pkg.takeIf { it.isNotBlank() && it != packageName && it != "com.android.systemui" }
+        }.distinct()
+        var foundCounter = false
+        for (pkg in candidates) {
+            val tier = AppPolicy.tier(this, pkg)
+            if (tier <= 0) continue
+            val mode = windowModeFor(pkg)
+            if (mode.isBlank()) continue
+            foundCounter = true
+            val key = "$pkg:$mode"
+            if (key == lastWindowCounterKey || gateShowing) continue
+            lastWindowCounterKey = key
+            val exhausted = if (tier in 1..2) TierSessionManager.onForeground(this, pkg, tier) else false
+            if (tier == 3) {
+                launchGate(tier, pkg, mode)
+            } else if (exhausted) {
+                launchCooldownGate(tier, pkg, mode)
+            } else if (!TierSessionManager.gateCompleted(this, pkg, tier)) {
+                launchGate(tier, pkg, mode)
+            }
+        }
+        if (!foundCounter) lastWindowCounterKey = ""
+    }
     private fun extractDomain(text: String): String? {
         val match = Regex(
             """(?:https?://)?(?:www\.)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)""",
@@ -208,28 +268,34 @@ class SiteGuardService : AccessibilityService() {
         }
     }
 
-    private fun launchGate(tier: Int, pkg: String) {
+    private fun launchGate(tier: Int, pkg: String, windowMode: String = "") {
         val now = System.currentTimeMillis()
         if (now - lastGateAt < 1_500L) return
         lastGateAt = now
         gateShowing = true
+        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+            (if (windowMode == "split") Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT else 0)
         startActivity(
             Intent(this, GateActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .addFlags(flags)
                 .putExtra("tier", tier)
                 .putExtra("target_package", pkg)
+                .putExtra("counter_window_mode", windowMode)
         )
     }
 
-    private fun launchCooldownGate(tier: Int, pkg: String) {
+    private fun launchCooldownGate(tier: Int, pkg: String, windowMode: String = "") {
         if (gateShowing) return
         gateShowing = true
+        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+            (if (windowMode == "split") Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT else 0)
         startActivity(
             Intent(this, GateActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .addFlags(flags)
                 .putExtra("tier", tier)
                 .putExtra("target_package", pkg)
                 .putExtra("cooldown_mode", true)
+                .putExtra("counter_window_mode", windowMode)
         )
     }
 
