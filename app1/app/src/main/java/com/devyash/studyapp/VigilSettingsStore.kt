@@ -44,32 +44,57 @@ object VigilSettingsStore {
             .putString("provider_endpoint_$type", endpoint.trim().take(300)).apply()
     }
 
-    fun providerKey(context: Context, type: Int): String {
-        val packed = context.getSharedPreferences(PREFS, 0).getString("provider_key_$type", null) ?: return ""
-        return runCatching {
-            val bytes = Base64.decode(packed, Base64.NO_WRAP)
-            val ivSize = bytes[0].toInt()
-            val iv = bytes.copyOfRange(1, 1 + ivSize)
-            val encrypted = bytes.copyOfRange(1 + ivSize, bytes.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(encrypted), Charsets.UTF_8)
-        }.getOrDefault("")
+    fun providerKeys(context: Context, type: Int): List<String> {
+        if (type !in 1..3) return emptyList()
+        val prefs = context.getSharedPreferences(PREFS, 0)
+        val packedList = prefs.getString("provider_keys_$type", null)
+        if (packedList != null) {
+            return runCatching {
+                val array = JSONArray(packedList)
+                (0 until array.length()).mapNotNull { index ->
+                    decryptProviderKey(array.optString(index)).takeIf { it.isNotBlank() }
+                }
+            }.getOrDefault(emptyList())
+        }
+        val legacy = prefs.getString("provider_key_$type", null) ?: return emptyList()
+        return decryptProviderKey(legacy).takeIf { it.isNotBlank() }?.let(::listOf) ?: emptyList()
     }
 
+    fun providerKey(context: Context, type: Int): String =
+        providerKeys(context, type).firstOrNull().orEmpty()
+
     fun setProviderKey(context: Context, type: Int, key: String) {
+        setProviderKeys(context, type, listOf(key))
+    }
+
+    fun setProviderKeys(context: Context, type: Int, keys: List<String>) {
         if (type !in 1..3) return
-        val p = context.getSharedPreferences(PREFS, 0)
-        if (key.isBlank()) {
-            p.edit().remove("provider_key_$type").apply()
-            return
-        }
+        val cleaned = keys.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(10)
+        val packed = JSONArray()
+        cleaned.forEach { key -> packed.put(encryptProviderKey(key)) }
+        context.getSharedPreferences(PREFS, 0).edit()
+            .putString("provider_keys_$type", packed.toString())
+            .remove("provider_key_$type")
+            .apply()
+    }
+
+    private fun encryptProviderKey(key: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val encrypted = cipher.doFinal(key.trim().toByteArray(Charsets.UTF_8))
+        val encrypted = cipher.doFinal(key.toByteArray(Charsets.UTF_8))
         val packed = byteArrayOf(cipher.iv.size.toByte()) + cipher.iv + encrypted
-        p.edit().putString("provider_key_$type", Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+        return Base64.encodeToString(packed, Base64.NO_WRAP)
     }
+
+    private fun decryptProviderKey(packed: String): String = runCatching {
+        val bytes = Base64.decode(packed, Base64.NO_WRAP)
+        val ivSize = bytes[0].toInt()
+        val iv = bytes.copyOfRange(1, 1 + ivSize)
+        val encrypted = bytes.copyOfRange(1 + ivSize, bytes.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
+        String(cipher.doFinal(encrypted), Charsets.UTF_8)
+    }.getOrDefault("")
 
     private fun secretKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
