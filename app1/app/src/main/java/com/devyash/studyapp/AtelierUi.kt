@@ -1086,7 +1086,7 @@ private fun ControlsScreen(
     }
     AtelierCard {
         AText("Settings JSON", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Import or export your profile, provider endpoints, model IDs and theme. API keys are deliberately excluded.", size = 10, color = c.muted)
+        AText("Import or export your profile, provider endpoints, model IDs, tier assignments, access windows, Pomodoro cycle and theme. API keys are deliberately excluded. See VIGIL_SETTINGS_SCHEMA.md.", size = 10, color = c.muted)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             AtelierButton("Import", modifier = Modifier.weight(1f), onClick = { activity.importSettingsJson() })
