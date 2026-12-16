@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.viewinterop.AndroidView
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import android.webkit.WebView
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -1321,6 +1323,52 @@ fun GateScreen(
                 }
                 AtelierButton("Return to study", onClick = onReturn)
             }
+        }
+    }
+}
+
+
+@Composable
+fun CooldownScreen(targetPackage: String, tier: Int, onReturn: () -> Unit) {
+    val c = LocalAtelier.current
+    var remaining by remember(targetPackage) {
+        mutableLongStateOf(TierSessionManager.remainingMs(
+            LocalContext.current, targetPackage, tier, SystemClock.elapsedRealtime()
+        ))
+    }
+    val context = LocalContext.current
+    LaunchedEffect(targetPackage) {
+        while (true) {
+            remaining = TierSessionManager.remainingMs(
+                context, targetPackage, tier, SystemClock.elapsedRealtime()
+            )
+            delay(1000L)
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().background(c.bg).padding(22.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        AtelierCard {
+            AtelierStamp("Required recovery break", "ochre")
+            AText("Let your attention recover.", size = 25, color = c.ink,
+                family = Editorial, weight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 12.dp))
+            AText(
+                "This app's allowance is replenishing while it stays closed. Every second away restores four seconds of access. You can return as soon as some time is available.",
+                size = 12, color = c.muted, modifier = Modifier.padding(top = 8.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+            AText("AVAILABLE ACCESS", size = 9, color = c.muted,
+                family = Technical, weight = FontWeight.Bold)
+            AText(formatDuration(remaining), size = 34, color = c.accent,
+                family = Editorial, weight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            AtelierButton("Return to app", accent = true, enabled = remaining > 0L) {
+                onReturn()
+            }
+            AText("Selected allowance: ${TierSessionManager.durationMinutes(context, tier)} minutes · 25% recovery ratio",
+                size = 9, color = c.muted, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
