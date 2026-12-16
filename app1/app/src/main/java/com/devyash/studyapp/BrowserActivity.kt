@@ -1,79 +1,68 @@
 package com.devyash.studyapp
 
-import android.app.Activity
-import android.os.Bundle
-import android.webkit.*
-import android.widget.*
-import android.graphics.Bitmap
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.webkit.*
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateOf
 
-class BrowserActivity : Activity() {
+class BrowserActivity : ComponentActivity() {
     private lateinit var web: WebView
-    private lateinit var address: EditText
+    private val address = mutableStateOf("https://www.mathongo.com")
+    private var darkTheme = false
 
-    override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF0B1020.toInt())
-        }
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        address = EditText(this).apply {
-            hint = "Study website address"
-            setSingleLine(true)
-            setTextColor(-1)
-            setHintTextColor(0xFF9AA4B2.toInt())
-        }
-        bar.addView(address, LinearLayout.LayoutParams(0, 52, 1f))
-        bar.addView(Button(this).apply {
-            text = "Go"
-            setOnClickListener { navigate(address.text.toString()) }
-        })
-        root.addView(bar)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        UsageTracker.closeSiteSession(this)
+        darkTheme = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
+        applySystemBars()
+        web = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
+                    !checkUrl(request?.url?.toString().orEmpty())
 
-        val sites = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(
-            "MathonGo" to "https://www.mathongo.com",
-            "Quizrr" to "https://quizrr.in",
-            "PW" to "https://www.pw.live",
-            "Allen" to "https://www.allen.in",
-            "Unacademy" to "https://unacademy.com"
-        ).forEach { (name, url) ->
-            sites.addView(Button(this).apply {
-                text = name
-                textSize = 10f
-                setOnClickListener { navigate(url) }
-            })
-        }
-        root.addView(sites)
-
-        web = WebView(this)
-        web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true
-        web.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): Boolean = !checkUrl(request?.url?.toString().orEmpty())
-
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                super.onPageStarted(view, url, favicon)
-                address.setText(url.orEmpty())
-                val host = runCatching { Uri.parse(url.orEmpty()).host.orEmpty() }.getOrDefault("")
-                if (host.isNotBlank()) UsageTracker.website(this@BrowserActivity, host, packageName)
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    address.value = url.orEmpty()
+                    val host = runCatching { Uri.parse(url.orEmpty()).host.orEmpty() }.getOrDefault("")
+                    if (host.isNotBlank()) UsageTracker.website(this@BrowserActivity, host, packageName)
+                }
             }
         }
-        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
+        setContent {
+            VigilAtelierTheme(darkTheme) {
+                StudyBrowserScreen(
+                    web = web,
+                    initialUrl = address.value,
+                    onUrlChange = { address.value = it },
+                    onNavigate = ::navigate,
+                    onBack = { finish() }
+                )
+            }
+        }
         navigate("https://www.mathongo.com")
+    }
+
+    private fun applySystemBars() {
+        window.statusBarColor = android.graphics.Color.parseColor(if (darkTheme) "#13100D" else "#F4EFE6")
+        window.navigationBarColor = android.graphics.Color.parseColor(if (darkTheme) "#13100D" else "#F4EFE6")
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (darkTheme) 0 else
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
 
     private fun navigate(raw: String) {
         var url = raw.trim()
         if (!url.contains("://")) url = "https://$url"
         if (!checkUrl(url)) return
-        address.setText(url)
+        address.value = url
         web.loadUrl(url)
     }
 
@@ -110,7 +99,13 @@ class BrowserActivity : Activity() {
         super.onPause()
     }
 
+    @Deprecated("Deprecated by Android; retained for minSdk 26 compatibility")
     override fun onBackPressed() {
         if (::web.isInitialized && web.canGoBack()) web.goBack() else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        if (::web.isInitialized) web.destroy()
+        super.onDestroy()
     }
 }
