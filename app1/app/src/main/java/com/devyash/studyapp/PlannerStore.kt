@@ -1,0 +1,148 @@
+package com.devyash.studyapp
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+data class StudyTask(
+    val id: String,
+    val title: String,
+    val subject: String,
+    val chapter: String,
+    val category: String,
+    val plannedDate: String,
+    val plannedMinutes: Int,
+    val priority: Int,
+    val status: String,
+    val notes: String,
+    val testScore: Double? = null,
+    val testMaximum: Double? = null,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+object PlannerStore {
+    const val FILE_VERSION = 1
+    val categories = listOf(
+        "lecture", "notes", "question_practice", "short_notes",
+        "revision", "test", "analysis", "assignment", "other"
+    )
+    private const val PREFS = "vigil_planner"
+    private const val KEY_TASKS = "tasks"
+
+    fun all(context: Context): List<StudyTask> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_TASKS, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { fromStored(array.getJSONObject(it)) }
+                .sortedWith(compareBy<StudyTask> { it.plannedDate.ifBlank { "9999-99-99" } }
+                    .thenByDescending { it.priority }.thenBy { it.createdAt })
+        }.getOrDefault(emptyList())
+    }
+
+    fun save(context: Context, tasks: List<StudyTask>) {
+        val array = JSONArray()
+        tasks.distinctBy { it.id }.forEach { array.put(toJson(it)) }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_TASKS, array.toString()).apply()
+    }
+
+    fun add(context: Context, task: StudyTask) = save(context, all(context) + task)
+
+    fun update(context: Context, task: StudyTask) =
+        save(context, all(context).map { if (it.id == task.id) task else it })
+
+    fun remove(context: Context, id: String) =
+        save(context, all(context).filterNot { it.id == id })
+
+    fun newTask(
+        title: String, subject: String, chapter: String, category: String,
+        date: String, minutes: Int, priority: Int, notes: String
+    ) = StudyTask(
+        id = UUID.randomUUID().toString(),
+        title = title.trim().take(120),
+        subject = subject.trim().take(60),
+        chapter = chapter.trim().take(100),
+        category = category,
+        plannedDate = date.trim(),
+        plannedMinutes = minutes.coerceIn(1, 1440),
+        priority = priority.coerceIn(1, 3),
+        status = "pending",
+        notes = notes.trim().take(1000)
+    )
+
+    fun importJson(context: Context, raw: String): Int {
+        val root = JSONObject(raw)
+        require(root.optInt("version", -1) == FILE_VERSION) {
+            "Unsupported planner JSON version."
+        }
+        val input = root.optJSONArray("tasks") ?: error("The tasks array is missing.")
+        require(input.length() in 1..500) { "Import must contain 1–500 tasks." }
+        val imported = ArrayList<StudyTask>()
+        for (index in 0 until input.length()) {
+            val item = input.optJSONObject(index) ?: error("Task ${index + 1} is not an object.")
+            val title = item.optString("title").trim()
+            require(title.isNotEmpty() && title.length <= 120) { "Task ${index + 1}: invalid title." }
+            val category = item.optString("category", "other")
+            require(category in categories) { "Task ${index + 1}: unsupported category '$category'." }
+            val date = item.optString("plannedDate", "")
+            require(date.isBlank() || runCatching {
+                SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }.parse(date)
+            }.getOrNull() != null) { "Task ${index + 1}: date must use YYYY-MM-DD." }
+            val minutes = item.optInt("plannedMinutes", 30)
+            require(minutes in 1..1440) { "Task ${index + 1}: plannedMinutes must be 1–1440." }
+            val priority = item.optInt("priority", 2)
+            require(priority in 1..3) { "Task ${index + 1}: priority must be 1–3." }
+            val status = item.optString("status", "pending")
+            require(status in listOf("pending", "in_progress", "completed")) {
+                "Task ${index + 1}: invalid status."
+            }
+            imported += StudyTask(
+                id = UUID.randomUUID().toString(), title = title,
+                subject = item.optString("subject").take(60),
+                chapter = item.optString("chapter").take(100),
+                category = category, plannedDate = date, plannedMinutes = minutes,
+                priority = priority, status = status, notes = item.optString("notes").take(1000)
+            )
+        }
+        save(context, all(context) + imported)
+        return imported.size
+    }
+
+    fun exportJson(context: Context): String {
+        val root = JSONObject().put("version", FILE_VERSION)
+        val tasks = JSONArray()
+        all(context).forEach { task ->
+            tasks.put(JSONObject()
+                .put("title", task.title).put("subject", task.subject)
+                .put("chapter", task.chapter).put("category", task.category)
+                .put("plannedDate", task.plannedDate).put("plannedMinutes", task.plannedMinutes)
+                .put("priority", task.priority).put("status", task.status).put("notes", task.notes))
+        }
+        return root.put("tasks", tasks).toString(2)
+    }
+
+    private fun toJson(task: StudyTask) = JSONObject()
+        .put("id", task.id).put("title", task.title).put("subject", task.subject)
+        .put("chapter", task.chapter).put("category", task.category)
+        .put("plannedDate", task.plannedDate).put("plannedMinutes", task.plannedMinutes)
+        .put("priority", task.priority).put("status", task.status).put("notes", task.notes)
+        .put("testScore", task.testScore ?: JSONObject.NULL)
+        .put("testMaximum", task.testMaximum ?: JSONObject.NULL)
+        .put("createdAt", task.createdAt)
+
+    private fun fromStored(o: JSONObject) = StudyTask(
+        id = o.optString("id"), title = o.optString("title"),
+        subject = o.optString("subject"), chapter = o.optString("chapter"),
+        category = o.optString("category", "other"), plannedDate = o.optString("plannedDate"),
+        plannedMinutes = o.optInt("plannedMinutes", 30), priority = o.optInt("priority", 2),
+        status = o.optString("status", "pending"), notes = o.optString("notes"),
+        testScore = if (o.isNull("testScore")) null else o.optDouble("testScore"),
+        testMaximum = if (o.isNull("testMaximum")) null else o.optDouble("testMaximum"),
+        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+    )
+}

@@ -31,7 +31,7 @@ class GateActivity:Activity(){
  private var speechVerified=false
  private var selected=false
  private val targetPackage by lazy{intent.getStringExtra("target_package").orEmpty()}
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=0xFF0B1020.toInt();window.navigationBarColor=0xFF0B1020.toInt();when(intent.getIntExtra("tier",1)){1->tierOne();2->tierTwo();else->tierThree()}}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);UsageTracker.closeSiteSession(this);window.statusBarColor=0xFF0B1020.toInt();window.navigationBarColor=0xFF0B1020.toInt();when(intent.getIntExtra("tier",1)){1->tierOne();2->tierTwo();else->tierThree()}}
  private fun base(head:String,sub:String):LinearLayout{
   val box=LinearLayout(this).apply{orientation=1;gravity=Gravity.CENTER;setPadding(22,24,22,24);setBackgroundColor(0xFF0B1020.toInt())}
   box.addView(TextView(this).apply{text=head;textSize=25f;gravity=Gravity.CENTER;setTextColor(-1)})
@@ -45,7 +45,7 @@ class GateActivity:Activity(){
   setContentView(ScrollView(this).apply{addView(root)})
  }
  private fun tierThree(){
-  root=base("This app is in Tier 3","It remains blocked until your selected lock date. Open StudyApp to review your settings.")
+  root=base("This app is in Tier 3","It remains blocked until your selected lock date. Open Vigil to review your settings.")
   root.addView(Button(this).apply{text="Return to home";setOnClickListener{startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));finish()}})
   setContentView(root)
  }

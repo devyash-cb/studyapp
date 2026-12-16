@@ -1,20 +1,137 @@
 package com.devyash.studyapp
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object AppPolicy {
- data class Entry(val pkg:String,val label:String,val tier:Int)
- private const val P="policy"
- private val defaults=listOf("com.google.android.dialer" to "Phone","com.android.phone" to "Phone","com.google.android.apps.messaging" to "Messages","com.google.android.gm" to "Gmail","com.whatsapp" to "WhatsApp","com.whatsapp.w4b" to "WhatsApp Business","com.digilocker.android" to "DigiLocker","com.google.android.apps.docs" to "Drive","in.krosbits.musicolet" to "Musicolet","com.google.android.apps.photos" to "Photos")
- fun all(c:Context):List<Entry>{ val s=c.getSharedPreferences(P,0).getString("apps",null); if(s==null){ val a=defaults.map{Entry(it.first,it.second,0)}+listOf(Entry("org.telegram.messenger","Telegram",1),Entry("com.google.android.youtube","YouTube",3)); save(c,a); return a }; val j=JSONArray(s); return (0 until j.length()).map{val o=j.getJSONObject(it);Entry(o.getString("pkg"),o.getString("label"),o.getInt("tier"))} }
- fun save(c:Context,a:List<Entry>){val j=JSONArray();a.distinctBy{it.pkg}.forEach{j.put(JSONObject().put("pkg",it.pkg).put("label",it.label).put("tier",it.tier))};c.getSharedPreferences(P,0).edit().putString("apps",j.toString()).apply()}
- fun tier(c:Context,pkg:String)=all(c).firstOrNull{it.pkg==pkg}?.tier?:0
- fun put(c:Context,e:Entry){save(c,all(c).filterNot{it.pkg==e.pkg}+e)}
- fun end(c:Context)=c.getSharedPreferences(P,0).getLong("end",0L)
- fun setEnd(c:Context,v:Long){val old=end(c);if(old==0L||v>=old)c.getSharedPreferences(P,0).edit().putLong("end",v).apply()}
- fun active(c:Context)=end(c)>System.currentTimeMillis()
- @Suppress("DEPRECATION") fun installed(c:Context):List<Entry> = c.packageManager.getInstalledApplications(PackageManager.GET_META_DATA).filter{it.packageName!=c.packageName}.map{Entry(it.packageName,c.packageManager.getApplicationLabel(it).toString(),tier(c,it.packageName))}.sortedBy{it.label.lowercase()}
+    data class Entry(val pkg: String, val label: String, val tier: Int)
+
+    private const val PREFS = "policy"
+    private const val KEY_APPS = "apps"
+    private val tierFiles = listOf(
+        "tiers/free.json" to 0,
+        "tiers/tier_1.json" to 1,
+        "tiers/tier_2.json" to 2,
+        "tiers/tier_3.json" to 3
+    )
+
+    private fun readStored(context: Context): List<Entry> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_APPS, null)
+        if (raw != null) {
+            val saved = runCatching {
+                val array = JSONArray(raw)
+                (0 until array.length()).map { index ->
+                    val item = array.getJSONObject(index)
+                    Entry(item.getString("pkg"), item.getString("label"), item.getInt("tier"))
+                }
+            }.getOrDefault(emptyList()).toMutableList()
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val today = SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(Date())
+            if (prefs.getString("defaults_sync_day", "") != today) {
+                val known = saved.map { it.pkg }.toSet()
+                val missingDefaults = readAssetDefaults(context).filterNot { it.pkg in known }
+                if (missingDefaults.isNotEmpty()) {
+                    saved += missingDefaults
+                    save(context, saved)
+                }
+                prefs.edit().putString("defaults_sync_day", today).apply()
+            }
+            return saved
+        }
+
+        val seeded = readAssetDefaults(context)
+        save(context, seeded)
+        return seeded
+    }
+
+    private fun readAssetDefaults(context: Context): List<Entry> {
+        val result = mutableListOf<Entry>()
+        tierFiles.forEach { (path, tier) ->
+            runCatching {
+                val packages = JSONArray(context.assets.open(path).bufferedReader().use { it.readText() })
+                for (i in 0 until packages.length()) {
+                    val pkg = packages.getString(i)
+                    val label = runCatching {
+                        context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
+                    }.getOrDefault(pkg)
+                    result += Entry(pkg, label, tier)
+                }
+            }
+        }
+        return result.distinctBy { it.pkg }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun installedPackages(context: Context): Set<String> {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return context.packageManager.queryIntentActivities(launcher, 0)
+            .mapNotNull { it.activityInfo?.packageName }
+            .filter { it != context.packageName }
+            .toSet()
+    }
+
+    /** Defaults remain stored if an app is temporarily absent; only installed launchable apps are shown. */
+    fun all(context: Context): List<Entry> {
+        val installed = installedPackages(context)
+        return readStored(context).filter { it.pkg in installed }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    fun save(context: Context, entries: List<Entry>) {
+        val array = JSONArray()
+        entries.distinctBy { it.pkg }.forEach {
+            array.put(JSONObject().put("pkg", it.pkg).put("label", it.label).put("tier", it.tier.coerceIn(0, 3)))
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_APPS, array.toString()).apply()
+    }
+
+    fun tier(context: Context, packageName: String): Int =
+        readStored(context).firstOrNull { it.pkg == packageName }?.tier ?: 0
+
+    fun put(context: Context, entry: Entry) {
+        save(context, readStored(context).filterNot { it.pkg == entry.pkg } + entry)
+    }
+
+    fun end(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getLong("end", 0L)
+
+    fun setEnd(context: Context, value: Long) {
+        val old = end(context)
+        if (old == 0L || value >= old) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putLong("end", value).apply()
+        }
+    }
+
+    fun active(context: Context) = end(context) > System.currentTimeMillis()
+
+    @Suppress("DEPRECATION")
+    fun installed(context: Context): List<Entry> {
+        val pm = context.packageManager
+        val launchable = installedPackages(context)
+        val configured = readStored(context).associateBy { it.pkg }
+        return pm.getInstalledApplications(PackageManager.GET_META_DATA)
+            .asSequence()
+            .filter { it.packageName in launchable }
+            .map { app ->
+                val pkg = app.packageName
+                val existing = configured[pkg]
+                Entry(
+                    pkg = pkg,
+                    label = pm.getApplicationLabel(app).toString(),
+                    tier = existing?.tier ?: 0
+                )
+            }
+            .distinctBy { it.pkg }
+            .sortedBy { it.label.lowercase() }
+            .toList()
+    }
 }
