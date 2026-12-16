@@ -12,7 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,11 +98,16 @@ private fun AText(
     maxLines: Int = Int.MAX_VALUE,
     tracking: Float = 0f
 ) {
-    androidx.compose.material3.Text(
-        text = value, modifier = modifier, color = color, fontSize = size.sp,
-        fontWeight = weight, fontFamily = family, textAlign = align,
-        maxLines = maxLines, overflow = TextOverflow.Ellipsis,
-        letterSpacing = tracking.sp, lineHeight = (size * 1.42f).sp
+    BasicText(
+        text = value,
+        modifier = modifier,
+        style = TextStyle(
+            color = color, fontSize = size.sp, fontWeight = weight,
+            fontFamily = family, textAlign = align, letterSpacing = tracking.sp,
+            lineHeight = (size * 1.42f).sp
+        ),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis
     )
 }
 
@@ -176,10 +181,10 @@ private fun SectionTitle(title: String, subtitle: String = "") {
 }
 
 @Composable
-private fun MetricCard(title: String, value: String, note: String, color: Color) {
+private fun MetricCard(title: String, value: String, note: String, color: Color, modifier: Modifier = Modifier) {
     val c = LocalAtelier.current
     Column(
-        Modifier.weight(1f).padding(end = 5.dp, bottom = 7.dp)
+        modifier.padding(end = 5.dp, bottom = 7.dp)
             .background(c.surface, RoundedCornerShape(16.dp))
             .border(1.dp, c.border, RoundedCornerShape(16.dp)).padding(12.dp)
     ) {
@@ -466,7 +471,7 @@ private fun DashboardScreen(activity: MainActivity) {
 
     if (!tracking) AtelierNotice("Accessibility service is off", "Enable SiteGuardService to record local app and website activity.", "Setup", "crimson") { activity.openAccessibilitySettings() }
     val pause = activity.getSharedPreferences("boot", 0).getBoolean("emergency_pause", false)
-    if (pause) AtelierNotice("Emergency pause active", "Monitoring was paused after repeated restarts. Review Controls when ready.", "Review", "ochre") { activity.currentPage = "Settings"; activity.refreshUi() }
+    if (pause) AtelierNotice("Emergency pause active", "Monitoring was paused after repeated restarts. Review Controls when ready.", "Review", "ochre") { activity.navigateTo("Settings") }
 
     AtelierCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -501,24 +506,24 @@ private fun DashboardScreen(activity: MainActivity) {
             }
         }
         Spacer(Modifier.height(9.dp))
-        AtelierButton("Review lock date", accent = true) { activity.currentPage = "Settings"; activity.refreshUi() }
+        AtelierButton("Review lock date", accent = true) { activity.navigateTo("Settings") }
     }
 
     SectionTitle("TODAY AT A GLANCE")
     Row(Modifier.fillMaxWidth()) {
-        MetricCard("Tracked time", formatDuration(UsageTracker.todayAppDuration(activity)), "App usage", c.accent)
-        MetricCard("App launches", UsageTracker.todayLaunches(activity).toString(), "Opened today", c.ochre)
+        MetricCard("Tracked time", formatDuration(UsageTracker.todayAppDuration(activity)), "App usage", c.accent, Modifier.weight(1f))
+        MetricCard("App launches", UsageTracker.todayLaunches(activity).toString(), "Opened today", c.ochre, Modifier.weight(1f))
     }
     Row(Modifier.fillMaxWidth()) {
-        MetricCard("Site sessions", UsageTracker.todaySiteVisits(activity).toString(), "Visited today", c.sage)
-        MetricCard("Apps tracked", UsageTracker.topAppsToday(activity, 50).size.toString(), "Used today", c.accent)
+        MetricCard("Site sessions", UsageTracker.todaySiteVisits(activity).toString(), "Visited today", c.sage, Modifier.weight(1f))
+        MetricCard("Apps tracked", UsageTracker.topAppsToday(activity, 50).size.toString(), "Used today", c.accent, Modifier.weight(1f))
     }
 
     SectionTitle("QUICK ACCESS")
     Row(Modifier.fillMaxWidth()) {
         QuickTile("Study Browser", "Approved study websites", Modifier.weight(1f)) { activity.openBrowser() }
         Spacer(Modifier.width(9.dp))
-        QuickTile("App tiers", "Free · Tier 1 · Tier 2 · Tier 3", Modifier.weight(1f)) { activity.currentPage = "Settings"; activity.refreshUi() }
+        QuickTile("App tiers", "Free · Tier 1 · Tier 2 · Tier 3", Modifier.weight(1f)) { activity.navigateTo("Settings") }
     }
 
     SectionTitle("TOP APPS TODAY")
@@ -621,8 +626,8 @@ private fun PlannerScreen(
         AText("A local backlog for lectures, notes, practice, revision and tests.", size = 11, color = c.muted)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth()) {
-            MetricCard("Pending", pending.toString(), "To work on", c.ochre)
-            MetricCard("Completed", completed.toString(), "Marked by you", c.sage)
+            MetricCard("Pending", pending.toString(), "To work on", c.ochre, Modifier.weight(1f))
+            MetricCard("Completed", completed.toString(), "Marked by you", c.sage, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape).background(c.surface2)) {
             if (completed > 0) Box(Modifier.weight(completedFraction.coerceAtLeast(.01f)).fillMaxHeight().background(c.sage))
@@ -741,7 +746,7 @@ private fun FocusScreen(activity: MainActivity) {
         Spacer(Modifier.height(9.dp))
         AtelierButton("Open study browser", accent = true, onClick = { activity.openBrowser() })
         Spacer(Modifier.height(7.dp))
-        AtelierButton("Manage installed app tiers", onClick = { activity.currentPage = "Settings"; activity.refreshUi() })
+        AtelierButton("Manage installed app tiers", onClick = { activity.navigateTo("Settings") })
         Spacer(Modifier.height(7.dp))
         AtelierButton("Accessibility settings", onClick = { activity.openAccessibilitySettings() })
     }
@@ -1083,7 +1088,7 @@ private fun SiteDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) 
 private fun TierDialog(activity: MainActivity, onDismiss: () -> Unit) {
     val c = LocalAtelier.current
     var query by remember { mutableStateOf("") }
-    val apps = remember { activity.installedApps() }
+    val apps = activity.installedApps()
     AtelierDialog("Manage app tiers", onDismiss) {
         AText("Choose a tier for each installed launchable app.", size = 11, color = c.muted)
         Spacer(Modifier.height(9.dp))
