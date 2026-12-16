@@ -16,6 +16,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 
 class SiteGuardService : AccessibilityService() {
     private var lastBlocked = ""
+    private var lastYoutubeBlock = ""
+    private var lastYoutubeGateAt = 0L
     private var lastApp = ""
     private var previousGrantValid = false
     private var gateShowing = false
@@ -110,6 +112,34 @@ class SiteGuardService : AccessibilityService() {
             observeForeground(pkg, false)
         }
 
+        if (pkg == YouTubeContentPolicy.YOUTUBE_PACKAGE) {
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            ) {
+                val root = rootInActiveWindow ?: return
+                val found = StringBuilder()
+                collect(root, found, 0)
+                event.text?.forEach { found.append(' ').append(it) }
+                event.contentDescription?.let { found.append(' ').append(it) }
+                val reason = YouTubeContentPolicy.blockReason(this, found.toString())
+                if (reason != null) {
+                    val now = System.currentTimeMillis()
+                    if (reason != lastYoutubeBlock && now - lastYoutubeGateAt >= 1_200L) {
+                        lastYoutubeBlock = reason
+                        lastYoutubeGateAt = now
+                        startActivity(
+                            Intent(this, BlockedSiteActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                .putExtra("domain", "YouTube · $reason")
+                        )
+                    }
+                } else {
+                    lastYoutubeBlock = ""
+                }
+            }
+            return
+        }
+
         if (pkg !in browserPackages) {
             lastBlocked = ""
             return
@@ -168,6 +198,7 @@ class SiteGuardService : AccessibilityService() {
             previousGrantValid = false
             gateShowing = false
             lastBlocked = ""
+            lastYoutubeBlock = ""
             return
         }
 
