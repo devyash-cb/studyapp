@@ -24,7 +24,8 @@ Settings export/import is local and versioned. API keys are never exported.
 
 - `version` must be `1`.
 - Provider `type` is 1, 2 or 3. Provider endpoints and model IDs are configurable.
-- API keys are encrypted in Android Keystore and intentionally omitted from exports/imports.
+- Up to 10 API keys per provider type are stored in user-defined fallback order and encrypted individually with Android Keystore. API keys are intentionally omitted from exports/imports.
+- The request-routing helper advances to the next key only when a provider executor reports a confirmed quota/rate-limit failure. Live provider requests are still disabled in this stage, so automatic network retries are not active until that executor is connected.
 - Tier windows accept 5, 10, 30 or 60 minutes.
 - Focus duration accepts 1–180 minutes; short break 1–60; long break 1–90.
 - App tiers accept 0 (Free), 1, 2 or 3. YouTube remains Tier 3.
