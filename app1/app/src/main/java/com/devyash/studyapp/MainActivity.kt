@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
         private set
 
     private val plannerImportRequest = 41
+    private val settingsImportRequest = 42
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,7 +59,7 @@ class MainActivity : ComponentActivity() {
         navigateTo(page)
     }
 
-    private fun toggleTheme() {
+    fun toggleTheme() {
         darkTheme = !darkTheme
         applySystemBars()
         getSharedPreferences("vigil_appearance", MODE_PRIVATE)
@@ -109,23 +110,38 @@ class MainActivity : ComponentActivity() {
         startActivityForResult(intent, plannerImportRequest)
     }
 
+    fun importSettingsJson() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+        }
+        startActivityForResult(intent, settingsImportRequest)
+    }
+
+    fun openExternal(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { showNotice("Could not open the link.") }
+    }
+
     @Deprecated("Deprecated by Android; retained for minSdk 26 compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != plannerImportRequest || resultCode != RESULT_OK) return
+        if (requestCode != plannerImportRequest && requestCode != settingsImportRequest) return
+        if (resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         runCatching {
             contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                 ?: error("Could not read the selected file.")
         }.onSuccess { raw ->
-            runCatching { PlannerStore.importJson(this, raw) }
-                .onSuccess { count ->
-                    showNotice("Imported $count planner tasks.")
-                    refreshUi()
-                }
-                .onFailure { error ->
-                    showNotice(error.message ?: "The JSON file is invalid.")
-                }
+            if (requestCode == plannerImportRequest) {
+                runCatching { PlannerStore.importJson(this, raw) }
+                    .onSuccess { count -> showNotice("Imported $count planner tasks."); refreshUi() }
+                    .onFailure { error -> showNotice(error.message ?: "The JSON file is invalid.") }
+            } else {
+                runCatching { VigilSettingsStore.importJson(this, raw) }
+                    .onSuccess { showNotice("Settings imported. API keys were not included in the file."); refreshUi() }
+                    .onFailure { error -> showNotice(error.message ?: "The settings JSON is invalid.") }
+            }
         }.onFailure {
             showNotice(it.message ?: "Could not read file.")
         }
