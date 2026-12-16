@@ -179,18 +179,24 @@ class SiteGuardService : AccessibilityService() {
         val tier = AppPolicy.tier(this, pkg)
         val exhausted = TierSessionManager.onForeground(this, pkg, tier)
         val windowMode = windowModeFor(pkg)
+        if (tier > 0 && windowMode.isNotBlank()) {
+            launchWindowModeGate(tier, pkg, windowMode)
+            previousGrantValid = !exhausted
+            lastApp = pkg
+            return
+        }
 
         if (tier == 3 && AppPolicy.active(this) && lastApp != pkg) {
-            launchGate(3, pkg, windowMode)
+            launchGate(3, pkg)
         } else if ((tier == 1 || tier == 2) && exhausted &&
             (lastApp != pkg || periodic)
         ) {
-            launchCooldownGate(tier, pkg, windowMode)
+            launchCooldownGate(tier, pkg)
         } else if ((tier == 1 || tier == 2) && !exhausted &&
             !TierSessionManager.gateCompleted(this, pkg, tier) &&
             (lastApp != pkg || periodic)
         ) {
-            launchGate(tier, pkg, windowMode)
+            launchGate(tier, pkg)
         }
 
         previousGrantValid = !exhausted
@@ -230,26 +236,43 @@ class SiteGuardService : AccessibilityService() {
             root.recycle()
             pkg.takeIf { it.isNotBlank() && it != packageName && it != "com.android.systemui" }
         }.distinct()
-        var foundCounter = false
+        var detected = false
         for (pkg in candidates) {
             val tier = AppPolicy.tier(this, pkg)
             if (tier <= 0) continue
             val mode = windowModeFor(pkg)
             if (mode.isBlank()) continue
-            foundCounter = true
-            val key = "$pkg:$mode"
-            if (key == lastWindowCounterKey || gateShowing) continue
-            lastWindowCounterKey = key
-            val exhausted = if (tier in 1..2) TierSessionManager.onForeground(this, pkg, tier) else false
-            if (tier == 3) {
-                launchGate(tier, pkg, mode)
-            } else if (exhausted) {
-                launchCooldownGate(tier, pkg, mode)
-            } else if (!TierSessionManager.gateCompleted(this, pkg, tier)) {
-                launchGate(tier, pkg, mode)
-            }
+            detected = true
+            lastWindowCounterKey = "$pkg:$mode"
+            TierSessionManager.onForeground(this, pkg, tier)
+            launchWindowModeGate(tier, pkg, mode)
+            break
         }
-        if (!foundCounter) lastWindowCounterKey = ""
+        if (!detected) lastWindowCounterKey = ""
+    }
+
+    /**
+     * Leave the multi-window/PiP task first, then put the ordinary full-screen gate on top.
+     * This mirrors the user-visible blocker flow rather than creating a second tiny PiP window.
+     */
+    private fun launchWindowModeGate(tier: Int, pkg: String, mode: String) {
+        if (gateShowing) return
+        val now = System.currentTimeMillis()
+        if (now - lastGateAt < 1_000L) return
+        lastGateAt = now
+        gateShowing = true
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        handler.postDelayed({
+            runCatching {
+                startActivity(
+                    Intent(this, GateActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                        .putExtra("tier", tier)
+                        .putExtra("target_package", pkg)
+                        .putExtra("window_mode_block", mode)
+                )
+            }.onFailure { gateShowing = false }
+        }, 180L)
     }
     private fun extractDomain(text: String): String? {
         val match = Regex(
@@ -269,34 +292,28 @@ class SiteGuardService : AccessibilityService() {
         }
     }
 
-    private fun launchGate(tier: Int, pkg: String, windowMode: String = "") {
+    private fun launchGate(tier: Int, pkg: String) {
         val now = System.currentTimeMillis()
         if (now - lastGateAt < 1_500L) return
         lastGateAt = now
         gateShowing = true
-        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
-            (if (windowMode == "split") Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT else 0)
         startActivity(
             Intent(this, GateActivity::class.java)
-                .addFlags(flags)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra("tier", tier)
                 .putExtra("target_package", pkg)
-                .putExtra("counter_window_mode", windowMode)
         )
     }
 
-    private fun launchCooldownGate(tier: Int, pkg: String, windowMode: String = "") {
+    private fun launchCooldownGate(tier: Int, pkg: String) {
         if (gateShowing) return
         gateShowing = true
-        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
-            (if (windowMode == "split") Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT else 0)
         startActivity(
             Intent(this, GateActivity::class.java)
-                .addFlags(flags)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra("tier", tier)
                 .putExtra("target_package", pkg)
                 .putExtra("cooldown_mode", true)
-                .putExtra("counter_window_mode", windowMode)
         )
     }
 
