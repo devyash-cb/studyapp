@@ -11,6 +11,9 @@ class BlockedSiteActivity : ComponentActivity() {
         val domain = intent.getStringExtra("domain").orEmpty()
         window.statusBarColor = android.graphics.Color.parseColor(if (dark) "#13100D" else "#F4EFE6")
         window.navigationBarColor = android.graphics.Color.parseColor(if (dark) "#13100D" else "#F4EFE6")
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (dark) 0 else
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         setContent {
             VigilAtelierTheme(dark) {
                 BlockedSiteScreen(
