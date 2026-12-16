@@ -1,0 +1,135 @@
+package com.devyash.studyapp
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Local profile and provider configuration. API keys are encrypted with an Android Keystore AES key. */
+object VigilSettingsStore {
+    private const val PREFS = "vigil_settings"
+    private const val KEY_ALIAS = "vigil.provider.keys.v1"
+    private const val VERSION = 1
+
+    fun profileName(context: Context): String =
+        context.getSharedPreferences(PREFS, 0).getString("profile_name", "").orEmpty()
+
+    fun setProfileName(context: Context, value: String) {
+        context.getSharedPreferences(PREFS, 0).edit()
+            .putString("profile_name", value.trim().take(60)).apply()
+    }
+
+    fun providerModel(context: Context, type: Int): String =
+        context.getSharedPreferences(PREFS, 0).getString("provider_model_$type", "").orEmpty()
+
+    fun setProviderModel(context: Context, type: Int, model: String) {
+        if (type !in 1..3) return
+        context.getSharedPreferences(PREFS, 0).edit()
+            .putString("provider_model_$type", model.trim().take(120)).apply()
+    }
+
+    fun providerEndpoint(context: Context, type: Int): String =
+        context.getSharedPreferences(PREFS, 0).getString("provider_endpoint_$type", defaultEndpoint(type)).orEmpty()
+
+    fun setProviderEndpoint(context: Context, type: Int, endpoint: String) {
+        if (type !in 1..3) return
+        context.getSharedPreferences(PREFS, 0).edit()
+            .putString("provider_endpoint_$type", endpoint.trim().take(300)).apply()
+    }
+
+    fun providerKey(context: Context, type: Int): String {
+        val packed = context.getSharedPreferences(PREFS, 0).getString("provider_key_$type", null) ?: return ""
+        return runCatching {
+            val bytes = Base64.decode(packed, Base64.NO_WRAP)
+            val ivSize = bytes[0].toInt()
+            val iv = bytes.copyOfRange(1, 1 + ivSize)
+            val encrypted = bytes.copyOfRange(1 + ivSize, bytes.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(encrypted), Charsets.UTF_8)
+        }.getOrDefault("")
+    }
+
+    fun setProviderKey(context: Context, type: Int, key: String) {
+        if (type !in 1..3) return
+        val p = context.getSharedPreferences(PREFS, 0)
+        if (key.isBlank()) {
+            p.edit().remove("provider_key_$type").apply()
+            return
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(key.trim().toByteArray(Charsets.UTF_8))
+        val packed = byteArrayOf(cipher.iv.size.toByte()) + cipher.iv + encrypted
+        p.edit().putString("provider_key_$type", Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+    }
+
+    private fun secretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    fun defaultEndpoint(type: Int): String = when (type) {
+        1 -> "https://api.openai.com/v1"
+        2 -> "https://generativelanguage.googleapis.com/v1beta"
+        else -> "https://api.groq.com/openai/v1"
+    }
+
+    /** Export excludes API keys by design. */
+    fun exportJson(context: Context): String {
+        val providers = JSONArray()
+        for (type in 1..3) {
+            providers.put(JSONObject()
+                .put("type", type)
+                .put("endpoint", providerEndpoint(context, type))
+                .put("model", providerModel(context, type)))
+        }
+        return JSONObject()
+            .put("version", VERSION)
+            .put("profile", JSONObject().put("name", profileName(context)))
+            .put("providers", providers)
+            .put("theme", if (context.getSharedPreferences("vigil_appearance", 0).getBoolean("espresso", false)) "espresso" else "paper")
+            .toString(2)
+    }
+
+    fun importJson(context: Context, raw: String) {
+        val root = JSONObject(raw)
+        require(root.optInt("version", -1) == VERSION) { "Unsupported settings JSON version." }
+        val profile = root.optJSONObject("profile")
+        profile?.optString("name")?.takeIf { it.isNotBlank() }?.let { setProfileName(context, it) }
+        val providers = root.optJSONArray("providers")
+        if (providers != null) {
+            require(providers.length() <= 3) { "The providers array is invalid." }
+            for (i in 0 until providers.length()) {
+                val item = providers.getJSONObject(i)
+                val type = item.optInt("type")
+                require(type in 1..3) { "Provider type must be 1, 2 or 3." }
+                setProviderEndpoint(context, type, item.optString("endpoint", defaultEndpoint(type)))
+                setProviderModel(context, type, item.optString("model"))
+            }
+        }
+        val theme = root.optString("theme")
+        if (theme == "paper" || theme == "espresso") {
+            context.getSharedPreferences("vigil_appearance", 0).edit()
+                .putBoolean("espresso", theme == "espresso").apply()
+        }
+    }
+}
