@@ -80,7 +80,7 @@ class GateActivity : SingleWindowActivity() {
             }
         }
         resetLayer()
-        intent.getStringExtra("window_mode_block")?.takeIf { it.isNotBlank() }?.let { mode ->
+        if (!intent.getStringExtra("window_mode_block").isNullOrBlank()) {
             Toast.makeText(this, "Split-screen and picture-in-picture are blocked for this app.", Toast.LENGTH_LONG).show()
         }
     }
