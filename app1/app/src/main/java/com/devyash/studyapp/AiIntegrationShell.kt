@@ -44,21 +44,40 @@ object AiProviderRouting {
         AiWorkload.NOTIFICATION -> 3
     }
 
-    fun configured(context: android.content.Context, workload: AiWorkload): Boolean {
-        val type = providerTypeFor(workload)
-        return VigilSettingsStore.providerKeys(context, type).isNotEmpty() &&
-            VigilSettingsStore.providerModel(context, type).isNotBlank()
-    }
+    fun configured(context: android.content.Context, workload: AiWorkload): Boolean =
+        providerAccountsInFallbackOrder(context, workload).isNotEmpty()
 
-    /** Keys are returned in the exact order in which the request executor should try them. */
+    /** Each entry carries its own provider endpoint, model ID and encrypted-at-rest API key. */
+    fun providerAccountsInFallbackOrder(context: android.content.Context, workload: AiWorkload): List<ProviderAccount> =
+        VigilSettingsStore.providerAccounts(context, providerTypeFor(workload))
+            .filter { it.endpoint.isNotBlank() && it.model.isNotBlank() && it.apiKey.isNotBlank() }
+
+    /** Backward-compatible key-only view. New executors should use providerAccountsInFallbackOrder. */
     fun apiKeysInFallbackOrder(context: android.content.Context, workload: AiWorkload): List<String> =
-        VigilSettingsStore.providerKeys(context, providerTypeFor(workload))
+        providerAccountsInFallbackOrder(context, workload).map { it.apiKey }
 
     /**
      * Shared retry policy for a connected provider executor. Only confirmed quota/rate-limit
      * failures should be wrapped in ProviderLimitException; authentication and request errors
      * must be surfaced instead of silently consuming every saved key.
      */
+    fun <T> withProviderFallback(
+        accounts: List<ProviderAccount>,
+        request: (ProviderAccount) -> T
+    ): T {
+        require(accounts.isNotEmpty()) { "No complete provider configurations are available for this type." }
+        var lastLimit: ProviderLimitException? = null
+        for (account in accounts) {
+            try {
+                return request(account)
+            } catch (error: ProviderLimitException) {
+                lastLimit = error
+            }
+        }
+        throw lastLimit ?: ProviderLimitException("All configured providers reached their limits.")
+    }
+
+    /** Legacy helper retained for older call sites. */
     fun <T> withApiKeyFallback(keys: List<String>, request: (String) -> T): T {
         require(keys.isNotEmpty()) { "No API keys are configured for this provider type." }
         var lastLimit: ProviderLimitException? = null
