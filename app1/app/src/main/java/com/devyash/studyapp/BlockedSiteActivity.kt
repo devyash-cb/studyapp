@@ -1,43 +1,27 @@
 package com.devyash.studyapp
 
-import android.app.Activity
 import android.os.Bundle
-import android.view.Gravity
-import android.widget.*
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 
-class BlockedSiteActivity : Activity() {
-    override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(24, 24, 24, 24)
-            setBackgroundColor(0xFF0B1020.toInt())
-        }
-        box.addView(TextView(this).apply {
-            text = "Site blocked by Vigil"
-            textSize = 24f
-            setTextColor(-1)
-            gravity = Gravity.CENTER
-        })
-        box.addView(TextView(this).apply {
-            text = intent.getStringExtra("domain").orEmpty() + " is on your distraction blocklist."
-            textSize = 16f
-            setTextColor(0xFFB8C1D9.toInt())
-            gravity = Gravity.CENTER
-            setPadding(0, 16, 0, 16)
-        })
-        box.addView(Button(this).apply {
-            text = "Open Vigil browser"
-            setOnClickListener {
-                startActivity(android.content.Intent(this@BlockedSiteActivity, BrowserActivity::class.java))
-                finish()
+class BlockedSiteActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val dark = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
+        val domain = intent.getStringExtra("domain").orEmpty()
+        window.statusBarColor = android.graphics.Color.parseColor(if (dark) "#13100D" else "#F4EFE6")
+        window.navigationBarColor = android.graphics.Color.parseColor(if (dark) "#13100D" else "#F4EFE6")
+        setContent {
+            VigilAtelierTheme(dark) {
+                BlockedSiteScreen(
+                    domain = domain,
+                    onBrowser = {
+                        startActivity(android.content.Intent(this, BrowserActivity::class.java))
+                        finish()
+                    },
+                    onClose = { finish() }
+                )
             }
-        })
-        box.addView(Button(this).apply {
-            text = "Close"
-            setOnClickListener { finish() }
-        })
-        setContentView(box)
+        }
     }
 }
