@@ -26,6 +26,7 @@ class SiteGuardService : AccessibilityService() {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
                 UsageTracker.closeAppSession(this@SiteGuardService)
                 UsageTracker.closeSiteSession(this@SiteGuardService)
+                TierSessionManager.leaveForeground(this@SiteGuardService)
                 lastApp = ""
                 previousGrantValid = false
             }
