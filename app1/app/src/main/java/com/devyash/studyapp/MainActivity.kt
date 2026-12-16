@@ -48,9 +48,13 @@ class MainActivity : ComponentActivity() {
         refreshUi()
     }
 
-    private fun navigate(page: String) {
+    fun navigateTo(page: String) {
         currentPage = page
         refreshUi()
+    }
+
+    private fun navigate(page: String) {
+        navigateTo(page)
     }
 
     private fun toggleTheme() {
