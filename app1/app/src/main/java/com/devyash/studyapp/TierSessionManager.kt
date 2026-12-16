@@ -31,6 +31,20 @@ object TierSessionManager {
         }
     }
 
+    fun gateCompleted(context: Context, packageName: String, tier: Int): Boolean {
+        val p = prefs(context)
+        return p.getInt("gate_tier_$packageName", 0) == tier &&
+            p.getBoolean("gate_passed_$packageName", false)
+    }
+
+    fun markGateCompleted(context: Context, packageName: String, tier: Int) {
+        if (packageName.isBlank() || tier !in 1..2) return
+        prefs(context).edit()
+            .putInt("gate_tier_$packageName", tier)
+            .putBoolean("gate_passed_$packageName", true)
+            .apply()
+    }
+
     fun allowanceMs(context: Context, packageName: String, tier: Int): Long {
         val p = prefs(context)
         val cap = durationMinutes(context, tier) * 60_000L
