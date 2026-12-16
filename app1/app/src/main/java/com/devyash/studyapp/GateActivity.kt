@@ -214,6 +214,10 @@ class GateActivity : SingleWindowActivity() {
     }
 
     private fun grant(minutes: Int) {
+        if (targetPackage.isNotBlank() && tier in 1..2) {
+            TierSessionManager.markGateCompleted(this, targetPackage, tier)
+            return
+        }
         val key = if (targetPackage.isBlank()) "grant_until" else "grant_until_$targetPackage"
         getSharedPreferences("sessions", 0).edit()
             .putLong(key, System.currentTimeMillis() + minutes * 60_000L).apply()
