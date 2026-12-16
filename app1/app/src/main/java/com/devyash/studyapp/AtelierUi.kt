@@ -896,7 +896,32 @@ private fun ReportsScreen(activity: MainActivity) {
 @Composable
 private fun AiStudioScreen(activity: MainActivity) {
     val c = LocalAtelier.current
-    AtelierNotice("Not connected", "Manual copy workspace. No API key, provider connection or automatic upload is active.", "Privacy", "ochre") { activity.showNotice("Copy actions only place selected text on your clipboard.") }
+    var aiResult by remember { mutableStateOf("") }
+    var aiStatus by remember { mutableStateOf("") }
+    var aiTitle by remember { mutableStateOf("") }
+    var aiBusy by remember { mutableStateOf(false) }
+    fun generateWithProvider(title: String, workload: AiWorkload, prompt: String) {
+        if (aiBusy) return
+        aiBusy = true
+        aiTitle = title
+        aiStatus = "Sending the selected prompt to your configured Type 1 provider…"
+        aiResult = ""
+        Thread {
+            val result = runCatching { AiRequestExecutor.generate(activity, workload, prompt) }
+            activity.runOnUiThread {
+                aiBusy = false
+                result.onSuccess {
+                    aiResult = it
+                    aiStatus = "Generated successfully. Review before using or importing anything."
+                }.onFailure {
+                    aiStatus = it.message ?: "The provider request failed."
+                }
+            }
+        }.start()
+    }
+    AtelierNotice("Manual + explicit AI", "Nothing is sent automatically. Generate actions send the displayed planner and/or qualifying usage summary to your configured provider; copy actions stay on the clipboard.", "Privacy", "ochre") {
+        activity.showNotice("Only a Generate action sends the selected prompt to the configured provider. No background upload is active.")
+    }
     AtelierCard {
         AText("Planner context prompt", size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         AText("Creates a structured prompt from your current backlog. It does not include app-usage history.", size = 11, color = c.muted)
@@ -936,8 +961,13 @@ private fun AiStudioScreen(activity: MainActivity) {
         Spacer(Modifier.height(8.dp))
         PaperSlip(AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage).take(1700))
         Spacer(Modifier.height(9.dp))
-        AtelierButton("Copy weekly coach brief", primary = true, onClick = {
+        AtelierButton("Copy weekly coach brief", onClick = {
             activity.copyText("Vigil weekly coach brief", AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
+        })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton(if (aiBusy) "Generating…" else "Generate weekly review · Type 1", primary = true, onClick = {
+            generateWithProvider("AI Weekly Coach", AiWorkload.WEEKLY_COACH,
+                AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
         })
     }
     AtelierCard {
@@ -946,13 +976,38 @@ private fun AiStudioScreen(activity: MainActivity) {
         Spacer(Modifier.height(8.dp))
         AtelierStamp("TYPE 1 · DEEP REASONING")
         Spacer(Modifier.height(8.dp))
-        AtelierButton("Copy revision-priority brief", primary = true, onClick = {
+        AtelierButton("Copy revision-priority brief", onClick = {
             activity.copyText("Vigil revision priorities", AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
+        })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Generate revision priorities · Type 1", primary = true, onClick = {
+            generateWithProvider("Revision priorities", AiWorkload.REVISION_PRIORITIES,
+                AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
         })
         Spacer(Modifier.height(7.dp))
         AtelierButton("Copy follow-up practice plan", onClick = {
             activity.copyText("Vigil follow-up practice plan", AiIntegrationShell.followUpPracticePrompt(coachTasks))
         })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Generate follow-up practice · Type 1", onClick = {
+            generateWithProvider("Follow-up practice", AiWorkload.FOLLOW_UP_PRACTICE,
+                AiIntegrationShell.followUpPracticePrompt(coachTasks))
+        })
+    }
+    if (aiStatus.isNotBlank()) {
+        AtelierCard {
+            AText("AI RESULT · $aiTitle", size = 14, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            AText(aiStatus, size = 10, color = if (aiResult.isBlank()) c.ochre else c.sage)
+            if (aiResult.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                PaperSlip(aiResult)
+                Spacer(Modifier.height(8.dp))
+                AtelierButton("Copy generated result", primary = true, onClick = {
+                    activity.copyText("Vigil · $aiTitle", aiResult)
+                })
+            }
+        }
     }
     AtelierCard(compact = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -1,6 +1,6 @@
 # Vigil — Complete App, Permissions, Tracking and AI Reference
 
-> **Document status:** Source-code audit of the `feature/stage-2` branch in PR #6, at the audited head commit. This document describes what is present in that source snapshot. It distinguishes active code from unused classes, planned integrations and platform-dependent behaviour. Re-audit this file whenever the manifest, services, storage, UI or network behaviour changes.
+> **Document status:** Current implementation reference for PR #7, branch `feature/atelier-ui-redesign`. This document distinguishes active features from best-effort Android behaviour and known limitations. Update it whenever the manifest, services, storage, UI or network behaviour changes.
 
 ## 1. Product identity and purpose
 
@@ -8,13 +8,12 @@
 - **Android application ID / package:** `com.devyash.studyapp`
 - **Purpose:** Native Android focus, app-accountability, website-restriction and study-planning app.
 - **Repository:** `devyash-cb/studyapp`
-- **PR audited:** #6, `feature/stage-2` → `main`
-- **Audited source commit:** `c40230be7041962442f53cfd1064eee6c8df46f5`
-- **Root build trigger version:** `track.json` currently contains version `4`.
+- **PR audited:** #7, `feature/atelier-ui-redesign` → `main`
+- **Root build trigger version:** `track.json` is advanced to version `7` for this feature batch.
 - **Android SDK:** minSdk 26, compileSdk 35, targetSdk 35.
 - **App version:** versionCode 1, versionName 1.0.
 - **Language/build:** Kotlin, Gradle Kotlin DSL, Java/Kotlin target 17.
-- **UI:** Native Android Views and widgets; it is not a WebView-based app shell.
+- **UI:** Custom Jetpack Compose Vigil Atelier interface; the app shell is native Android, not a WebView.
 
 Vigil is intended to help a user make app access deliberate, restrict selected distracting apps/sites, record local activity, organise study tasks and prepare context that the user may choose to share with an external AI assistant.
 
@@ -22,7 +21,7 @@ Vigil is intended to help a user make app access deliberate, restrict selected d
 
 ### Global shell
 
-The main screen is built by `MainActivity`. It uses a dark interface with:
+The main screen is built by `MainActivity` and the custom Jetpack Compose Atelier UI. It uses:
 - A top header containing a hamburger button, Vigil icon/wordmark, current page title and a “LOCAL TRACKING” label.
 - A scrollable page body.
 - A bottom navigation bar.
@@ -87,7 +86,7 @@ The page contains:
 - A Pomodoro card.
 - Links to the study browser, installed-app tier management and Accessibility settings.
 
-**Important:** the focus timer and Pomodoro configuration are placeholders in this source version. Their actions display “not available yet” messages. Do not describe them as functioning timers or automatic Pomodoro scheduling.
+The focus timer is a local Pomodoro timer with configurable focus, short-break and long-break durations. It does not require an AI provider.
 
 ### Reports
 
@@ -364,71 +363,36 @@ The built-in study allowlist includes:
 
 `BrowserActivity` is an in-app WebView browser with quick links to MathonGo, Quizrr, Physics Wallah, Allen and Unacademy. JavaScript and DOM storage are enabled for site compatibility.
 
-Navigation is restricted to approved study domains. The current YouTube rule allows a watch URL only when navigation originates from a study domain; Shorts, feeds, search, channel browsing and the YouTube home page are blocked. Other blocked domains and non-allowlisted sites are rejected with a message.
+YouTube remains in Tier 3 as a whole-app backup gate. When YouTube is temporarily accessible through the Tier 3 flow, the Accessibility service applies a content policy: Shorts are blocked when identifiable; seeded Physics Wallah ecosystem channels are allowlisted; seeded gaming channels are disallowed; and clear entertainment-title cues are blocked unless educational cues are also present. The same visible-text checks run on feed and search-result content changes and scroll events. This is best-effort screen-level gating: a blocked result can cover the whole YouTube screen, and Android does not provide a supported way to reliably remove one video card from YouTube's private UI. Ambiguous titles are allowed rather than guessed.
 
 ### External browser behaviour
 
 The Accessibility service has a known browser-package list and also discovers candidate HTTPS handlers whose package/label resembles a browser. Detection depends on each browser exposing useful accessible window text. It is not a VPN, DNS filter or network-level firewall; it cannot guarantee blocking in every browser or every app.
 
-## 8. AI integration shell — current implementation
+## 8. AI integration — explicit user-triggered provider requests
 
-### What exists now
+### Current features
 
-- `VigilAiProvider` interface with a display name and a `generate(prompt)` contract.
-- `AiIntegrationShell.plannerPrompt(...)` local prompt builder.
-- `AiIntegrationShell.localUsagePrompt(...)` local prompt builder.
-- AI Studio UI with explicit copy actions.
-- A documented planner JSON schema at `app1/app/src/main/assets/AI_BACKLOG_SCHEMA.md`.
+- Existing daily planner prompt and usage-summary prompt remain available as copy actions.
+- **Revision priorities (Type 1):** analyses saved subject/chapter/task status and manually entered test marks; it distinguishes evidence from missing data.
+- **Follow-up practice (Type 1):** generates a realistic next practice sequence from planner/test records, including focused questions, error review and spaced revision.
+- **AI Weekly Coach (Type 1):** reviews the previous seven days of qualifying local app/site sessions, app-switching patterns visible in those records, planner dates/status and realistic next-week improvements.
+- All three features show a preview and offer an explicit Generate action. Copy actions remain clipboard-only.
 
-### What does not exist now
+### Provider request behaviour
 
-- No connected AI provider implementation.
-- No API key or AI credentials.
-- No AI model selection.
-- No AI chat request.
-- No automatic background AI call.
-- No automatic upload of planner or usage data.
-- No cloud account, remote database or AI history sync.
-- No automatic AI-generated notifications or plans.
+- Type 1/2/3 provider accounts are stored locally; API keys are encrypted with Android Keystore and omitted from exports.
+- The new study features route to Type 1. Requests support OpenAI-compatible chat-completions and Google Gemini generateContent endpoints.
+- Provider accounts are tried in saved order only after an explicit Generate action. A confirmed HTTP 429 quota/rate-limit response advances to the next configured Type 1 account; other errors are shown.
+- Requests run on a background thread over HTTPS. No automatic, scheduled or background AI upload is performed.
+- Weekly Coach shares the displayed qualifying usage summary and planner details only when the user taps Generate. Sessions under three minutes remain excluded from the AI summary.
 
-### Planner prompt content
+### Output safety and limitations
 
-The current prompt builder includes each task's:
-- Title
-- Subject
-- Category
-- Planned date
-- Planned minutes
-- Status
-
-It does not currently include task chapter, notes, priority, test marks or usage history. It asks an assistant to suggest a realistic plan and return version 1 planner JSON.
-
-### Usage prompt content
-
-The usage prompt wraps the locally generated daily summary. The summary includes completed app/site sessions of at least three minutes, with start time, app label or domain and duration. It is a user-triggered copy action. The prompt asks for constructive summaries based only on visible patterns and not to infer personal traits or invent activity.
-
-### Planner JSON contract
-
-Root object:
-- `version`: integer, currently 1.
-- `tasks`: array containing 1–500 tasks for import.
-
-Task fields:
-- `title`: required, 1–120 characters.
-- `subject`: optional, up to 60 characters.
-- `chapter`: optional, up to 100 characters.
-- `category`: required enum: lecture, notes, question_practice, short_notes, revision, test, analysis, assignment, other.
-- `plannedDate`: optional ISO date `YYYY-MM-DD`.
-- `plannedMinutes`: optional integer 1–1440.
-- `priority`: optional integer 1–3; 3 is highest.
-- `status`: optional enum: pending, in_progress, completed.
-- `notes`: optional, up to 1,000 characters.
-
-The app validates imported JSON locally, generates its own task ID and creation timestamp, and rejects invalid tasks. AI-generated tasks are suggestions; the user must review/import them. The app must never claim a task is complete unless the user marks it complete.
-
-### Clipboard privacy boundary
-
-Tapping a copy button places the selected prompt on the Android clipboard. Vigil does not itself upload it. Once copied, the user may paste it into any external AI service; that service then receives whatever the user chooses to submit. Android/keyboard clipboard history or sync behaviour is outside Vigil's control.
+- Generated plans and revision suggestions are recommendations, not verified facts.
+- AI output does not silently edit the planner, mark tasks complete, change tiers or alter the lock date.
+- Review generated content before copying it into another service or importing suggested planner JSON.
+- A provider must be configured with a supported HTTPS endpoint, model ID and API key. Proprietary API formats beyond the supported formats are not assumed.
 
 ## 9. Notifications, background work and service status
 
@@ -492,7 +456,7 @@ No WorkManager job, alarm-based study reminder, scheduled AI report, automatic i
 ### APK workflow
 
 `.github/workflows/build-apk.yml`:
-- Runs on pushes to `main` that change `track.json`.
+- Runs on pushes that change `track.json` (including the feature branch) and supports manual workflow dispatch.
 - Also supports manual `workflow_dispatch`.
 - Uses Ubuntu, Temurin Java 17 and Gradle 8.9.
 - Restores the persistent PKCS#12 keystore from GitHub secret `VIGIL_KEYSTORE_BASE64`.
@@ -525,10 +489,10 @@ The PKCS#12 keystore and passwords must not be committed to the repository. Keep
 5. **Notification permission:** Add/test a runtime permission flow if emergency notifications are required on Android 13+.
 6. **Unused FocusMonitorService:** Do not count its one-second polling as active functionality until it is correctly integrated and separately permissioned.
 7. **Focus/Pomodoro placeholders:** Timer and Pomodoro actions are not implemented yet.
-8. **No AI provider:** AI Studio only prepares/copies text. It is not an in-app AI assistant in this build.
+8. **AI provider compatibility:** Explicit Type 1 study-feature requests support OpenAI-compatible and Gemini endpoints. Other proprietary API formats are not assumed; no automatic background AI calls occur.
 9. **No automatic alerts:** No idle/waste-time notification engine or scheduled reports are implemented.
 10. **No retention controls:** Usage history has no automatic expiry or clear-history UI.
-11. **Split-screen/PiP:** The focused-window model cannot reliably apportion simultaneous app time; picture-in-picture may be attributed to the underlying focused app.
+11. **Split-screen/PiP:** The focused-window model cannot reliably apportion simultaneous app time. Restricted PiP/split-screen detection is Accessibility-based and best-effort; Android does not expose a public API to forcibly disable another app's PiP.
 12. **Database migrations:** SQLite `onUpgrade` is empty and needs migration logic before changing schema.
 13. **Clipboard boundary:** Copied prompts leave Vigil's control and may be accessible to system/keyboard clipboard features or external apps.
 14. **Build verification:** A workflow configuration or successful source commit is not proof of a successful APK build. Verify the Actions run for the current PR head before claiming the APK is build-verified.

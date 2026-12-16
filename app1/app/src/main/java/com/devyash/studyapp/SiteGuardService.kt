@@ -114,7 +114,8 @@ class SiteGuardService : AccessibilityService() {
 
         if (pkg == YouTubeContentPolicy.YOUTUBE_PACKAGE) {
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
-                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED
             ) {
                 val root = rootInActiveWindow ?: return
                 val found = StringBuilder()

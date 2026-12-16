@@ -1,0 +1,103 @@
+package com.devyash.studyapp
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/** Explicit, user-triggered provider requests. No background scheduling or automatic upload. */
+object AiRequestExecutor {
+    fun generate(context: Context, workload: AiWorkload, prompt: String): String {
+        require(prompt.isNotBlank()) { "There is no study data to send." }
+        val accounts = AiProviderRouting.providerAccountsInFallbackOrder(context, workload)
+        require(accounts.isNotEmpty()) {
+            "No complete Type ${AiProviderRouting.providerTypeFor(workload)} provider is configured. Add an HTTPS endpoint, model and API key in Settings."
+        }
+        return AiProviderRouting.withProviderFallback(accounts) { account -> request(account, prompt) }
+    }
+
+    private fun request(account: ProviderAccount, prompt: String): String {
+        val endpoint = account.endpoint.trim().trimEnd('/')
+        require(endpoint.startsWith("https://", ignoreCase = true)) { "Provider endpoints must use HTTPS." }
+        require(account.model.isNotBlank() && account.apiKey.isNotBlank()) {
+            "Provider entry is missing its model or API key."
+        }
+        return if (endpoint.contains("generativelanguage.googleapis.com", ignoreCase = true)) {
+            requestGemini(endpoint, account, prompt)
+        } else {
+            requestOpenAiCompatible(endpoint, account, prompt)
+        }
+    }
+
+    private fun requestOpenAiCompatible(endpoint: String, account: ProviderAccount, prompt: String): String {
+        val url = if (endpoint.endsWith("/chat/completions", true)) endpoint else "$endpoint/chat/completions"
+        val payload = JSONObject()
+            .put("model", account.model)
+            .put("messages", JSONArray()
+                .put(JSONObject().put("role", "system").put("content",
+                    "You are a careful study assistant. Be accurate, distinguish evidence from assumptions, and never invent marks or completed work."))
+                .put(JSONObject().put("role", "user").put("content", prompt)))
+            .put("temperature", 0.25)
+            .put("max_tokens", 2200)
+        val response = post(url, account.apiKey, payload.toString(), false)
+        val choices = response.optJSONArray("choices") ?: error("The provider response did not contain choices.")
+        val message = choices.optJSONObject(0)?.optJSONObject("message")
+            ?: error("The provider response did not contain a message.")
+        val content = message.opt("content")
+        val output = when (content) {
+            is String -> content
+            is JSONArray -> (0 until content.length()).mapNotNull { i ->
+                content.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() }
+            }.joinToString("\n")
+            else -> ""
+        }.trim()
+        return output.takeIf { it.isNotBlank() } ?: error("The provider returned an empty response.")
+    }
+
+    private fun requestGemini(endpoint: String, account: ProviderAccount, prompt: String): String {
+        val model = account.model.removePrefix("models/")
+        val url = if (endpoint.contains("/models/", true) && endpoint.contains(":generateContent", true)) {
+            "$endpoint?key=${URLEncoder.encode(account.apiKey, "UTF-8")}"
+        } else {
+            "$endpoint/models/$model:generateContent?key=${URLEncoder.encode(account.apiKey, "UTF-8")}"
+        }
+        val payload = JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+            .put("generationConfig", JSONObject().put("temperature", 0.25).put("maxOutputTokens", 2200))
+        val response = post(url, "", payload.toString(), true)
+        val candidates = response.optJSONArray("candidates") ?: error("Gemini returned no candidates.")
+        val parts = candidates.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+            ?: error("Gemini returned no text content.")
+        val output = (0 until parts.length()).mapNotNull { i ->
+            parts.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() }
+        }.joinToString("\n").trim()
+        return output.takeIf { it.isNotBlank() } ?: error("Gemini returned an empty response.")
+    }
+
+    private fun post(url: String, bearerKey: String, body: String, gemini: Boolean): JSONObject {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20_000
+            readTimeout = 75_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
+            if (!gemini) setRequestProperty("Authorization", "Bearer $bearerKey")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status == 429) throw ProviderLimitException("Provider rate/quota limit reached (HTTP 429).")
+            if (status !in 200..299) {
+                throw IllegalStateException("Provider request failed (HTTP $status): ${responseText.take(700)}")
+            }
+            return JSONObject(responseText)
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
