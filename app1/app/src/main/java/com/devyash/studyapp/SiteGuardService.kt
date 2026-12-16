@@ -20,7 +20,6 @@ class SiteGuardService : AccessibilityService() {
     private var previousGrantValid = false
     private var gateShowing = false
     private var lastGateAt = 0L
-    private var lastWindowCounterKey = ""
     private val handler = Handler(Looper.getMainLooper())
     private var screenReceiverRegistered = false
     private var screenOff = false
@@ -247,12 +246,10 @@ class SiteGuardService : AccessibilityService() {
             val mode = windowModeFor(pkg)
             if (mode.isBlank()) continue
             detected = true
-            lastWindowCounterKey = "$pkg:$mode"
             TierSessionManager.onForeground(this, pkg, tier)
             launchWindowModeGate(tier, pkg, mode)
             break
         }
-        if (!detected) lastWindowCounterKey = ""
     }
 
     /**
