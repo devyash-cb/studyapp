@@ -344,7 +344,7 @@ fun VigilAtelierApp(
             when (page) {
                 "Dashboard" -> activity.openBrowser()
                 "Planner" -> taskDialog = true
-                "Focus" -> activity.showNotice("The focus timer is a visual shell in this build.")
+                "Focus" -> activity.showNotice("Use the timer controls on this screen.")
                 "Reports" -> activity.copyText("Vigil usage summary", UsageTracker.aiReadySummaryToday(activity))
                 "AI Studio" -> onNavigate("Dashboard")
                 else -> onNavigate("Dashboard")
@@ -723,7 +723,13 @@ private fun FocusScreen(activity: MainActivity) {
     val c = LocalAtelier.current
     var phase by remember { mutableStateOf(FocusTimerStore.mode(activity)) }
     var running by remember { mutableStateOf(FocusTimerStore.isRunning(activity)) }
-    var remaining by remember { mutableLongStateOf(FocusTimerStore.remainingMs(activity)) }
+    var remaining by remember {
+        mutableLongStateOf(
+            if (FocusTimerStore.isRunning(activity) || FocusTimerStore.isPaused(activity))
+                FocusTimerStore.remainingMs(activity)
+            else FocusTimerStore.durationMinutes(activity, phase) * 60_000L
+        )
+    }
     var focusMinutes by remember { mutableStateOf(FocusTimerStore.durationMinutes(activity, "focus").toString()) }
     var shortMinutes by remember { mutableStateOf(FocusTimerStore.durationMinutes(activity, "short_break").toString()) }
     var longMinutes by remember { mutableStateOf(FocusTimerStore.durationMinutes(activity, "long_break").toString()) }
@@ -792,7 +798,7 @@ private fun FocusScreen(activity: MainActivity) {
                 FocusTimerStore.stop(activity)
                 phase = "focus"
                 running = false
-                remaining = 0L
+                remaining = FocusTimerStore.durationMinutes(activity, "focus") * 60_000L
             })
         }
         AText("Completed focus blocks: ${FocusTimerStore.sessions(activity)}",
