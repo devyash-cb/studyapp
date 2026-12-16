@@ -14,7 +14,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-class MainActivity : ComponentActivity() {
+class MainActivity : SingleWindowActivity() {
     var currentPage by mutableStateOf("Dashboard")
         private set
     var uiRevision by mutableIntStateOf(0)
