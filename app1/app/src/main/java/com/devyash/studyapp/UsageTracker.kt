@@ -44,7 +44,7 @@ private class UsageDatabase(context: Context) :
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
     fun addApp(pkg: String, label: String, start: Long, end: Long, measuredDuration: Long) {
-        val duration = measuredDuration.coerceAtLeast(0L)
+        val duration = measuredDuration.coerceIn(0L, 86_400_000L)
         if (duration < 1_000L) return
         val values = ContentValues().apply {
             put("package_name", pkg)
@@ -71,7 +71,7 @@ private class UsageDatabase(context: Context) :
 
     fun appDuration(since: Long): Long =
         readableDatabase.rawQuery(
-            "SELECT COALESCE(SUM(CASE WHEN started_ms >= ? THEN duration_ms ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END),0) FROM app_sessions WHERE ended_ms > ?",
+            "SELECT MIN(86400000, COALESCE(SUM(CASE WHEN started_ms >= ? THEN duration_ms ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END),0)) FROM app_sessions WHERE ended_ms > ?",
             arrayOf(since.toString(), since.toString(), since.toString())
         ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
 
@@ -91,13 +91,13 @@ private class UsageDatabase(context: Context) :
         val result = mutableListOf<UsageTotal>()
         readableDatabase.rawQuery(
             """SELECT app_label,
-                      SUM(CASE WHEN started_ms >= ? THEN duration_ms
-                          ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END),
+                      MIN(86400000, SUM(CASE WHEN started_ms >= ? THEN duration_ms
+                          ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END)),
                       SUM(CASE WHEN started_ms >= ? THEN 1 ELSE 0 END)
                FROM app_sessions WHERE ended_ms > ?
                GROUP BY package_name, app_label
-               ORDER BY SUM(CASE WHEN started_ms >= ? THEN duration_ms
-                          ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END) DESC LIMIT ?""",
+               ORDER BY MIN(86400000, SUM(CASE WHEN started_ms >= ? THEN duration_ms
+                          ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END)) DESC LIMIT ?""",
             arrayOf(
                 since.toString(), since.toString(), since.toString(), since.toString(),
                 since.toString(), since.toString(), limit.toString()
@@ -115,8 +115,8 @@ private class UsageDatabase(context: Context) :
         readableDatabase.rawQuery(
             """SELECT title, duration_ms, started_ms, kind FROM (
                  SELECT 'Opened ' || app_label AS title,
-                        CASE WHEN started_ms >= ? THEN duration_ms
-                             ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END AS duration_ms,
+                        MIN(86400000, CASE WHEN started_ms >= ? THEN duration_ms
+                             ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END) AS duration_ms,
                         started_ms, 'app' AS kind
                  FROM app_sessions WHERE ended_ms > ?
                  UNION ALL
@@ -291,7 +291,7 @@ object UsageTracker {
         val elapsedStart = prefs.getLong(APP_START_ELAPSED, 0L)
         val wallSlice = (System.currentTimeMillis() - maxOf(activeStart, start)).coerceAtLeast(0L)
         val elapsedSlice = if (elapsedStart > 0L) (SystemClock.elapsedRealtime() - elapsedStart).coerceAtLeast(0L) else wallSlice
-        return stored + if (activeStart > 0L) minOf(wallSlice, elapsedSlice) else 0L
+        return (stored + if (activeStart > 0L) minOf(wallSlice, elapsedSlice) else 0L).coerceAtMost(86_400_000L)
     }
 
     fun todayLaunches(context: Context): Int {
@@ -324,11 +324,11 @@ object UsageTracker {
             val existing = items.indexOfFirst { it.label == label }
             if (existing >= 0) {
                 items[existing] = items[existing].copy(
-                    durationMs = items[existing].durationMs + duration,
+                    durationMs = (items[existing].durationMs + duration).coerceAtMost(86_400_000L),
                     launches = items[existing].launches + launchesToday
                 )
             } else {
-                items.add(UsageTotal(label, duration, launchesToday))
+                items.add(UsageTotal(label, duration.coerceAtMost(86_400_000L), launchesToday))
             }
         }
         return items.sortedByDescending { it.durationMs }.take(limit)
