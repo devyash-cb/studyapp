@@ -269,7 +269,7 @@ fun VigilAtelierApp(
     var siteDialog by remember { mutableStateOf(false) }
     var tierDialog by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    Column(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(Modifier.padding(start = 19.dp, end = 19.dp, top = 10.dp, bottom = 7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(31.dp).clip(RoundedCornerShape(9.dp)).background(c.ink), contentAlignment = Alignment.Center) {
