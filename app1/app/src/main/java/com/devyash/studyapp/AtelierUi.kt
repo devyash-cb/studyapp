@@ -925,6 +925,35 @@ private fun AiStudioScreen(activity: MainActivity) {
             activity.copyText("Vigil usage prompt", AiIntegrationShell.localUsagePrompt(UsageTracker.aiReadySummaryToday(activity)))
         })
     }
+    val coachTasks = PlannerStore.all(activity)
+    val weeklyUsage = UsageTracker.aiReadySummaryWeek(activity)
+    AtelierCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AText("AI Weekly Coach", modifier = Modifier.weight(1f), size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+            AtelierStamp("TYPE 1 · DEEP")
+        }
+        AText("Reviews the last seven days, app-switching patterns, planned versus recorded activity and next week's realistic improvements.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        PaperSlip(AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage).take(1700))
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Copy weekly coach brief", primary = true, onClick = {
+            activity.copyText("Vigil weekly coach brief", AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
+        })
+    }
+    AtelierCard {
+        AText("Revision priorities + follow-up practice", size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Ranks revision needs from entered test marks and planner records, then creates a realistic follow-up practice sequence.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierStamp("TYPE 1 · DEEP REASONING")
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Copy revision-priority brief", primary = true, onClick = {
+            activity.copyText("Vigil revision priorities", AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
+        })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Copy follow-up practice plan", onClick = {
+            activity.copyText("Vigil follow-up practice plan", AiIntegrationShell.followUpPracticePrompt(coachTasks))
+        })
+    }
     AtelierCard(compact = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AText("Planner JSON schema", modifier = Modifier.weight(1f), size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
@@ -969,6 +998,30 @@ private fun ControlsScreen(
         AtelierButton("Set / extend lock date", accent = true, onClick = onDate)
         Spacer(Modifier.height(7.dp))
         AtelierButton("Enable app + website blocking", onClick = { activity.openAccessibilitySettings() })
+    }
+    SectionTitle("YOUTUBE CONTENT FILTER", "Selective filtering runs inside YouTube; the app remains Tier 3 as a backup gate.")
+    var allowedChannels by remember(activity.settingsRevision) {
+        mutableStateOf((YouTubeContentPolicy.defaultAllowedChannels() + YouTubeContentPolicy.customAllowedChannels(activity)).distinct().joinToString(", "))
+    }
+    var blockedChannels by remember(activity.settingsRevision) {
+        mutableStateOf((YouTubeContentPolicy.defaultBlockedChannels() + YouTubeContentPolicy.customBlockedChannels(activity)).distinct().joinToString(", "))
+    }
+    AtelierCard {
+        AText("Education channel allowlist", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Seeded PW ecosystem channels are allowed. Add names separated by commas.", size = 10, color = c.muted)
+        AtelierField(allowedChannels, { allowedChannels = it }, "Physics Wallah, JEE Wallah, NEET Wallah…", singleLine = false)
+        Spacer(Modifier.height(8.dp))
+        AText("Gaming / entertainment disallowlist", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("A blocked channel wins over an allow entry. Add names separated by commas.", size = 10, color = c.muted)
+        AtelierField(blockedChannels, { blockedChannels = it }, "Total Gaming, Techno Gamerz…", singleLine = false)
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Save YouTube channel rules", primary = true, onClick = {
+            YouTubeContentPolicy.setCustomAllowedChannels(activity, allowedChannels.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
+            YouTubeContentPolicy.setCustomBlockedChannels(activity, blockedChannels.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
+            activity.showNotice("YouTube channel rules saved.")
+        })
+        Spacer(Modifier.height(8.dp))
+        AText("Shorts are always blocked when identifiable. Title checks run on feeds and search results. A blocked result may cover the entire screen; ambiguous titles are not automatically blocked.", size = 10, color = c.muted)
     }
     SectionTitle("APP TIERS", "Only installed launcher-visible apps are shown.")
     val descriptions = listOf(
