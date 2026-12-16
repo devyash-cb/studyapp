@@ -71,7 +71,7 @@ class SiteGuardService : AccessibilityService() {
         override fun run() {
             val foreground = if (screenOff) "" else rootInActiveWindow?.packageName?.toString().orEmpty()
             if (foreground.isNotBlank()) observeForeground(foreground, true)
-            handler.postDelayed(this, 60_000L)
+            handler.postDelayed(this, 1_000L)
         }
     }
 
