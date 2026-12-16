@@ -374,6 +374,21 @@ object UsageTracker {
         return summary
     }
 
+    fun aiReadySummaryWeek(context: Context): String {
+        val start = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        var summary = db(context).aiSummary(start, System.currentTimeMillis())
+        SitePolicy.customEntries(context).forEach { (domain, displayName) ->
+            if (displayName.isNotBlank()) summary = summary.replace(domain, "$domain ($displayName)")
+        }
+        return summary
+    }
+
     private fun dayStart(): Long = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
