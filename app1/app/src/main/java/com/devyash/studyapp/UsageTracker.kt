@@ -71,8 +71,8 @@ private class UsageDatabase(context: Context) :
 
     fun appDuration(since: Long): Long =
         readableDatabase.rawQuery(
-            "SELECT COALESCE(SUM(MAX(0, ended_ms - MAX(started_ms, ?))),0) FROM app_sessions WHERE ended_ms > ?",
-            arrayOf(since.toString(), since.toString())
+            "SELECT COALESCE(SUM(CASE WHEN started_ms >= ? THEN duration_ms ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END),0) FROM app_sessions WHERE ended_ms > ?",
+            arrayOf(since.toString(), since.toString(), since.toString())
         ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
 
     fun appLaunches(since: Long): Int =
