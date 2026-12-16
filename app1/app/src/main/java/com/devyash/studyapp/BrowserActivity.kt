@@ -11,7 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
 
-class BrowserActivity : ComponentActivity() {
+class BrowserActivity : SingleWindowActivity() {
     private lateinit var web: WebView
     private val address = mutableStateOf("https://www.mathongo.com")
     private var darkTheme = false
