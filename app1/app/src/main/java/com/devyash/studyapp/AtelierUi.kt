@@ -142,7 +142,7 @@ private fun AtelierButton(
     val fill = when { accent -> c.accent; primary -> c.ink; else -> c.surface }
     val lip = when { accent -> c.accentLip; primary -> Color.Black; else -> c.border }
     val text = when { accent -> Color(0xFFFFFDF9); primary -> c.bg; else -> c.ink }
-    Box(
+    Column(
         modifier = modifier.padding(bottom = 3.dp)
             .shadow(1.dp, RoundedCornerShape(if (compact) 10.dp else 12.dp))
             .background(lip, RoundedCornerShape(if (compact) 10.dp else 12.dp))
