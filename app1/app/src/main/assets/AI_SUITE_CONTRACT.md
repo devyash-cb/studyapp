@@ -6,7 +6,7 @@ This document explains the six AI buttons in simple language and records the cur
 
 1. **AI Study Planner** — suggests tasks and a timetable from the planner information and the request you provide.
 2. **AI Performance Analyst** — reviews saved task statuses and the weekly app/site usage summary. App-open time is not proof of studying.
-3. **Smart Focus Notifications** — currently asks AI to write short, supportive notification wording. The complete local trigger rules and Android notification delivery are not implemented yet.
+3. **Smart Focus Notifications** — includes deterministic local due-task checks and Android notification delivery. It requires notification permission and periodic checks from Vigil; it is not an exact-alarm guarantee if the accessibility service is stopped.
 4. **AI Study Assistant** — answers study-planning questions and can suggest task changes as a draft.
 5. **AI Test Analyst** — reviews test marks that you manually saved on planner tasks. It cannot analyse marks that were never entered.
 6. **AI Weekly Coach** — reviews saved planner tasks and the previous seven days of qualifying local app/site usage, then suggests realistic adjustments.
@@ -20,7 +20,7 @@ The local context builder currently sends:
 - Whether Coaching → Plan is enabled.
 - A weekly app/site usage summary for Performance Analyst and Weekly Coach only.
 
-The app does not yet store a complete syllabus/chapter catalogue, official chapter weightage, exam calendar, school/coaching hours or a structured weekly availability calendar. The AI must ask for missing facts or label them unknown. It must not invent syllabus completion or marks.
+Study Setup stores the user's own syllabus chapters, optional weightage, exam dates and weekly availability blocks. It does not import an official syllabus or infer free hours. The AI must treat missing information as unknown.
 
 ## Timetable protection
 
@@ -43,10 +43,10 @@ The AI cannot silently add tasks, mark tasks complete or change focus settings. 
 
 ## Current limits
 
-- There is no dedicated syllabus progress database yet. Use planner tasks with subject and chapter fields as a temporary chapter checklist.
+- Study Setup provides a separate local chapter-progress tracker; it is user-entered, not an official syllabus import.
 - Exam dates and available study hours are not structured profile settings yet.
 - Performance and test-analysis quality depends on the records entered by the user.
-- Smart Focus Notifications does not yet have the full deterministic trigger and notification-delivery engine.
+- Reminders require Android notification permission and the periodic Vigil check to be running.
 - A prompt or button being present does not mean the entire planned feature is complete.
 
 ## Provider and privacy notes
