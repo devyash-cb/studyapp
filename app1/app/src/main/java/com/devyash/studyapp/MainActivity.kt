@@ -49,6 +49,8 @@ class MainActivity : SingleWindowActivity() {
     override fun onResume() {
         super.onResume()
         UsageTracker.closeSiteSession(this)
+        StudyPlanningStore.rollover(this)
+        SmartFocusNotifications.evaluate(this)
         refreshUi()
     }
 
@@ -74,6 +76,16 @@ class MainActivity : SingleWindowActivity() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = if (darkTheme) 0 else
             android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+    }
+
+    fun requestNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 73)
+        } else {
+            SmartFocusNotifications.evaluate(this)
+        }
     }
 
     fun refreshUi() {
