@@ -59,9 +59,9 @@ In Planner, use the **Protected time** card:
 - Set your daily sleep start and end time. Sleep can cross midnight.
 - Add up to 12 separate rest slots.
 - Rest slots cannot overlap one another.
-- Keep **Coaching → Plan** OFF unless you deliberately want Weekly Coach proposals to be allowed to use protected time.
-
-By default, AI timetable proposals must avoid sleep and rest. The Coaching → Plan switch is only an exception for Weekly Coach; it does not unlock protected time for the other AI tools.
+- Set recurring coaching days and hours on the **Focus** page (days 1–7 mean Monday–Sunday).
+- Keep **Coaching → Plan** OFF to omit coaching sessions from adaptive timetable drafts, or turn it ON to insert them as fixed blocks. Study tasks will not overlap those blocks.
+- Sleep and rest remain protected regardless of the coaching toggle.
 
 ### 5. Understand what the AI can see
 
@@ -93,7 +93,7 @@ Open **Study Setup** from the utility hub to maintain information that previousl
 - **Backlog rollover:** pending/in-progress tasks with past dates move to today when Vigil opens. A local history records the previous and new date.
 - **Smart Focus Notifications:** opt in to a local reminder when a task with a planned start time becomes due. Android notification permission is required. The trigger is deterministic and does not depend on AI.
 
-These records are stored locally in a dedicated SharedPreferences store. The existing planner JSON v1 remains compatible as a task-only interchange format. Use Study Intelligence → Backup & Restore for the separate version 2 full study backup, which includes Study Setup records and protected sleep/rest settings.
+These records are stored locally in a dedicated SharedPreferences store. The existing planner JSON v1 remains compatible as a task-only interchange format. Use Study Intelligence → Backup & Restore for the separate version 2 full study backup, which includes Study Setup records, coaching days/hours and protected sleep/rest settings.
 
 ## AI tools
 
@@ -152,7 +152,7 @@ Open **Study Intelligence** from the utility hub.
 - **Subtopic hierarchy:** add subject → chapter → topic/subtopic records and cycle each through Not started, Learning, Revision and Mastered. These are user-entered records; Vigil does not claim to import the official JEE/CBSE syllabus.
 - **Chapter performance:** planner test marks are grouped by subject and chapter. The test-entry dialog also accepts correct, incorrect and skipped question counts plus test duration. The dashboard derives accuracy from correct/incorrect attempts and average seconds per question from the entered counts and duration. These metrics appear only when those optional fields are supplied.
 - **Weekly intelligence report:** planned tasks, completed tasks, completion percentage, overdue count, rollover count and completed planned minutes by subject. App-open time is never treated as proof of learning.
-- **Adaptive timetable draft:** generates a local, deterministic draft from pending tasks and saved weekly availability. It checks the saved protected sleep/rest windows and shows the proposed blocks for review. It does not silently edit the planner.
+- **Adaptive timetable draft:** generates a local, deterministic draft from pending tasks and saved weekly availability. When Coaching → Plan is ON, saved coaching sessions are inserted as fixed blocks and study tasks cannot overlap them. Sleep/rest windows remain protected. The draft is review-only and does not silently edit the planner.
 - **Full study backup:** copy a versioned JSON backup containing planner tasks, marks, question counts, test duration, syllabus chapters, subtopics, exams, availability, rollover history and sleep/rest settings. Restore through the file picker. Restoring merges imported planner tasks with existing tasks; it replaces the structured Study Setup collections. API keys are excluded.
 
 ### AI data review
@@ -184,6 +184,10 @@ The following items are intentionally not described as complete:
 - **Android window behavior:** PiP and split-screen handling varies by Android version and manufacturer; Vigil cannot guarantee control over another app's window modes.
 
 A successful GitHub Actions build verifies compilation and APK packaging only. It does not replace physical-device testing of accessibility filtering, reminders, AI provider behavior or manufacturer-specific window handling.
+
+## Browser usage reporting
+
+The Reports page shows each browser's combined app time (including its home page and websites) once. Website domains appear indented beneath that browser as a breakdown of the combined time; they are not added again to the app total. Domain recognition depends on what the browser exposes through Android Accessibility, so some pages or private browser modes may not reveal a domain.
 
 ## Important limits
 
