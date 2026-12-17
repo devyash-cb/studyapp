@@ -26,6 +26,7 @@ class MainActivity : SingleWindowActivity() {
 
     private val plannerImportRequest = 41
     private val settingsImportRequest = 42
+    private val studyBackupImportRequest = 43
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -132,6 +133,14 @@ class MainActivity : SingleWindowActivity() {
         startActivityForResult(intent, settingsImportRequest)
     }
 
+    fun importStudyBackup() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+        }
+        startActivityForResult(intent, studyBackupImportRequest)
+    }
+
     fun openExternal(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             .onFailure { showNotice("Could not open the link.") }
@@ -140,7 +149,7 @@ class MainActivity : SingleWindowActivity() {
     @Deprecated("Deprecated by Android; retained for minSdk 26 compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != plannerImportRequest && requestCode != settingsImportRequest) return
+        if (requestCode != plannerImportRequest && requestCode != settingsImportRequest && requestCode != studyBackupImportRequest) return
         if (resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         runCatching {
@@ -151,6 +160,10 @@ class MainActivity : SingleWindowActivity() {
                 runCatching { PlannerStore.importJson(this, raw) }
                     .onSuccess { count -> showNotice("Imported $count planner tasks."); refreshUi() }
                     .onFailure { error -> showNotice(error.message ?: "The JSON file is invalid.") }
+            } else if (requestCode == studyBackupImportRequest) {
+                runCatching { StudyIntelligenceEngine.importBackup(this, raw) }
+                    .onSuccess { count -> showNotice("Study backup restored. Imported " + count + " tasks."); refreshUi() }
+                    .onFailure { error -> showNotice(error.message ?: "The study backup is invalid.") }
             } else {
                 runCatching { VigilSettingsStore.importJson(this, raw) }
                     .onSuccess {
