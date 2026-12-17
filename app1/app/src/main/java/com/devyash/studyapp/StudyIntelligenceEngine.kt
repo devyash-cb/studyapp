@@ -124,6 +124,12 @@ object StudyIntelligenceEngine {
         val schedule=root.optJSONObject("schedule")?:JSONObject()
         val start=schedule.optInt("sleepStart",1320);val end=schedule.optInt("sleepEnd",360)
         require(start in 0..1439&&end in 0..1439&&start!=end){"Invalid sleep interval."}
+        val coachingDaysRaw = schedule.optString("coachingDays", "")
+        val coachingDayTokens = coachingDaysRaw.split(',').filter { it.isNotBlank() }
+        require(coachingDaysRaw.isBlank() || coachingDayTokens.all { it.toIntOrNull() in 1..7 }) { "Invalid coaching days." }
+        val coachingStart = schedule.optInt("coachingStart", 960)
+        val coachingEnd = schedule.optInt("coachingEnd", 1080)
+        require(coachingDaysRaw.isBlank() || coachingStart in 0..1439 && coachingEnd in 1..1440 && coachingStart < coachingEnd) { "Invalid coaching time range." }
         val keys=listOf("chapters","exams","availability","rollovers","subtopics")
         val validated=keys.associateWith{k->root.optJSONArray(k)?:JSONArray()}
         require(validated.values.sumOf{it.length()}<=12000){"Backup is too large."}
