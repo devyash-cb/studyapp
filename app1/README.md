@@ -73,6 +73,32 @@ The AI context builder now includes saved syllabus, exams, weekly availability a
 - Reliable exact-time reminders if the Accessibility service is stopped; the current reminder engine depends on periodic service checks.
 - Reliable YouTube Shorts and PiP handling across devices.
 
+## Study Intelligence
+
+StudyIntelligenceEngine.kt provides local, deterministic calculations:
+
+- Subtopics extend the syllabus hierarchy below each manually entered chapter.
+- Chapter metrics group manually entered test results by subject and chapter.
+- Weekly reports compare planner tasks due in the previous seven days with completed tasks and rollover history.
+- Adaptive timetable generation creates a reviewable draft using saved availability, task priority and protected sleep/rest intervals.
+- Version 2 study backup exports planner tasks, syllabus, subtopics, exams, availability, rollover history and sleep/rest settings. Restore merges planner tasks and replaces the structured Study Setup collections. Provider credentials are never exported.
+
+StudyIntelligenceScreen.kt exposes the report, chapter metrics, subtopic tracker, adaptive draft and backup/restore controls. The Study Intelligence destination is available from the utility hub.
+
+AI provider requests now require an explicit review of the exact prompt/context. A user must confirm the reviewed prompt before any network request begins.
+
+YouTube allowlist matching is now active in YouTubeContentPolicy.blockReason: blocked-channel rules take precedence, then allowlisted channel matches bypass title heuristics. Matching remains dependent on channel names being exposed in accessibility text.
+
+## Remaining limitations (not represented as completed)
+
+- Official JEE/CBSE syllabus downloads/imports and verified chapter-weightage datasets are not bundled.
+- Question-level correct/incorrect/skipped counts, time-per-question and mistake repetition cannot be calculated until the app records those inputs.
+- Exam editing/deletion and availability conflict-free optimisation beyond saved-block validation still need expansion.
+- Adaptive drafts are deterministic and reviewable, not machine-learned; they do not yet balance every task-task dependency or infer coaching/school schedules.
+- YouTube channel matching is not based on verified channel IDs. Accessibility visibility and per-card blocking remain best-effort; physical-device validation is still required. YouTube remains in Tier 3 as the whole-app backup.
+- Exact-time reminders are not guaranteed if Android stops the Accessibility service; no exact-alarm guarantee is claimed.
+- Provider compatibility, quotas and live AI response quality still require testing with a permitted provider. The app must follow the provider's age and audience terms.
+- Split-screen/PiP behavior remains device- and Android-version-dependent.
 ## Safety and privacy rules
 
 - Do not put API keys in source code, GitHub or screenshots.
