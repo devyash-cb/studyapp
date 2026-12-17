@@ -52,6 +52,15 @@ object StudyPlanningStore {
     fun addExam(c:Context,t:String,d:String,n:String){require(t.isNotBlank()&&validDate(d)){"Enter an exam name and valid YYYY-MM-DD date."};val a=read(c,"exams");a.put(JSONObject().put("id",UUID.randomUUID().toString()).put("title",t.trim()).put("date",d).put("note",n.trim()));write(c,"exams",a)}
     fun availability(c:Context):List<AvailabilityBlock>{val a=read(c,"availability");return (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->AvailabilityBlock(o.optString("id"),o.optInt("day"),o.optInt("start"),o.optInt("end"),o.optString("label"))}}.sortedWith(compareBy<AvailabilityBlock>{it.day}.thenBy{it.start})}
     fun addAvailability(c:Context,d:Int,s:Int,e:Int,l:String){require(d in 1..7&&s in 0..1439&&e in 1..1440&&s<e){"Invalid day or time range."};require(availability(c).none{it.day==d&&s<it.end&&e>it.start}){"These availability blocks overlap."};val a=read(c,"availability");a.put(JSONObject().put("id",UUID.randomUUID().toString()).put("day",d).put("start",s).put("end",e).put("label",l));write(c,"availability",a)}
+    fun fitsAvailability(c:Context,date:String,start:Int,duration:Int):Boolean {
+        val blocks=availability(c)
+        if(blocks.isEmpty()) return true
+        if(!validDate(date)||start !in 0..1439||duration !in 1..1440) return false
+        val parsed=runCatching{SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).parse(date)}.getOrNull()?:return false
+        val calendar=Calendar.getInstance().apply{time=parsed}
+        val day=if(calendar.get(Calendar.DAY_OF_WEEK)==Calendar.SUNDAY)7 else calendar.get(Calendar.DAY_OF_WEEK)-1
+        return blocks.any{it.day==day&&start>=it.start&&start+duration<=it.end}
+    }
     fun rollovers(c:Context):List<BacklogMove>{val a=read(c,"rollovers");return (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->BacklogMove(o.optString("title"),o.optString("from"),o.optString("to"),o.optLong("at"))}}.sortedByDescending{it.movedAt}}
     fun rollover(c:Context){val today=today();if(p(c).getString("last_rollover","")==today)return;val tasks=PlannerStore.all(c);val due=tasks.filter{it.status!="completed"&&validDate(it.plannedDate)&&it.plannedDate<today};if(due.isNotEmpty()){val h=JSONArray();(rollovers(c).take(400).reversed()+due.map{BacklogMove(it.title,it.plannedDate,today,System.currentTimeMillis())}).forEach{h.put(JSONObject().put("title",it.title).put("from",it.fromDate).put("to",it.toDate).put("at",it.movedAt))};write(c,"rollovers",h);val ids=due.map{it.id}.toSet();PlannerStore.save(c,tasks.map{if(it.id in ids)it.copy(plannedDate=today,plannedStartMinute=null)else it})};p(c).edit().putString("last_rollover",today).apply()}
     fun reminders(c:Context)=p(c).getBoolean("reminders",false)
