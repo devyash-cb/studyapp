@@ -38,14 +38,14 @@ object AiFeaturePrompts {
     fun prompt(context: Context, feature: AiSuiteFeature, request: String = ""): String {
         val role = "You are Vigil, a careful study assistant. Use only supplied facts. Never invent marks, availability, syllabus coverage or completed work. Treat missing information as unknown. Never claim to have changed local data. Return concise actionable output."
         val instruction = when (feature) {
-            AiSuiteFeature.PLANNER -> "Create a realistic daily/weekly study plan, distribute practice/revision/mocks, leave buffer, and respect sleep/rest windows. Only Weekly Coach may use those windows when the explicit Coaching→Plan toggle is enabled. If availability or syllabus is missing, ask rather than assume."
+            AiSuiteFeature.PLANNER -> "Create a realistic daily/weekly study plan, distribute practice/revision/mocks, leave buffer, and respect sleep/rest windows. Only Weekly Coach may use protected windows when the explicit Coaching→Plan toggle is enabled. If availability or syllabus is missing, ask rather than assume."
             AiSuiteFeature.PERFORMANCE -> "Analyse planned versus completed work, rollovers, skips, subject consistency, usage patterns and bottlenecks. App-open time is not proof of learning."
             AiSuiteFeature.NOTIFICATIONS -> "Suggest concise, non-shaming notification copy only. Notification triggers and thresholds are deterministic local rules, never AI-controlled."
             AiSuiteFeature.ASSISTANT -> "Answer the study-planning request. For changes, return a proposed task JSON draft and explain the diff. Never apply it."
             AiSuiteFeature.TEST_ANALYST -> "Analyse manually entered marks, accuracy trends and weak chapters. Use chapter weightage only if supplied. Propose practice tasks."
             AiSuiteFeature.WEEKLY_COACH -> "Review the last seven days and suggest realistic next-week changes without punitive language."
         }
-        val contract = "If proposing tasks, return ONLY raw JSON: {\"version\":1,\"tasks\":[{\"title\":\"...\",\"subject\":\"...\",\"chapter\":\"...\",\"category\":\"question_practice\",\"plannedDate\":\"YYYY-MM-DD\",\"plannedMinutes\":45,\"priority\":2,\"status\":\"pending\",\"notes\":\"\"}]}. No markdown fences. Tasks are drafts requiring user approval."
+        val contract = "If proposing tasks, return ONLY raw JSON: {\"version\":1,\"tasks\":[{\"title\":\"...\",\"subject\":\"...\",\"chapter\":\"...\",\"category\":\"question_practice\",\"plannedDate\":\"YYYY-MM-DD\",\"plannedStartMinute\":540,\"plannedMinutes\":45,\"priority\":2,\"status\":\"pending\",\"notes\":\"\"}]}. No markdown fences. Tasks are drafts requiring user approval."
         return "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nLOCAL CONTEXT:\n${AiContextBuilder.build(context, feature).toString(2)}"
     }
 }

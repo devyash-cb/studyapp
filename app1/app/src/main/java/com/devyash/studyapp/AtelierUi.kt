@@ -983,7 +983,7 @@ private fun AiStudioScreen(activity: MainActivity) {
                 aiBusy = false
                 result.onSuccess {
                     aiResult = it
-                    if (it.trim().startsWith("{") && it.contains("\\"tasks\\"")) {
+                    if (it.trim().startsWith("{") && it.contains("tasks")) {
                         runCatching { AiOutputValidator.parseTaskDraft(it, activity, title.contains("Planner") || title.contains("Weekly Coach"), title.contains("Weekly Coach")) }
                             .onSuccess { draft -> AiDraftApproval.save(activity, draft); aiStatus = "Validated draft ready. Nothing imported; review and approve below." }
                             .onFailure { aiStatus = "Rejected by local validation: ${it.message}" }
