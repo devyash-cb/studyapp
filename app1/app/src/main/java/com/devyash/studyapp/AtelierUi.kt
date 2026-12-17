@@ -692,6 +692,50 @@ private fun PlannerScreen(
 
 
 @Composable
+private fun CoachingScheduleCard(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var days by remember { mutableStateOf(StudyScheduleSettings.coachingDays(activity).sorted().joinToString(",")) }
+    var start by remember { mutableStateOf(RestSlot.format(StudyScheduleSettings.coachingStart(activity))) }
+    var end by remember { mutableStateOf(RestSlot.format(StudyScheduleSettings.coachingEnd(activity))) }
+    var error by remember { mutableStateOf("") }
+    fun minute(value: String): Int? {
+        val parts = value.trim().split(":")
+        if (parts.size != 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].toIntOrNull() ?: return null
+        return if (hour in 0..23 && minute in 0..59) hour * 60 + minute else null
+    }
+    AtelierCard {
+        AtelierStamp("Coaching timetable", "ochre")
+        AText("Set your coaching hours", size = 20, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Days use 1–7 (Monday–Sunday), separated by commas. When Coaching → Plan is ON in Planner, these sessions appear as fixed blocks in the adaptive timetable and study tasks will not overlap them.", size = 10, color = c.muted)
+        Spacer(Modifier.height(10.dp))
+        AtelierField(days, { days = it.filter { ch -> ch.isDigit() || ch == ',' }.take(20) }, "Days e.g. 1,3,5", Modifier.fillMaxWidth())
+        Spacer(Modifier.height(7.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierField(start, { start = it }, "Start HH:mm", Modifier.weight(1f))
+            AtelierField(end, { end = it }, "End HH:mm", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Save coaching hours", accent = true, onClick = {
+            val selectedDays = days.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
+            val a = minute(start); val b = minute(end)
+            if (selectedDays.isEmpty() || selectedDays.any { it !in 1..7 }) error = "Enter coaching days from 1 to 7."
+            else if (a == null || b == null || a >= b) error = "Enter a valid HH:mm start and later end time."
+            else runCatching { StudyScheduleSettings.setCoachingSchedule(activity, selectedDays, a, b) }
+                .onSuccess { error = ""; activity.refreshUi(); activity.showNotice("Coaching hours saved.") }
+                .onFailure { error = it.message ?: "Could not save coaching hours." }
+        })
+        if (StudyScheduleSettings.hasCoachingSchedule(activity)) {
+            AText("Saved · ${StudyScheduleSettings.coachingDays(activity).sorted().joinToString(", ")} · ${RestSlot.format(StudyScheduleSettings.coachingStart(activity))}–${RestSlot.format(StudyScheduleSettings.coachingEnd(activity))}", size = 10, color = c.sage, family = Technical)
+        } else {
+            AText("No coaching hours saved yet.", size = 10, color = c.muted)
+        }
+        if (error.isNotBlank()) AText(error, size = 10, color = c.crimson)
+    }
+}
+
+@Composable
 private fun ScheduleProtectionCard(activity: MainActivity) {
     val c = LocalAtelier.current
     var sleepStart by remember { mutableStateOf(RestSlot.format(StudyScheduleSettings.sleepStart(activity))) }
@@ -747,7 +791,7 @@ private fun ScheduleProtectionCard(activity: MainActivity) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 AText("Coaching → Plan", size = 13, color = c.ink, weight = FontWeight.SemiBold)
-                AText("Allow the coach to use protected time when enabled.", size = 10, color = c.muted)
+                AText("Include your saved coaching sessions as fixed blocks in adaptive timetable drafts.", size = 10, color = c.muted)
             }
             AtelierButton(if (coachingPlan) "ON" else "OFF", compact = true, onClick = {
                 coachingPlan = !coachingPlan
@@ -921,6 +965,8 @@ private fun FocusScreen(activity: MainActivity) {
             }
         })
     }
+    CoachingScheduleCard(activity)
+
     AtelierCard {
         AText("App & website restrictions", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         AText("Tier gates, proportional recovery breaks and the restricted study browser are enabled through Accessibility.",
