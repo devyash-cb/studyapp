@@ -93,7 +93,7 @@ Open **Study Setup** from the utility hub to maintain information that previousl
 - **Backlog rollover:** pending/in-progress tasks with past dates move to today when Vigil opens. A local history records the previous and new date.
 - **Smart Focus Notifications:** opt in to a local reminder when a task with a planned start time becomes due. Android notification permission is required. The trigger is deterministic and does not depend on AI.
 
-These records are stored locally in a dedicated SharedPreferences store. The existing planner JSON v1 format remains compatible; the new syllabus, exam and availability records are not exported by that older task-only format yet.
+These records are stored locally in a dedicated SharedPreferences store. The existing planner JSON v1 remains compatible as a task-only interchange format. Use Study Intelligence → Backup & Restore for the separate version 2 full study backup, which includes Study Setup records and protected sleep/rest settings.
 
 ## AI tools
 
