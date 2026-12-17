@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vigil-ai-draft-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "feature",
+    "summary",
+    "changes",
+    "warnings",
+    "missingData"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "feature": {
+      "enum": [
+        "planner",
+        "performance_analyst",
+        "focus_notification",
+        "study_assistant",
+        "test_analyst",
+        "weekly_coach"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 1200
+    },
+    "changes": {
+      "type": "array",
+      "maxItems": 300,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "entityType",
+          "operation",
+          "payload",
+          "reason"
+        ],
+        "properties": {
+          "entityType": {
+            "enum": [
+              "task",
+              "schedule",
+              "test_record",
+              "weekly_goal",
+              "notification_copy"
+            ]
+          },
+          "entityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "operation": {
+            "enum": [
+              "create",
+              "update",
+              "delete",
+              "suggest"
+            ]
+          },
+          "payload": {
+            "type": "object"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 500
+      },
+      "maxItems": 50
+    },
+    "missingData": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "maxItems": 50
+    }
+  }
+}
