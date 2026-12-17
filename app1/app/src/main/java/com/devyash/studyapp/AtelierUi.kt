@@ -449,7 +449,7 @@ private fun HubSheet(
     AtelierDialog("Utility hub", onClose) {
         AText("A small collection of secondary workspaces.", size = 12, color = c.muted)
         Spacer(Modifier.height(12.dp))
-        HubRow("AI Studio", "Manual prompt workspace · not connected") { onNavigate("AI Studio") }
+        HubRow("AI Studio", "Provider-backed requests with mandatory prompt review") { onNavigate("AI Studio") }
         HubRow("Study Setup", "Syllabus, exams, availability and test trends") { onNavigate("Study Setup") }
         HubRow("Study Intelligence", "Weekly report, chapter analytics, adaptive timetable and backup") { onNavigate("Study Intelligence") }
         HubRow("Settings & controls", "Profile, AI providers, theme, tiers and restrictions") { onNavigate("Settings") }
