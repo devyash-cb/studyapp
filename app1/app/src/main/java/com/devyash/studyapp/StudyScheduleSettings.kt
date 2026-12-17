@@ -45,16 +45,16 @@ object StudyScheduleSettings {
         saveRest(context, old + RestSlot(UUID.randomUUID().toString(), start, end))
     }
     fun removeRestSlot(context: Context, id: String) = saveRest(context, restSlots(context).filterNot { it.id == id })
-    fun isProtectedMinute(context: Context, minute: Int): Boolean {
+    fun isProtectedMinute(context: Context, minute: Int, coachingOverride: Boolean = false): Boolean {
         val m = minute.mod(1440); val s = sleepStart(context); val e = sleepEnd(context)
         val sleeping = if (s < e) m in s until e else m >= s || m < e
         val resting = restSlots(context).any { m >= it.startMinute && m < it.endMinute }
-        return (sleeping || resting) && !coachingPlanEnabled(context)
+        return (sleeping || resting) && !(coachingOverride && coachingPlanEnabled(context))
     }
     fun isProtectedInterval(context: Context, startMinute: Int, durationMinutes: Int, coachingOverride: Boolean): Boolean {
         if (coachingOverride && coachingPlanEnabled(context)) return false
         if (durationMinutes !in 1..1440 || startMinute !in 0..1439) return true
-        return (0 until durationMinutes).any { isProtectedMinute(context, (startMinute + it).mod(1440)) }
+        return (0 until durationMinutes).any { isProtectedMinute(context, (startMinute + it).mod(1440), coachingOverride) }
     }
     fun summary(context: Context): String = buildList {
         add("Sleep ${RestSlot.format(sleepStart(context))}–${RestSlot.format(sleepEnd(context))}")
