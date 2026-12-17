@@ -296,7 +296,7 @@ fun VigilAtelierApp(
             }
             Spacer(Modifier.height(11.dp))
             AText(
-                when (page) { "Dashboard" -> "Today"; "Planner" -> "Planner"; "Focus" -> "Focus"; "Reports" -> "Reports"; "AI Studio" -> "AI Studio"; "Settings" -> "Settings"; else -> "Controls" },
+                when (page) { "Dashboard" -> "Today"; "Planner" -> "Planner"; "Focus" -> "Focus"; "Reports" -> "Reports"; "AI Studio" -> "AI Studio"; "Study Setup" -> "Study Setup"; "Settings" -> "Settings"; else -> "Controls" },
                 size = 30, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, tracking = -.6f
             )
             AText(
@@ -306,6 +306,7 @@ fun VigilAtelierApp(
                     "Focus" -> "Protect your attention, one block at a time."
                     "Reports" -> "A local record of how the day unfolded."
                     "AI Studio" -> "Prepare context. You decide what leaves the device."
+                    "Study Setup" -> "Track chapters, exams, availability, test trends and reminders."
                     "Settings" -> "Configure your profile, providers and study environment."
                     else -> "Shape the boundaries around your study time."
                 }, size = 11, color = c.muted
@@ -329,6 +330,7 @@ fun VigilAtelierApp(
                     "Focus" -> FocusScreen(activity)
                     "Reports" -> ReportsScreen(activity)
                     "AI Studio" -> AiStudioScreen(activity)
+                    "Study Setup" -> StudyPlanningPlusScreen(activity)
                     else -> ControlsScreen(
                         activity,
                         onDate = { dateDialog = true },
@@ -446,6 +448,7 @@ private fun HubSheet(
         AText("A small collection of secondary workspaces.", size = 12, color = c.muted)
         Spacer(Modifier.height(12.dp))
         HubRow("AI Studio", "Manual prompt workspace · not connected") { onNavigate("AI Studio") }
+        HubRow("Study Setup", "Syllabus, exams, availability and test trends") { onNavigate("Study Setup") }
         HubRow("Settings & controls", "Profile, AI providers, theme, tiers and restrictions") { onNavigate("Settings") }
         HubRow("Study Browser", "Open the approved study web space") { onBrowser() }
         HubRow(if (darkTheme) "Switch to Paper" else "Switch to Espresso", "Change the Atelier palette", onTheme)
