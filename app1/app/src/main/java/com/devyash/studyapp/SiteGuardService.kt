@@ -160,7 +160,14 @@ class SiteGuardService : AccessibilityService() {
         event.contentDescription?.let { found.append(' ').append(it) }
 
         val pageText = found.toString().lowercase()
-        extractDomain(pageText)?.let { UsageTracker.website(this, it, pkg) }
+        val observedDomain = extractDomain(pageText)
+        if (observedDomain != null) {
+            UsageTracker.website(this, observedDomain, pkg)
+        } else if (isBrowserPackage(pkg)) {
+            // A browser home/new-tab page is still included in the browser app total,
+            // but must not keep the previous website's timer running.
+            UsageTracker.closeSiteSession(this)
+        }
 
         val blocked = (SitePolicy.builtInBlocked + SitePolicy.custom(this)).firstOrNull { domain ->
             Regex("(^|[^a-z0-9.-])" + Regex.escape(domain) + "([^a-z0-9.-]|$)")
@@ -310,6 +317,13 @@ class SiteGuardService : AccessibilityService() {
             }.onFailure { gateShowing = false }
         }, 180L)
     }
+    private fun isBrowserPackage(pkg: String): Boolean = pkg in setOf(
+        "com.android.chrome", "org.mozilla.firefox", "com.brave.browser",
+        "com.microsoft.emmx", "com.opera.browser", "com.sec.android.app.sbrowser",
+        "com.vivaldi.browser", "com.duckduckgo.mobile.android", "com.kiwibrowser.browser",
+        "com.UCMobile.intl"
+    )
+
     private fun extractDomain(text: String): String? {
         val match = Regex(
             """(?:https?://)?(?:www\.)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)""",
