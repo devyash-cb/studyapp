@@ -82,6 +82,19 @@ It does **not** automatically know:
 
 Do not expect it to guess missing facts. Add the information to your tasks or request, and check its suggestions.
 
+## Structured study setup
+
+Open **Study Setup** from the utility hub to maintain information that previously had to be typed into AI requests:
+
+- **Syllabus:** add subjects and chapters, optionally enter chapter weightage, and cycle each chapter through Not started → Learning → Revision → Mastered. Progress is based only on the chapters you entered.
+- **Exam calendar:** save exam names, dates and notes.
+- **Weekly availability:** save non-overlapping day/time blocks for school, coaching or available study time. AI timetable drafts are checked against these blocks when a date and start time are supplied.
+- **Test trends:** recorded test marks appear in a score trend and average.
+- **Backlog rollover:** pending/in-progress tasks with past dates move to today when Vigil opens. A local history records the previous and new date.
+- **Smart Focus Notifications:** opt in to a local reminder when a task with a planned start time becomes due. Android notification permission is required. The trigger is deterministic and does not depend on AI.
+
+These records are stored locally in a dedicated SharedPreferences store. The existing planner JSON v1 format remains compatible; the new syllabus, exam and availability records are not exported by that older task-only format yet.
+
 ## AI tools
 
 The AI Studio currently shows six request modes:
