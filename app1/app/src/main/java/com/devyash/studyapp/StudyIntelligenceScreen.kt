@@ -37,7 +37,18 @@ fun StudyIntelligenceScreen(activity:MainActivity) {
         Column(Modifier.fillMaxWidth().background(card,RoundedCornerShape(14.dp)).border(1.dp,line,RoundedCornerShape(14.dp)).padding(14.dp)){
             SIHeading("CHAPTER PERFORMANCE")
             androidx.compose.foundation.text.BasicText("Only manually entered test marks are analysed. Missing marks are shown as unmeasured.",style=TextStyle(color=muted,fontSize=10.sp))
-            metrics.forEach{m->androidx.compose.foundation.text.BasicText(m.subject+" · "+m.chapter,style=TextStyle(color=ink,fontSize=12.sp));androidx.compose.foundation.text.BasicText(if(m.testCount==0)"No test marks · "+m.open+" open tasks" else String.format("%.1f",m.averagePercent)+"% average · "+m.testCount+" tests · "+m.open+" open tasks",style=TextStyle(color=muted,fontSize=10.sp))}
+            metrics.forEach{m->
+                androidx.compose.foundation.text.BasicText(m.subject+" · "+m.chapter,style=TextStyle(color=ink,fontSize=12.sp))
+                androidx.compose.foundation.text.BasicText(if(m.testCount==0)"No test marks · "+m.open+" open tasks" else String.format("%.1f",m.averagePercent)+"% marks average · "+m.testCount+" tests · "+m.open+" open tasks",style=TextStyle(color=muted,fontSize=10.sp))
+                if(m.questionTests>0){
+                    val attempted=m.correct+m.incorrect
+                    val accuracy=if(attempted==0)0.0 else m.correct*100.0/attempted
+                    val questions=m.correct+m.incorrect+m.skipped
+                    val secondsPerQuestion=if(questions==0)0.0 else m.durationMinutes*60.0/questions
+                    androidx.compose.foundation.text.BasicText(String.format(Locale.getDefault(),"Accuracy %.1f%% · %d correct · %d incorrect · %d skipped",accuracy,m.correct,m.incorrect,m.skipped),style=TextStyle(color=ink,fontSize=10.sp))
+                    androidx.compose.foundation.text.BasicText(if(m.durationMinutes>0)String.format(Locale.getDefault(),"Average %.1f sec/question across %d recorded tests",secondsPerQuestion,m.questionTests) else "Question counts recorded · add test duration for time analysis",style=TextStyle(color=muted,fontSize=9.sp))
+                } else androidx.compose.foundation.text.BasicText("Question-level analysis not entered yet.",style=TextStyle(color=muted,fontSize=9.sp))
+            }
             if(metrics.isEmpty())androidx.compose.foundation.text.BasicText("Add subject and chapter fields to planner tasks to see analytics.",style=TextStyle(color=muted,fontSize=11.sp))
         }
         Column(Modifier.fillMaxWidth().background(card,RoundedCornerShape(14.dp)).border(1.dp,line,RoundedCornerShape(14.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
