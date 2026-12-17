@@ -67,6 +67,14 @@ object StudyIntelligenceEngine {
             val day=Calendar.getInstance().apply{timeInMillis=now.timeInMillis;add(Calendar.DAY_OF_YEAR,offset)}
             val date=f.format(day.time);val weekday=if(day.get(Calendar.DAY_OF_WEEK)==Calendar.SUNDAY)7 else day.get(Calendar.DAY_OF_WEEK)-1
             var remaining=limitMinutes
+            if(StudyScheduleSettings.coachingPlanEnabled(c) && weekday in StudyScheduleSettings.coachingDays(c)) {
+                val coachingStart=StudyScheduleSettings.coachingStart(c)
+                val coachingEnd=StudyScheduleSettings.coachingEnd(c)
+                if(coachingEnd>coachingStart) {
+                    used.getOrPut(date){mutableListOf()}.add(coachingStart until coachingEnd)
+                    out.add(ScheduledSuggestion("", "Coaching", date, coachingStart, coachingEnd-coachingStart, "Fixed coaching session"))
+                }
+            }
             for(t in tasks.filter{it.id !in scheduledTaskIds}.sortedWith(compareByDescending<StudyTask>{it.priority}.thenBy{it.plannedDate})){
                 if(remaining<15)break
                 val duration=t.plannedMinutes.coerceIn(15,90).coerceAtMost(remaining)
