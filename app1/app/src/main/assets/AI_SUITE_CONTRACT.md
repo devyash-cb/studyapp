@@ -1,6 +1,6 @@
 # Vigil AI Suite — what exists and what is planned
 
-This document explains the six AI buttons in simple language and records the current limits. It is a feature contract, not a promise that every planned capability is finished.
+This document describes the AI request flow, local study intelligence and known limits. UI availability is not proof that every provider or Android behavior has been physically verified.
 
 ## The six tools
 
@@ -40,6 +40,18 @@ When an AI response proposes tasks:
 4. The user can review the draft and either approve/import it or discard it.
 
 The AI cannot silently add tasks, mark tasks complete or change focus settings. Normal user-created/imported planner tasks remain separate from AI draft approval.
+
+## Mandatory data review
+
+Before any provider-backed request, Vigil displays the exact generated prompt, including the selected feature context, saved planner records and (only for Performance Analyst / Weekly Coach) qualifying usage summary. The user must explicitly confirm **Send reviewed prompt**. Cancel sends nothing. API keys are not included in prompt content. No AI request runs in the background.
+
+## Local Study Intelligence
+
+- Subtopic records are stored locally under a subject and chapter.
+- Chapter analytics group manually entered test marks by subject and chapter; no question-level accuracy or timing is inferred.
+- Weekly reporting uses planner dates/statuses and rollover history. App usage is never counted as proof of study.
+- Adaptive timetable generation creates a local reviewable draft using saved availability, task priorities and protected sleep/rest windows. It does not mutate planner tasks.
+- Versioned study backup includes planner tasks, syllabus chapters, subtopics, exams, availability, rollover history and sleep/rest settings. Provider API keys are excluded. Restore merges planner tasks and replaces the structured Study Setup collections.
 
 ## Current limits
 
