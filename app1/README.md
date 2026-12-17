@@ -32,7 +32,7 @@ The AI is an adviser. It is not allowed to silently mark your work complete or r
 ### Study planner
 A task has a title, subject, chapter, category, planned date, planned minutes, priority, status and notes. It can also have test marks and a start time.
 
-Tasks are stored as JSON in Android SharedPreferences. This is not yet a separate syllabus database.
+Tasks are stored as JSON in Android SharedPreferences. Study Setup stores chapter progress, exams, availability blocks and rollover history separately in its own local SharedPreferences file.
 
 ### Usage diary
 App and website sessions are stored in a local SQLite database. The AI weekly summary filters short sessions according to the app's existing three-minute rule. Usage time must never be described as confirmed study time.
@@ -41,7 +41,7 @@ App and website sessions are stored in a local SQLite database. The AI weekly su
 Sleep is saved as one daily interval. Rest is saved as up to 12 separate non-overlapping slots. The local validator checks proposed timetable tasks against those windows. Only Weekly Coach can use the Coaching → Plan exception when the switch is ON.
 
 ### AI
-The app has six AI request modes, but they are at different levels of completion. The AI context currently contains saved planner tasks, protected-time information and (for Performance Analyst and Weekly Coach) a weekly usage summary. It does not yet contain a full syllabus database, exam calendar or weekly availability calendar.
+The six AI request modes use feature-scoped context. The context can now include saved planner tasks, protected time, user-entered syllabus chapters, exams, weekly availability and rollover history; weekly app/site summaries remain limited to Performance Analyst and Weekly Coach.
 
 ## Study Setup additions
 
@@ -68,7 +68,7 @@ The AI context builder now includes saved syllabus, exams, weekly availability a
 
 **Partly implemented / still needs work**
 - Six AI request modes are exposed in AI Studio; analysis quality depends on how much data the user has entered.
-- A proper chapter-by-chapter syllabus tracker and exam/availability model.
+- Importing an official syllabus automatically; the user must enter chapters and availability.
 - Trend-based test analysis and deeper subject-consistency metrics.
 - Deterministic focus-notification triggers and Android notification delivery.
 - Reliable YouTube Shorts and PiP handling across devices.
