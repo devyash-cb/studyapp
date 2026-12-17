@@ -171,6 +171,20 @@ Test tasks now support optional question-level records: correct, incorrect, skip
 - Average time per question = recorded duration ÷ (correct + incorrect + skipped).
 - The app does not infer missing question counts or duration. Older tests remain valid and continue contributing marks averages.
 
+## Remaining work and verification status
+
+The following items are intentionally not described as complete:
+
+- **Official syllabus data:** JEE/CBSE chapter imports, verified weightage datasets and automatic syllabus updates are not bundled. Chapters and subtopics are user-entered.
+- **Deeper test analysis:** Marks averages, optional question accuracy and time-per-question are available when entered. Historical trend charts, individual-question error categories and repeated-mistake detection still need question-level identity/error capture.
+- **Timetable intelligence:** Drafts are deterministic, use saved weekly availability and protected time, and require review. Automatic school/coaching timetable import, task dependencies, workload balancing and learned rescheduling remain future work.
+- **YouTube filtering:** Channel names and title cues are matched from Android accessibility text. Verified channel IDs, reliable per-card removal, complete multilingual semantic classification and physical-device regression testing remain outstanding. YouTube stays in Tier 3 as a fallback.
+- **Reminders:** Notification permission and periodic Accessibility checks are required. Android may stop the service; exact-time delivery is not guaranteed.
+- **AI providers:** Provider endpoint compatibility, quotas, live response quality and age/audience eligibility must be validated with a provider whose terms permit this app and its users. No provider should be configured by bypassing age restrictions.
+- **Android window behavior:** PiP and split-screen handling varies by Android version and manufacturer; Vigil cannot guarantee control over another app's window modes.
+
+A successful GitHub Actions build verifies compilation and APK packaging only. It does not replace physical-device testing of accessibility filtering, reminders, AI provider behavior or manufacturer-specific window handling.
+
 ## Important limits
 
 - App usage is not proof that you studied or learned.
