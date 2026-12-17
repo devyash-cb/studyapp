@@ -43,6 +43,19 @@ Sleep is saved as one daily interval. Rest is saved as up to 12 separate non-ove
 ### AI
 The app has six AI request modes, but they are at different levels of completion. The AI context currently contains saved planner tasks, protected-time information and (for Performance Analyst and Weekly Coach) a weekly usage summary. It does not yet contain a full syllabus database, exam calendar or weekly availability calendar.
 
+## Study Setup additions
+
+The **Study Setup** page is backed by `StudyPlanningPlus.kt`:
+
+- Syllabus chapter records with user-entered status and optional weightage.
+- Exam calendar records with date and note.
+- Weekly availability blocks with overlap validation.
+- Test score trend derived from manually entered Test task marks.
+- Automatic daily rollover of unfinished past-date tasks, with local history.
+- Optional deterministic reminders for tasks that have a planned start time.
+
+The AI context builder now includes saved syllabus, exams, weekly availability and recent rollover history. AI timetable drafts are rejected locally when a scheduled task falls outside a saved availability block. Empty availability means no availability restriction has been configured; it does not mean the app knows the user's free hours.
+
 ## Current development status
 
 **Working foundation**
