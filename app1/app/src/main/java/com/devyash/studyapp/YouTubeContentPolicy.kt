@@ -81,9 +81,16 @@ object YouTubeContentPolicy {
         val text = accessibleText.lowercase(Locale.ROOT)
         if (isClearlyShorts(text)) return "Shorts are blocked"
 
+        // Explicit deny rules always win, including over an allowlisted channel.
         val blockedChannel = (blockedDefaults + customBlockedChannels(context))
             .firstOrNull { containsPhrase(text, it) }
         if (blockedChannel != null) return "Blocked channel: $blockedChannel"
+
+        // The allowlist is an actual policy rule, not merely a settings list.
+        // Visible search-result text is evaluated through this same function.
+        val allowedChannel = (allowedDefaults + customAllowedChannels(context))
+            .firstOrNull { containsPhrase(text, it) }
+        if (allowedChannel != null) return null
 
         val educational = educationCues.any { containsPhrase(text, it) }
         val entertainment = entertainmentCues.any { containsPhrase(text, it) }
