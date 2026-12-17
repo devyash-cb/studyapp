@@ -1001,8 +1001,8 @@ private fun ReportsScreen(activity: MainActivity) {
     }
     SectionTitle("APP USAGE", "Browser totals include home-page and website time. Website rows below are a breakdown, not extra time.")
     val totals = UsageTracker.topAppsToday(activity, 20)
-    if (totals.isEmpty()) EmptyCard("No completed app sessions today", "Usage totals will appear after tracked sessions are closed.")
     val browserBreakdown = UsageTracker.browserBreakdownToday(activity)
+    if (totals.isEmpty()) EmptyCard("No completed app sessions today", "Usage totals will appear after tracked sessions are closed.")
     else totals.forEach { item ->
         AtelierCard(compact = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
