@@ -68,6 +68,7 @@ fun StudyIntelligenceScreen(activity:MainActivity) {
             heading("BACKUP & RESTORE")
             androidx.compose.foundation.text.BasicText("A versioned study backup includes planner tasks, syllabus chapters, subtopics, exams, availability, rollover history and sleep/rest settings. API keys are excluded.",style=TextStyle(color=muted,fontSize=10.sp))
             action("Copy full study backup"){activity.copyText("Vigil study backup",StudyIntelligenceEngine.exportBackup(activity))}
+            action("Restore study backup"){activity.importStudyBackup()}
         }
         if(message.isNotBlank())androidx.compose.foundation.text.BasicText(message,style=TextStyle(color=accent,fontSize=11.sp))
     }
