@@ -61,10 +61,10 @@ object StudyScheduleSettings {
         val m = minute.mod(1440); val s = sleepStart(context); val e = sleepEnd(context)
         val sleeping = if (s < e) m in s until e else m >= s || m < e
         val resting = restSlots(context).any { m >= it.startMinute && m < it.endMinute }
-        return (sleeping || resting) && !(coachingOverride && coachingPlanEnabled(context))
+        return sleeping || resting
     }
     fun isProtectedInterval(context: Context, startMinute: Int, durationMinutes: Int, coachingOverride: Boolean): Boolean {
-        if (coachingOverride && coachingPlanEnabled(context)) return false
+        // Coaching is represented as an explicit fixed block by the timetable engine.
         if (durationMinutes !in 1..1440 || startMinute !in 0..1439) return true
         return (0 until durationMinutes).any { isProtectedMinute(context, (startMinute + it).mod(1440), coachingOverride) }
     }
