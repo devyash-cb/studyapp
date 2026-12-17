@@ -27,16 +27,9 @@ fun StudyIntelligenceScreen(activity:MainActivity) {
     val metrics=StudyIntelligenceEngine.chapterMetrics(activity)
     val topics=StudyIntelligenceEngine.subtopics(activity)
     val ink=Color(0xFFF3EDE2);val muted=Color(0xFFAA9E8E);val card=Color(0xFF241D17);val line=Color(0xFF493D31);val accent=Color(0xFFE46B50)
-    @Composable fun heading(s:String){androidx.compose.foundation.text.BasicText(s,style=TextStyle(color=ink,fontSize=17.sp))}
-    @Composable fun field(value:String,onValue:(String)->Unit,hint:String){
-        BasicTextField(value,onValue,Modifier.fillMaxWidth().background(card,RoundedCornerShape(9.dp)).border(1.dp,line,RoundedCornerShape(9.dp)).padding(10.dp),textStyle=TextStyle(color=ink,fontSize=12.sp),decorationBox={inner->Box{if(value.isEmpty())androidx.compose.foundation.text.BasicText(hint,style=TextStyle(color=muted,fontSize=12.sp));inner()}})
-    }
-    @Composable fun action(label:String,onClick:()->Unit){
-        androidx.compose.foundation.text.BasicText(label,Modifier.background(accent,RoundedCornerShape(8.dp)).clickable{onClick()}.padding(horizontal=12.dp,vertical=9.dp),style=TextStyle(color=Color.White,fontSize=11.sp))
-    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Column(Modifier.fillMaxWidth().background(card,RoundedCornerShape(14.dp)).border(1.dp,line,RoundedCornerShape(14.dp)).padding(14.dp)){
-            heading("WEEKLY INTELLIGENCE")
+            SIHeading("WEEKLY INTELLIGENCE")
             androidx.compose.foundation.text.BasicText(report.completed.toString()+" / "+report.planned+" planned tasks completed · "+String.format("%.1f",report.completionPercent)+"%",style=TextStyle(color=ink,fontSize=13.sp))
             androidx.compose.foundation.text.BasicText(report.overdue.toString()+" overdue tasks · "+report.rollovers+" rollovers this week",style=TextStyle(color=muted,fontSize=11.sp))
             report.subjectMinutes.forEach{(name,minutes)->androidx.compose.foundation.text.BasicText(name+" · "+minutes+" planned minutes completed",style=TextStyle(color=muted,fontSize=11.sp))}
@@ -49,8 +42,8 @@ fun StudyIntelligenceScreen(activity:MainActivity) {
         }
         Column(Modifier.fillMaxWidth().background(card,RoundedCornerShape(14.dp)).border(1.dp,line,RoundedCornerShape(14.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
             heading("SYLLABUS SUBTOPICS")
-            field(subject,{subject=it},"Subject");field(chapter,{chapter=it},"Chapter");field(topic,{topic=it},"Topic / subtopic")
-            action("Add subtopic"){
+            SIField(subject,{subject=it},"Subject");field(chapter,{chapter=it},"Chapter");field(topic,{topic=it},"Topic / subtopic")
+            SIAction("Add subtopic"){
                 runCatching{StudyIntelligenceEngine.addSubtopic(activity,subject,chapter,topic)}
                     .onSuccess{subject="";chapter="";topic="";revision++;message="Subtopic saved."}
                     .onFailure{message=it.message?:"Could not save."}
@@ -72,4 +65,17 @@ fun StudyIntelligenceScreen(activity:MainActivity) {
         }
         if(message.isNotBlank())androidx.compose.foundation.text.BasicText(message,style=TextStyle(color=accent,fontSize=11.sp))
     }
+}
+
+@Composable
+private fun SIHeading(value:String) {
+    androidx.compose.foundation.text.BasicText(value,style=TextStyle(color=Color(0xFFF3EDE2),fontSize=17.sp))
+}
+@Composable
+private fun SIField(value:String,onValue:(String)->Unit,hint:String) {
+    BasicTextField(value,onValue,Modifier.fillMaxWidth().background(Color(0xFF241D17),RoundedCornerShape(9.dp)).border(1.dp,Color(0xFF493D31),RoundedCornerShape(9.dp)).padding(10.dp),textStyle=TextStyle(color=Color(0xFFF3EDE2),fontSize=12.sp),decorationBox={inner->Box{if(value.isEmpty())androidx.compose.foundation.text.BasicText(hint,style=TextStyle(color=Color(0xFFAA9E8E),fontSize=12.sp));inner()}})
+}
+@Composable
+private fun SIAction(label:String,onClick:()->Unit) {
+    androidx.compose.foundation.text.BasicText(label,Modifier.background(Color(0xFFE46B50),RoundedCornerShape(8.dp)).clickable{onClick()}.padding(horizontal=12.dp,vertical=9.dp),style=TextStyle(color=Color.White,fontSize=11.sp))
 }
