@@ -17,6 +17,20 @@ object AiContextBuilder {
             AiSuiteFeature.PERFORMANCE, AiSuiteFeature.WEEKLY_COACH -> all
             else -> all.filter { it.status != "completed" }
         }.take(150)
+        val syllabus = JSONArray()
+        StudyPlanningStore.chapters(context).forEach { item ->
+            syllabus.put(JSONObject().put("subject", item.subject).put("chapter", item.chapter)
+                .put("status", item.status).put("weightagePercent", item.weightage ?: JSONObject.NULL))
+        }
+        val exams = JSONArray()
+        StudyPlanningStore.exams(context).forEach { item ->
+            exams.put(JSONObject().put("title", item.title).put("date", item.date).put("note", item.note))
+        }
+        val availability = JSONArray()
+        StudyPlanningStore.availability(context).forEach { item ->
+            availability.put(JSONObject().put("dayOfWeek", item.day).put("startMinute", item.start)
+                .put("endMinute", item.end).put("label", item.label))
+        }
         val tasks = JSONArray()
         relevant.forEach { t ->
             tasks.put(JSONObject().put("title", t.title).put("subject", t.subject).put("chapter", t.chapter)
@@ -27,7 +41,11 @@ object AiContextBuilder {
         }
         return JSONObject().put("feature", feature.name)
             .put("today", SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()))
-            .put("tasks", tasks).put("protectedWindows", StudyScheduleSettings.summary(context))
+            .put("tasks", tasks).put("syllabus", syllabus).put("exams", exams)
+            .put("weeklyAvailability", availability).put("backlogRolloverHistory", JSONArray().also { history ->
+                StudyPlanningStore.rollovers(context).take(30).forEach { move -> history.put(JSONObject()
+                    .put("title", move.title).put("fromDate", move.fromDate).put("toDate", move.toDate)) }
+            }).put("protectedWindows", StudyScheduleSettings.summary(context))
             .put("coachingMayPlanProtectedTime", StudyScheduleSettings.coachingPlanEnabled(context))
             .put("weeklyUsageSummary", if (feature == AiSuiteFeature.PERFORMANCE || feature == AiSuiteFeature.WEEKLY_COACH)
                 UsageTracker.aiReadySummaryWeek(context) else "")
@@ -75,6 +93,12 @@ object AiOutputValidator {
             if (start != null && context != null) {
                 require(!StudyScheduleSettings.isProtectedInterval(context, start, minutes, coachingOverride)) {
                     "Task ${i + 1} overlaps protected sleep/rest time."
+                }
+            }
+            if (start != null && context != null && StudyPlanningStore.availability(context).isNotEmpty()) {
+                require(date.isNotBlank()) { "Task ${i + 1} needs a date to check weekly availability." }
+                require(StudyPlanningStore.fitsAvailability(context, date, start, minutes)) {
+                    "Task ${i + 1} is outside your saved weekly availability."
                 }
             }
             PlannerStore.newTask(title, o.optString("subject"), o.optString("chapter"), category, date, minutes, priority, o.optString("notes"))
