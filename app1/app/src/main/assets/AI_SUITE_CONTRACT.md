@@ -48,7 +48,7 @@ Before any provider-backed request, Vigil displays the exact generated prompt, i
 ## Local Study Intelligence
 
 - Subtopic records are stored locally under a subject and chapter.
-- Chapter analytics group manually entered test marks by subject and chapter; no question-level accuracy or timing is inferred.
+- Chapter analytics group manually entered test marks by subject and chapter. Optional correct/incorrect/skipped counts and test duration produce derived accuracy and average time-per-question; missing fields are never inferred.
 - Weekly reporting uses planner dates/statuses and rollover history. App usage is never counted as proof of study.
 - Adaptive timetable generation creates a local reviewable draft using saved availability, task priorities and protected sleep/rest windows. It does not mutate planner tasks.
 - Versioned study backup includes planner tasks, syllabus chapters, subtopics, exams, availability, rollover history and sleep/rest settings. Provider API keys are excluded. Restore merges planner tasks and replaces the structured Study Setup collections.
@@ -57,7 +57,7 @@ Before any provider-backed request, Vigil displays the exact generated prompt, i
 
 - Study Setup provides a separate local chapter-progress tracker; it is user-entered, not an official syllabus import.
 - Exam dates and available study hours are not structured profile settings yet.
-- Performance and test-analysis quality depends on the records entered by the user.
+- Performance and test-analysis quality depends on the records entered by the user. Question-level error patterns are not available because individual question IDs and error categories are not stored.
 - Reminders require Android notification permission and the periodic Vigil check to be running.
 - A prompt or button being present does not mean the entire planned feature is complete.
 
@@ -75,6 +75,6 @@ The local context builder can now include:
 - User-entered exam names and dates.
 - User-entered weekly availability blocks.
 - Recent backlog rollover history.
-- Existing planner tasks, test marks and protected sleep/rest windows.
+- Existing planner tasks, marks, optional question counts/test duration and protected sleep/rest windows.
 
 Availability is not inferred. If blocks exist, a dated AI timetable task must fit wholly inside one saved block; the local validator checks this before a draft can be approved. The app does not claim an official syllabus or official chapter weightage unless the user enters it.
