@@ -6,7 +6,7 @@ This document explains the six AI buttons in simple language and records the cur
 
 1. **AI Study Planner** — suggests tasks and a timetable from the planner information and the request you provide.
 2. **AI Performance Analyst** — reviews saved task statuses and the weekly app/site usage summary. App-open time is not proof of studying.
-3. **Smart Focus Notifications** — includes deterministic local due-task checks and Android notification delivery. It requires notification permission and periodic checks from Vigil; it is not an exact-alarm guarantee if the accessibility service is stopped.
+3. **Smart Focus Notifications** — includes deterministic local due-task checks and Android notification delivery. It requires notification permission and periodic checks from Vigil's accessibility service. Opening the app performs one check; if the service is stopped, background reminders are not guaranteed.
 4. **AI Study Assistant** — answers study-planning questions and can suggest task changes as a draft.
 5. **AI Test Analyst** — reviews test marks that you manually saved on planner tasks. It cannot analyse marks that were never entered.
 6. **AI Weekly Coach** — reviews saved planner tasks and the previous seven days of qualifying local app/site usage, then suggests realistic adjustments.
