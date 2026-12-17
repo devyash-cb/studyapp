@@ -4,7 +4,7 @@ Vigil saves study work as a list of tasks. A task is one small piece of work, no
 
 ## How to represent your syllabus
 
-There is not yet a separate syllabus database. Until one is built, make tasks for each chapter and each important activity.
+Use **Study Setup** for the chapter catalogue and progress. Use Planner tasks for individual activities within each chapter.
 
 Example:
 - Physics · Laws of Motion · Finish lectures
@@ -79,14 +79,7 @@ A task can also store `testScore` and `testMaximum`. These are entered manually 
 
 ## What is not represented yet
 
-The current task format does not have dedicated fields for:
-- Official syllabus/chapter completion percentage.
-- Exam name and exam date.
-- Chapter weightage.
-- School/coaching timetable or weekly free hours.
-- Separate rollover history or a full study-session record.
-
-Until those are added, put important context in task notes or the AI request itself. Do not pretend those notes are a structured syllabus database.
+The planner task JSON remains task-only. Separate Study Setup records now store user-entered chapter progress, optional weightage, exams, weekly availability and backlog rollover history. These records are saved locally and can be included in AI context, but are not part of planner JSON import/export. Vigil does not import an official syllabus or infer free hours.
 
 ## Additional structured records
 
