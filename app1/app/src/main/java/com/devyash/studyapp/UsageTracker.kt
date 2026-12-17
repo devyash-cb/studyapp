@@ -131,25 +131,6 @@ private class UsageDatabase(context: Context) :
         return result
     }
 
-    fun siteTotals(since: Long): List<BrowserSiteTotal> {
-        val result = mutableListOf<BrowserSiteTotal>()
-        readableDatabase.rawQuery(
-            """SELECT browser_package, domain,
-                      MIN(86400000, SUM(CASE WHEN started_ms >= ? THEN duration_ms
-                          ELSE MIN(duration_ms, MAX(0, ended_ms - ?)) END)),
-                      COUNT(*)
-               FROM site_sessions WHERE ended_ms > ?
-               GROUP BY browser_package, domain
-               ORDER BY 3 DESC""",
-            arrayOf(since.toString(), since.toString(), since.toString())
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                result.add(BrowserSiteTotal(cursor.getString(0), cursor.getString(1), cursor.getLong(2), cursor.getInt(3)))
-            }
-        }
-        return result
-    }
-
     fun recent(since: Long, limit: Int): List<UsageActivity> {
         val result = mutableListOf<UsageActivity>()
         readableDatabase.rawQuery(
@@ -372,36 +353,6 @@ object UsageTracker {
             }
         }
         return items.sortedByDescending { it.durationMs }.take(limit)
-    }
-
-    /** Website time is a nested breakdown of browser app time, never added to app totals. */
-    fun browserBreakdownToday(context: Context): Map<String, List<UsageTotal>> {
-        val start = dayStart()
-        val totals = db(context).siteTotals(start).toMutableList()
-        val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
-        val activeDomain = prefs.getString(SITE_DOMAIN, null)
-        val activeBrowser = prefs.getString(SITE_BROWSER, null)
-        if (!activeDomain.isNullOrBlank() && !activeBrowser.isNullOrBlank()) {
-            val started = prefs.getLong(SITE_START, System.currentTimeMillis())
-            val elapsedStart = prefs.getLong(SITE_START_ELAPSED, 0L)
-            val wall = (System.currentTimeMillis() - maxOf(started, start)).coerceAtLeast(0L)
-            val elapsed = if (elapsedStart > 0L) (SystemClock.elapsedRealtime() - elapsedStart).coerceAtLeast(0L) else wall
-            val duration = minOf(wall, elapsed)
-            val index = totals.indexOfFirst { it.browserPackage == activeBrowser && it.domain == activeDomain }
-            if (index >= 0) totals[index] = totals[index].copy(durationMs = (totals[index].durationMs + duration).coerceAtMost(86_400_000L), visits = totals[index].visits + if (started >= start) 1 else 0)
-            else totals.add(BrowserSiteTotal(activeBrowser, activeDomain, duration, if (started >= start) 1 else 0))
-        }
-        return totals.groupBy { item ->
-            runCatching {
-                context.packageManager.getApplicationLabel(
-                    context.packageManager.getApplicationInfo(item.browserPackage, 0)
-                ).toString()
-            }.getOrDefault(item.browserPackage.ifBlank { "Browser" })
-        }.mapValues { (_, sites) ->
-            sites.groupBy { it.domain }.map { (domain, entries) ->
-                UsageTotal(domain, entries.sumOf { it.durationMs }.coerceAtMost(86_400_000L), entries.sumOf { it.visits })
-            }.sortedByDescending { it.durationMs }
-        }
     }
 
     /** Website time is a nested breakdown of browser app time, never added to app totals. */
