@@ -71,6 +71,9 @@ object StudyScheduleSettings {
     fun summary(context: Context): String = buildList {
         add("Sleep ${RestSlot.format(sleepStart(context))}–${RestSlot.format(sleepEnd(context))}")
         restSlots(context).sortedBy { it.startMinute }.forEach { add("Rest ${it.label()}") }
+        if (coachingPlanEnabled(context) && hasCoachingSchedule(context)) {
+            add("Coaching ${coachingDays(context).sorted().joinToString(",")} ${RestSlot.format(coachingStart(context))}–${RestSlot.format(coachingEnd(context))}")
+        }
     }.joinToString("; ")
     private fun saveRest(context: Context, slots: List<RestSlot>) {
         val a = JSONArray()
