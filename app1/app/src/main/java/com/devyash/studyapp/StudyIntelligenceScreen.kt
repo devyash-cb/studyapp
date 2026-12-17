@@ -35,14 +35,14 @@ fun StudyIntelligenceScreen(activity:MainActivity) {
             report.subjectMinutes.forEach{(name,minutes)->androidx.compose.foundation.text.BasicText(name+" · "+minutes+" planned minutes completed",style=TextStyle(color=muted,fontSize=11.sp))}
         }
         Column(Modifier.fillMaxWidth().background(card,RoundedCornerShape(14.dp)).border(1.dp,line,RoundedCornerShape(14.dp)).padding(14.dp)){
-            heading("CHAPTER PERFORMANCE")
+            SIHeading("CHAPTER PERFORMANCE")
             androidx.compose.foundation.text.BasicText("Only manually entered test marks are analysed. Missing marks are shown as unmeasured.",style=TextStyle(color=muted,fontSize=10.sp))
             metrics.forEach{m->androidx.compose.foundation.text.BasicText(m.subject+" · "+m.chapter,style=TextStyle(color=ink,fontSize=12.sp));androidx.compose.foundation.text.BasicText(if(m.testCount==0)"No test marks · "+m.open+" open tasks" else String.format("%.1f",m.averagePercent)+"% average · "+m.testCount+" tests · "+m.open+" open tasks",style=TextStyle(color=muted,fontSize=10.sp))}
             if(metrics.isEmpty())androidx.compose.foundation.text.BasicText("Add subject and chapter fields to planner tasks to see analytics.",style=TextStyle(color=muted,fontSize=11.sp))
         }
         Column(Modifier.fillMaxWidth().background(card,RoundedCornerShape(14.dp)).border(1.dp,line,RoundedCornerShape(14.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-            heading("SYLLABUS SUBTOPICS")
-            SIField(subject,{subject=it},"Subject");field(chapter,{chapter=it},"Chapter");field(topic,{topic=it},"Topic / subtopic")
+            SIHeading("SYLLABUS SUBTOPICS")
+            SIField(subject,{subject=it},"Subject");SIField(chapter,{chapter=it},"Chapter");SIField(topic,{topic=it},"Topic / subtopic")
             SIAction("Add subtopic"){
                 runCatching{StudyIntelligenceEngine.addSubtopic(activity,subject,chapter,topic)}
                     .onSuccess{subject="";chapter="";topic="";revision++;message="Subtopic saved."}
@@ -51,17 +51,17 @@ fun StudyIntelligenceScreen(activity:MainActivity) {
             topics.forEach{t->androidx.compose.foundation.text.BasicText(t.optString("subject")+" · "+t.optString("chapter")+" · "+t.optString("topic")+" ["+t.optString("status")+"]",Modifier.clickable{val next=when(t.optString("status")){"Not started"->"Learning";"Learning"->"Revision";"Revision"->"Mastered";else->"Not started"};StudyIntelligenceEngine.setSubtopicStatus(activity,t.optString("id"),next);revision++},style=TextStyle(color=ink,fontSize=10.sp))}
         }
         Column(Modifier.fillMaxWidth().background(card,RoundedCornerShape(14.dp)).border(1.dp,line,RoundedCornerShape(14.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-            heading("ADAPTIVE TIMETABLE DRAFT")
+            SIHeading("ADAPTIVE TIMETABLE DRAFT")
             androidx.compose.foundation.text.BasicText("Uses your saved weekly availability, task priorities and protected sleep/rest windows. It does not save or mark tasks complete.",style=TextStyle(color=muted,fontSize=10.sp))
-            action("Generate 7-day draft"){runCatching{StudyIntelligenceEngine.adaptiveDraft(activity)}.onSuccess{draft=it;message="Draft generated. Review before using."}.onFailure{message=it.message?:"Could not generate draft."}}
+            SIAction("Generate 7-day draft"){runCatching{StudyIntelligenceEngine.adaptiveDraft(activity)}.onSuccess{draft=it;message="Draft generated. Review before using."}.onFailure{message=it.message?:"Could not generate draft."}}
             draft.forEach{d->androidx.compose.foundation.text.BasicText(d.date+" · "+RestSlot.format(d.startMinute)+" · "+d.durationMinutes+" min · "+d.title,style=TextStyle(color=ink,fontSize=10.sp))}
-            if(draft.isNotEmpty())action("Clear draft"){draft=emptyList()}
+            if(draft.isNotEmpty())SIAction("Clear draft"){draft=emptyList()}
         }
         Column(Modifier.fillMaxWidth().background(card,RoundedCornerShape(14.dp)).border(1.dp,line,RoundedCornerShape(14.dp)).padding(14.dp)){
-            heading("BACKUP & RESTORE")
+            SIHeading("BACKUP & RESTORE")
             androidx.compose.foundation.text.BasicText("A versioned study backup includes planner tasks, syllabus chapters, subtopics, exams, availability, rollover history and sleep/rest settings. API keys are excluded.",style=TextStyle(color=muted,fontSize=10.sp))
-            action("Copy full study backup"){activity.copyText("Vigil study backup",StudyIntelligenceEngine.exportBackup(activity))}
-            action("Restore study backup"){activity.importStudyBackup()}
+            SIAction("Copy full study backup"){activity.copyText("Vigil study backup",StudyIntelligenceEngine.exportBackup(activity))}
+            SIAction("Restore study backup"){activity.importStudyBackup()}
         }
         if(message.isNotBlank())androidx.compose.foundation.text.BasicText(message,style=TextStyle(color=accent,fontSize=11.sp))
     }
