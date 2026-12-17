@@ -70,7 +70,7 @@ The AI context builder now includes saved syllabus, exams, weekly availability a
 - Six AI request modes are exposed in AI Studio; analysis quality depends on how much data the user has entered.
 - Importing an official syllabus automatically; the user must enter chapters and availability.
 - Trend-based test analysis and deeper subject-consistency metrics.
-- Deterministic focus-notification triggers and Android notification delivery.
+- Reliable exact-time reminders if the Accessibility service is stopped; the current reminder engine depends on periodic service checks.
 - Reliable YouTube Shorts and PiP handling across devices.
 
 ## Safety and privacy rules
