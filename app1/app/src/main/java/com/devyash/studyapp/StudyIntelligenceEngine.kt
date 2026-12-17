@@ -106,7 +106,10 @@ object StudyIntelligenceEngine {
         listOf("chapters","exams","availability","rollovers").forEach{k->root.put(k,JSONArray(p.getString(k,"[]")))}
         root.put("subtopics",JSONArray().also{a->subtopics(c).forEach{a.put(it)}})
         root.put("lastRollover",p.getString("last_rollover",""))
-        root.put("schedule",JSONObject().put("sleepStart",s.getInt("sleep_start",1320)).put("sleepEnd",s.getInt("sleep_end",360)).put("restSlots",s.getString("rest_slots","[]")).put("coachingPlan",s.getBoolean("coaching_plan",false)))
+        root.put("schedule",JSONObject().put("sleepStart",s.getInt("sleep_start",1320)).put("sleepEnd",s.getInt("sleep_end",360))
+            .put("restSlots",s.getString("rest_slots","[]")).put("coachingPlan",s.getBoolean("coaching_plan",false))
+            .put("coachingDays",s.getString("coaching_days","")).put("coachingStart",s.getInt("coaching_start",960))
+            .put("coachingEnd",s.getInt("coaching_end",1080)))
         return root.toString(2)
     }
 
