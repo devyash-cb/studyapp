@@ -368,8 +368,8 @@ fun VigilAtelierApp(
         onSave = { activity.addTask(it); taskDialog = false }
     )
     marksTask?.let { task ->
-        MarksDialog(task, onDismiss = { marksTask = null }, onSave = { score, maximum ->
-            activity.updateTask(task.copy(testScore = score, testMaximum = maximum))
+        MarksDialog(task, onDismiss = { marksTask = null }, onSave = { score, maximum, correct, incorrect, skipped, duration ->
+            activity.updateTask(task.copy(testScore = score, testMaximum = maximum, correctAnswers = correct, incorrectAnswers = incorrect, skippedQuestions = skipped, testDurationMinutes = duration))
             marksTask = null
         })
     }
@@ -1431,10 +1431,18 @@ private fun TaskEditorDialog(onDismiss: () -> Unit, onSave: (StudyTask) -> Unit)
 }
 
 @Composable
-private fun MarksDialog(task: StudyTask, onDismiss: () -> Unit, onSave: (Double, Double) -> Unit) {
+private fun MarksDialog(
+    task: StudyTask,
+    onDismiss: () -> Unit,
+    onSave: (Double, Double, Int?, Int?, Int?, Int?) -> Unit
+) {
     val c = LocalAtelier.current
     var score by remember { mutableStateOf(task.testScore?.toString() ?: "") }
     var maximum by remember { mutableStateOf(task.testMaximum?.toString() ?: "") }
+    var correct by remember { mutableStateOf(task.correctAnswers?.toString() ?: "") }
+    var incorrect by remember { mutableStateOf(task.incorrectAnswers?.toString() ?: "") }
+    var skipped by remember { mutableStateOf(task.skippedQuestions?.toString() ?: "") }
+    var duration by remember { mutableStateOf(task.testDurationMinutes?.toString() ?: "") }
     var error by remember { mutableStateOf("") }
     AtelierDialog("Record test result", onDismiss) {
         AText(task.title, size = 12, color = c.muted)
@@ -1442,13 +1450,30 @@ private fun MarksDialog(task: StudyTask, onDismiss: () -> Unit, onSave: (Double,
         AtelierField(score, { score = it }, "Marks obtained", keyboard = KeyboardType.Decimal)
         Spacer(Modifier.height(7.dp))
         AtelierField(maximum, { maximum = it }, "Maximum marks", keyboard = KeyboardType.Decimal)
+        Spacer(Modifier.height(10.dp))
+        AText("QUESTION BREAKDOWN · OPTIONAL", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AtelierField(correct, { correct = it }, "Correct", Modifier.weight(1f), keyboard = KeyboardType.Number)
+            AtelierField(incorrect, { incorrect = it }, "Incorrect", Modifier.weight(1f), keyboard = KeyboardType.Number)
+            AtelierField(skipped, { skipped = it }, "Skipped", Modifier.weight(1f), keyboard = KeyboardType.Number)
+        }
+        AtelierField(duration, { duration = it }, "Test duration in minutes (optional)", keyboard = KeyboardType.Number)
+        AText("Enter all three question counts together. Duration enables time-per-question analysis.", size = 9, color = c.muted)
         if (error.isNotBlank()) AText(error, size = 10, color = c.crimson)
         Spacer(Modifier.height(12.dp))
         AtelierButton("Save marks", accent = true, onClick = {
             val got = score.toDoubleOrNull()
             val total = maximum.toDoubleOrNull()
-            if (got == null || total == null || total <= 0 || got < 0 || got > total) error = "Enter valid marks; obtained marks cannot exceed the maximum."
-            else onSave(got, total)
+            val counts = listOf(correct, incorrect, skipped)
+            val supplied = counts.any { it.isNotBlank() }
+            val parsedCounts = counts.map { if (it.isBlank()) null else it.toIntOrNull() }
+            val mins = if (duration.isBlank()) null else duration.toIntOrNull()
+            when {
+                got == null || total == null || total <= 0 || got < 0 || got > total -> error = "Enter valid marks; obtained marks cannot exceed the maximum."
+                supplied && parsedCounts.any { it == null || it < 0 } -> error = "Enter valid non-negative correct, incorrect and skipped counts."
+                duration.isNotBlank() && (mins == null || mins !in 1..1440) -> error = "Duration must be between 1 and 1440 minutes."
+                else -> onSave(got, total, parsedCounts[0], parsedCounts[1], parsedCounts[2], mins)
+            }
         })
     }
 }
