@@ -26,7 +26,7 @@ For every task, you can enter:
 - **Priority:** 1 (normal) to 3 (highest).
 - **Status:** pending, in progress or completed.
 
-**How to enter your syllabus:** Vigil does not yet have a separate chapter-by-chapter syllabus database. Until that is added, create one or more tasks for each chapter. For example:
+**How to enter your syllabus:** Open **Study Setup** from the utility hub and add your subjects and chapters. You can set each chapter's progress and optionally enter its weightage. Planner tasks remain useful for individual lectures, practice sets and revisions within each chapter.
 - Chemistry · Chemical Bonding · Watch remaining lectures
 - Chemistry · Chemical Bonding · Finish module questions
 - Chemistry · Chemical Bonding · Revise mistakes
@@ -74,7 +74,7 @@ It can currently send:
 - A weekly app/website usage summary for Performance Analyst and Weekly Coach only.
 
 It does **not** automatically know:
-- Your full official syllabus or chapter weightage.
+- Your official syllabus or chapter weightage unless you enter the chapters and optional weightage yourself.
 - Which lectures you have watched or understood.
 - Your exam dates unless you include them in a request or task note.
 - Your school/coaching timetable or free hours.
@@ -110,7 +110,7 @@ The AI Studio currently shows six request modes:
 
 AI requests are started by tapping a tool. AI-generated task lists are checked locally and kept as drafts. You must tap **Approve & import** before those draft tasks are added to your planner. You can discard a draft instead.
 
-**Feature status:** these six modes and their prompt/context plumbing are present, but not every planned feature is complete. In particular, the app does not yet have a structured syllabus/exam/availability database, a complete test-trend dashboard, or the local notification trigger-and-delivery engine. Smart Focus Notifications currently asks AI for notification wording; it does not mean all notification triggers are already active.
+**Feature status:** Study Setup now stores user-entered syllabus chapters, exams and weekly availability, displays test-score trends, records backlog rollovers and provides opt-in local reminders. These records are not an automatically imported official syllabus. Reminders depend on Android notification permission and periodic Vigil checks.
 
 ## Connecting an AI provider
 
