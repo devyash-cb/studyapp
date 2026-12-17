@@ -1,0 +1,102 @@
+package com.devyash.studyapp
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+data class SyllabusChapter(val id:String,val subject:String,val chapter:String,val status:String,val weightage:Double?)
+data class StudyExam(val id:String,val title:String,val date:String,val note:String)
+data class AvailabilityBlock(val id:String,val day:Int,val start:Int,val end:Int,val label:String)
+data class BacklogMove(val title:String,val fromDate:String,val toDate:String,val movedAt:Long)
+
+object StudyPlanningStore {
+    private const val PREF = "vigil_study_planning_plus"
+    private fun p(c:Context)=c.getSharedPreferences(PREF,0)
+    private fun read(c:Context,key:String):JSONArray=runCatching { JSONArray(p(c).getString(key,"[]")) }.getOrDefault(JSONArray())
+    private fun write(c:Context,key:String,a:JSONArray)=p(c).edit().putString(key,a.toString()).apply()
+    fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(Date())
+    private fun validDate(s:String)=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply{isLenient=false}.parse(s)!=null }.getOrDefault(false) && s.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))
+    fun chapters(c:Context):List<SyllabusChapter>{ val a=read(c,"chapters"); return (0 until a.length()).mapNotNull { i->a.optJSONObject(i)?.let{o->SyllabusChapter(o.optString("id"),o.optString("subject"),o.optString("chapter"),o.optString("status","Not started"),if(o.isNull("weightage"))null else o.optDouble("weightage"))} } }
+    fun saveChapter(c:Context,s:String,ch:String,w:Double?){ require(s.isNotBlank()&&ch.isNotBlank()); require(w==null||w in 0.0..100.0); val old=chapters(c); val found=old.firstOrNull{it.subject.equals(s.trim(),true)&&it.chapter.equals(ch.trim(),true)}; val item=SyllabusChapter(found?.id?:UUID.randomUUID().toString(),s.trim(),ch.trim(),found?.status?:"Not started",w); val a=JSONArray(); (old.filterNot{it.id==item.id}+item).forEach{a.put(JSONObject().put("id",it.id).put("subject",it.subject).put("chapter",it.chapter).put("status",it.status).put("weightage",it.weightage?:JSONObject.NULL))}; write(c,"chapters",a) }
+    fun cycleChapter(c:Context,id:String){ val a=JSONArray(); val states=listOf("Not started","Learning","Revision","Mastered"); chapters(c).forEach{val s=if(it.id==id)states[(states.indexOf(it.status).coerceAtLeast(0)+1)%states.size] else it.status;a.put(JSONObject().put("id",it.id).put("subject",it.subject).put("chapter",it.chapter).put("status",s).put("weightage",it.weightage?:JSONObject.NULL))};write(c,"chapters",a) }
+    fun exams(c:Context):List<StudyExam>{val a=read(c,"exams");return (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->StudyExam(o.optString("id"),o.optString("title"),o.optString("date"),o.optString("note"))}}.sortedBy{it.date}}
+    fun addExam(c:Context,t:String,d:String,n:String){require(t.isNotBlank()&&validDate(d)){"Enter an exam name and valid YYYY-MM-DD date."};val a=read(c,"exams");a.put(JSONObject().put("id",UUID.randomUUID().toString()).put("title",t.trim()).put("date",d).put("note",n.trim()));write(c,"exams",a)}
+    fun availability(c:Context):List<AvailabilityBlock>{val a=read(c,"availability");return (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->AvailabilityBlock(o.optString("id"),o.optInt("day"),o.optInt("start"),o.optInt("end"),o.optString("label"))}}.sortedWith(compareBy<AvailabilityBlock>{it.day}.thenBy{it.start})}
+    fun addAvailability(c:Context,d:Int,s:Int,e:Int,l:String){require(d in 1..7&&s in 0..1439&&e in 1..1440&&s<e){"Invalid day or time range."};require(availability(c).none{it.day==d&&s<it.end&&e>it.start}){"These availability blocks overlap."};val a=read(c,"availability");a.put(JSONObject().put("id",UUID.randomUUID().toString()).put("day",d).put("start",s).put("end",e).put("label",l));write(c,"availability",a)}
+    fun rollovers(c:Context):List<BacklogMove>{val a=read(c,"rollovers");return (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->BacklogMove(o.optString("title"),o.optString("from"),o.optString("to"),o.optLong("at"))}}.sortedByDescending{it.movedAt}}
+    fun rollover(c:Context){val today=today();if(p(c).getString("last_rollover","")==today)return;val tasks=PlannerStore.all(c);val due=tasks.filter{it.status!="completed"&&validDate(it.plannedDate)&&it.plannedDate<today};if(due.isNotEmpty()){val h=JSONArray();(rollovers(c).take(400).reversed()+due.map{BacklogMove(it.title,it.plannedDate,today,System.currentTimeMillis())}).forEach{h.put(JSONObject().put("title",it.title).put("from",it.fromDate).put("to",it.toDate).put("at",it.movedAt))};write(c,"rollovers",h);val ids=due.map{it.id}.toSet();PlannerStore.save(c,tasks.map{if(it.id in ids)it.copy(plannedDate=today,plannedStartMinute=null)else it})};p(c).edit().putString("last_rollover",today).apply()}
+    fun reminders(c:Context)=p(c).getBoolean("reminders",false)
+    fun setReminders(c:Context,v:Boolean)=p(c).edit().putBoolean("reminders",v).apply()
+}
+
+object SmartFocusNotifications {
+    private const val CHANNEL="vigil_study_reminders"
+    fun evaluate(c:Context){if(!StudyPlanningStore.reminders(c))return;if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return
+        val state=c.getSharedPreferences("vigil_smart_notification_state",0);val now=System.currentTimeMillis();if(now-state.getLong("last_check",0L)<55_000L)return;state.edit().putLong("last_check",now).apply()
+        val cal=Calendar.getInstance();val today=StudyPlanningStore.today();val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
+        val task=PlannerStore.all(c).firstOrNull{it.status!="completed"&&it.plannedDate==today&&it.plannedStartMinute!=null&&minute>=it.plannedStartMinute&&minute<it.plannedStartMinute+10}?:return
+        val key=today+":"+task.id;if(state.getString("last_task","")==key)return
+        val manager=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(NotificationChannel(CHANNEL,"Study reminders",NotificationManager.IMPORTANCE_DEFAULT))
+        val intent=Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pending=PendingIntent.getActivity(c,771,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        @Suppress("DEPRECATION") val builder=if(Build.VERSION.SDK_INT>=26)android.app.Notification.Builder(c,CHANNEL) else android.app.Notification.Builder(c)
+        manager.notify(771,builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Vigil · Study block").setContentText(task.title).setContentIntent(pending).setAutoCancel(true).build())
+        state.edit().putString("last_task",key).apply()
+    }
+}
+
+private val SP_BG=Color(0xFF17120F);private val SP_CARD=Color(0xFF241D17);private val SP_TEXT=Color(0xFFF3EDE2);private val SP_MUTED=Color(0xFFAA9E8E);private val SP_LINE=Color(0xFF493D31);private val SP_ACCENT=Color(0xFFE46B50)
+@Composable private fun SPText(s:String,size:Int=12,color:Color=SP_TEXT,bold:Boolean=false,m:Modifier=Modifier){androidx.compose.foundation.text.BasicText(s,m,TextStyle(color=color,fontSize=size.sp,fontWeight=if(bold)FontWeight.SemiBold else FontWeight.Normal,lineHeight=(size*1.4f).sp))}
+@Composable private fun SPField(v:String,on:(String)->Unit,hint:String,m:Modifier=Modifier){BasicTextField(v,on,m.background(SP_CARD,RoundedCornerShape(10.dp)).border(1.dp,SP_LINE,RoundedCornerShape(10.dp)).padding(11.dp),textStyle=TextStyle(color=SP_TEXT,fontSize=13.sp),singleLine=true,decorationBox={inner->Box{if(v.isEmpty())SPText(hint,11,SP_MUTED);inner()}})}
+@Composable private fun SPButton(s:String,on:()->Unit){Box(Modifier.clip(RoundedCornerShape(9.dp)).background(SP_ACCENT).clickable{on()}.padding(horizontal=12.dp,vertical=9.dp)){SPText(s,10,Color.White,true)}}
+@Composable private fun SPCard(content:@Composable ColumnScope.()->Unit){Column(Modifier.fillMaxWidth().padding(bottom=11.dp).clip(RoundedCornerShape(15.dp)).background(SP_CARD).border(1.dp,SP_LINE,RoundedCornerShape(15.dp)).padding(13.dp),content=content)}
+
+@Composable
+fun StudyPlanningPlusScreen(activity:MainActivity){
+ var rev by remember{mutableIntStateOf(0)};var subject by remember{mutableStateOf("")};var chapter by remember{mutableStateOf("")};var weight by remember{mutableStateOf("")};var exam by remember{mutableStateOf("")};var examDate by remember{mutableStateOf("")};var examNote by remember{mutableStateOf("")};var day by remember{mutableStateOf("1")};var from by remember{mutableStateOf("16:00")};var until by remember{mutableStateOf("18:00")};var label by remember{mutableStateOf("Study")};var error by remember{mutableStateOf("")}
+ val chapters=StudyPlanningStore.chapters(activity);val exams=StudyPlanningStore.exams(activity);val availability=StudyPlanningStore.availability(activity);val tasks=PlannerStore.all(activity);val tests=tasks.filter{it.category=="test"&&it.testScore!=null&&(it.testMaximum?:0.0)>0}.sortedBy{it.plannedDate};val complete=chapters.count{it.status=="Mastered"}
+ fun refresh(){rev++;error=""};fun parseTime(s:String):Int?{val a=s.split(":");if(a.size!=2)return null;val h=a[0].toIntOrNull()?:return null;val m=a[1].toIntOrNull()?:return null;return if(h in 0..23&&m in 0..59)h*60+m else null}
+ Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())){
+ SPCard{SPText("STUDY STRUCTURE",10,SP_MUTED,true);SPText("Syllabus progress",22,SP_TEXT,true);SPText(if(chapters.isEmpty())"Add your own chapters. Coverage is never guessed." else complete.toString()+" of "+chapters.size+" chapters mastered",11,SP_MUTED)
+ Spacer(Modifier.height(8.dp));SPField(subject,{subject=it},"Subject",Modifier.fillMaxWidth());Spacer(Modifier.height(6.dp));SPField(chapter,{chapter=it},"Chapter",Modifier.fillMaxWidth());Spacer(Modifier.height(6.dp));SPField(weight,{weight=it},"Optional weightage %",Modifier.fillMaxWidth());Spacer(Modifier.height(8.dp))
+ SPButton("Add / update chapter"){runCatching{StudyPlanningStore.saveChapter(activity,subject,chapter,weight.toDoubleOrNull())}.onSuccess{subject="";chapter="";weight="";refresh()}.onFailure{error=it.message?:"Could not save."}}
+ chapters.forEach{item->Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){SPText(item.subject+" · "+item.chapter,11,SP_TEXT,true);SPText(item.weightage?.toString()?.plus("%")?:"Weightage not entered",9,SP_MUTED)};SPButton(item.status){StudyPlanningStore.cycleChapter(activity,item.id);refresh()}}}
+ }
+ SPCard{SPText("EXAM CALENDAR",10,SP_MUTED,true);SPText("Upcoming exams",22,SP_TEXT,true);SPField(exam,{exam=it},"Exam name",Modifier.fillMaxWidth());Spacer(Modifier.height(6.dp));SPField(examDate,{examDate=it},"YYYY-MM-DD",Modifier.fillMaxWidth());Spacer(Modifier.height(6.dp));SPField(examNote,{examNote=it},"Optional note",Modifier.fillMaxWidth());Spacer(Modifier.height(8.dp));SPButton("Save exam"){runCatching{StudyPlanningStore.addExam(activity,exam,examDate,examNote)}.onSuccess{exam="";examDate="";examNote="";refresh()}.onFailure{error=it.message?:"Invalid exam."}};exams.forEach{SPText(it.date+" · "+it.title+" · "+it.note,10,SP_TEXT,m=Modifier.padding(top=8.dp))}}
+ SPCard{SPText("WEEKLY AVAILABILITY",10,SP_MUTED,true);SPText("Study time windows",22,SP_TEXT,true);SPText("Day: 1 Monday · 7 Sunday",10,SP_MUTED);Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){SPField(day,{day=it.filter(Char::isDigit).take(1)},"1–7",Modifier.weight(.5f));SPField(from,{from=it},"Start HH:mm",Modifier.weight(1f));SPField(until,{until=it},"End HH:mm",Modifier.weight(1f))};Spacer(Modifier.height(6.dp));SPField(label,{label=it},"School / coaching / study",Modifier.fillMaxWidth());Spacer(Modifier.height(8.dp));SPButton("Add availability"){runCatching{StudyPlanningStore.addAvailability(activity,day.toIntOrNull()?:0,parseTime(from)?:-1,parseTime(until)?:-1,label)}.onSuccess{refresh()}.onFailure{error=it.message?:"Invalid time block."}};availability.forEach{SPText("Day "+it.day+" · "+RestSlot.format(it.start)+"–"+RestSlot.format(it.end)+" · "+it.label,10,SP_TEXT,m=Modifier.padding(top=7.dp))}}
+ SPCard{SPText("TEST PERFORMANCE",10,SP_MUTED,true);SPText("Score trend",22,SP_TEXT,true);if(tests.isEmpty())SPText("Record marks on Test tasks in Planner to see trends.",11,SP_MUTED)else{val avg=tests.map{it.testScore!!/it.testMaximum!!*100}.average();SPText("Average "+String.format(Locale.getDefault(),"%.1f",avg)+"% · "+tests.size+" tests",11,SP_ACCENT,true);Canvas(Modifier.fillMaxWidth().height(100.dp).padding(top=8.dp)){val pts=tests.mapIndexed{i,t->Offset(if(tests.size==1)size.width/2 else i.toFloat()/(tests.size-1)*size.width,size.height*(1-(t.testScore!!/t.testMaximum!!).toFloat().coerceIn(0f,1f)))};for(i in 0 until pts.lastIndex)drawLine(SP_ACCENT,pts[i],pts[i+1],3.dp.toPx());pts.forEach{drawCircle(Color(0xFF58A881),4.dp.toPx(),it)}};tests.takeLast(10).forEach{SPText(it.plannedDate+" · "+it.subject+" · "+it.testScore+"/"+it.testMaximum,10,SP_MUTED)}}}
+ SPCard{SPText("BACKLOG ROLLOVER HISTORY",10,SP_MUTED,true);SPText("Moved overdue tasks",22,SP_TEXT,true);val history=StudyPlanningStore.rollovers(activity).take(20);if(history.isEmpty())SPText("No rollover history yet. Pending overdue tasks are moved to today when Vigil opens.",11,SP_MUTED);history.forEach{SPText(it.title+" · "+it.fromDate+" → "+it.toDate,10,SP_TEXT)}}
+ SPCard{SPText("SMART FOCUS NOTIFICATIONS",10,SP_MUTED,true);SPText("Deterministic local reminders",22,SP_TEXT,true);SPText("One reminder when a task with a planned start time becomes due. Checked locally about once per minute; no AI trigger decisions.",11,SP_MUTED);Spacer(Modifier.height(8.dp));SPButton(if(StudyPlanningStore.reminders(activity))"Disable reminders" else "Enable reminders"){val on=!StudyPlanningStore.reminders(activity);StudyPlanningStore.setReminders(activity,on);if(on)activity.requestNotificationPermission();refresh()}}
+ if(error.isNotBlank())SPText(error,11,Color(0xFFFF8A80));Spacer(Modifier.height(18.dp))
+ }
+}
