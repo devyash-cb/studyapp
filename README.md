@@ -87,8 +87,8 @@ Do not expect it to guess missing facts. Add the information to your tasks or re
 Open **Study Setup** from the utility hub to maintain information that previously had to be typed into AI requests:
 
 - **Syllabus:** add subjects and chapters, optionally enter chapter weightage, and cycle each chapter through Not started → Learning → Revision → Mastered. Progress is based only on the chapters you entered.
-- **Exam calendar:** save exam names, dates and notes.
-- **Weekly availability:** save non-overlapping day/time blocks for school, coaching or available study time. AI timetable drafts are checked against these blocks when a date and start time are supplied.
+- **Exam calendar:** save, edit and remove exam names, dates and notes.
+- **Weekly availability:** save and remove non-overlapping day/time blocks for school, coaching or available study time. AI timetable drafts are checked against these blocks when a date and start time are supplied.
 - **Test trends:** recorded test marks appear in a score trend and average.
 - **Backlog rollover:** pending/in-progress tasks with past dates move to today when Vigil opens. A local history records the previous and new date.
 - **Smart Focus Notifications:** opt in to a local reminder when a task with a planned start time becomes due. Android notification permission is required. The trigger is deterministic and does not depend on AI.
