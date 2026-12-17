@@ -145,6 +145,24 @@ Imagine Vigil as a small school:
 
 This is a local-first design. An AI provider receives information only when you explicitly start a request. Review the prompt/context before sending.
 
+## Study Intelligence additions
+
+Open **Study Intelligence** from the utility hub.
+
+- **Subtopic hierarchy:** add subject → chapter → topic/subtopic records and cycle each through Not started, Learning, Revision and Mastered. These are user-entered records; Vigil does not claim to import the official JEE/CBSE syllabus.
+- **Chapter performance:** planner test marks are grouped by subject and chapter. The dashboard shows test count, average percentage, completed tasks and open tasks. It cannot calculate question-level accuracy or time-per-question because the planner does not collect those records.
+- **Weekly intelligence report:** planned tasks, completed tasks, completion percentage, overdue count, rollover count and completed planned minutes by subject. App-open time is never treated as proof of learning.
+- **Adaptive timetable draft:** generates a local, deterministic draft from pending tasks and saved weekly availability. It checks the saved protected sleep/rest windows and shows the proposed blocks for review. It does not silently edit the planner.
+- **Full study backup:** copy a versioned JSON backup containing planner tasks, syllabus chapters, subtopics, exams, availability, rollover history and sleep/rest settings. Restore through the file picker. Restoring merges imported planner tasks with existing tasks; it replaces the structured Study Setup collections. API keys are excluded.
+
+### AI data review
+
+Every provider-backed AI action now opens a review dialog showing the exact prompt and context before sending. Canceling the dialog sends nothing. Requests remain user-triggered; API keys are not included in prompt context.
+
+### YouTube policy correction
+
+The PW channel allowlist is now consulted by the live accessibility filter. Explicitly blocked channels take precedence; a matched allowlisted channel bypasses title-based entertainment cues. The same visible-text policy applies to feed and search-result text when YouTube exposes it to Android accessibility. Channel matching is still name-based rather than verified channel-ID matching.
+
 ## Important limits
 
 - App usage is not proof that you studied or learned.
