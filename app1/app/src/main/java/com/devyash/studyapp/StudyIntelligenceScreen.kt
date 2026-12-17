@@ -27,7 +27,7 @@ fun StudyIntelligenceScreen(activity:MainActivity) {
     val metrics=StudyIntelligenceEngine.chapterMetrics(activity)
     val topics=StudyIntelligenceEngine.subtopics(activity)
     val ink=Color(0xFFF3EDE2);val muted=Color(0xFFAA9E8E);val card=Color(0xFF241D17);val line=Color(0xFF493D31);val accent=Color(0xFFE46B50)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Column(Modifier.fillMaxSize().padding(top=(revision % 1).dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Column(Modifier.fillMaxWidth().background(card,RoundedCornerShape(14.dp)).border(1.dp,line,RoundedCornerShape(14.dp)).padding(14.dp)){
             SIHeading("WEEKLY INTELLIGENCE")
             androidx.compose.foundation.text.BasicText(report.completed.toString()+" / "+report.planned+" planned tasks completed · "+String.format("%.1f",report.completionPercent)+"%",style=TextStyle(color=ink,fontSize=13.sp))
