@@ -74,7 +74,10 @@ class SiteGuardService : AccessibilityService() {
         override fun run() {
             val foreground = if (screenOff) "" else rootInActiveWindow?.packageName?.toString().orEmpty()
             if (foreground.isNotBlank()) observeForeground(foreground, true)
-            if (!screenOff) auditRestrictedWindowModes()
+            if (!screenOff) {
+                auditRestrictedWindowModes()
+                SmartFocusNotifications.evaluate(this@SiteGuardService)
+            }
             handler.postDelayed(this, if (screenOff) 60_000L else 1_000L)
         }
     }
