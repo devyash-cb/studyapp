@@ -1040,7 +1040,7 @@ private fun AiStudioScreen(activity: MainActivity) {
             AtelierButton("Discard draft", onClick = { AiDraftApproval.discard(activity); activity.refreshUi() })
         }
     }
-\n    AtelierNotice("Manual + explicit AI", "Nothing is sent automatically. Generate actions send the displayed planner and/or qualifying usage summary to your configured provider; copy actions stay on the clipboard.", "Privacy", "ochre") {
+    AtelierNotice("Manual + explicit AI", "Nothing is sent automatically. Generate actions send the displayed planner and/or qualifying usage summary to your configured provider; copy actions stay on the clipboard.", "Privacy", "ochre") {
         activity.showNotice("Only a Generate action sends the selected prompt to the configured provider. No background upload is active.")
     }
     AtelierCard {
