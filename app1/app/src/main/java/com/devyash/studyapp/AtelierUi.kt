@@ -784,6 +784,15 @@ private fun TaskCard(task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit,
         if (task.category == "test" && task.testScore != null && task.testMaximum != null) {
             val percent = if (task.testMaximum > 0) task.testScore / task.testMaximum * 100.0 else 0.0
             AText("SCORE  /  ${task.testScore}/${task.testMaximum}  ·  ${"%.1f".format(Locale.getDefault(), percent)}%", size = 11, color = c.sage, family = Technical, weight = FontWeight.Bold)
+            if(task.correctAnswers!=null&&task.incorrectAnswers!=null&&task.skippedQuestions!=null){
+                val attempted=task.correctAnswers+task.incorrectAnswers
+                val accuracy=if(attempted==0)0.0 else task.correctAnswers*100.0/attempted
+                AText("ACCURACY ${"%.1f".format(Locale.getDefault(),accuracy)}% · ${task.correctAnswers} correct · ${task.incorrectAnswers} incorrect · ${task.skippedQuestions} skipped",size=9,color=c.muted,family=Technical)
+                task.testDurationMinutes?.let{duration->
+                    val total=task.correctAnswers+task.incorrectAnswers+task.skippedQuestions
+                    if(total>0)AText("TIME ${"%.1f".format(Locale.getDefault(),duration*60.0/total)} sec/question",size=9,color=c.muted,family=Technical)
+                }
+            }
         }
         if (task.notes.isNotBlank()) AText(task.notes, size = 10, color = c.ink2, modifier = Modifier.padding(top = 5.dp))
         Spacer(Modifier.height(8.dp))
