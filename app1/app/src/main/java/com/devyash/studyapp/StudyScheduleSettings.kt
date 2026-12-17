@@ -18,6 +18,18 @@ object StudyScheduleSettings {
     fun sleepStart(context: Context) = context.getSharedPreferences(PREFS, 0).getInt("sleep_start", 1320)
     fun sleepEnd(context: Context) = context.getSharedPreferences(PREFS, 0).getInt("sleep_end", 360)
     fun coachingPlanEnabled(context: Context) = context.getSharedPreferences(PREFS, 0).getBoolean("coaching_plan", false)
+    fun coachingStart(context: Context) = context.getSharedPreferences(PREFS, 0).getInt("coaching_start", 960)
+    fun coachingEnd(context: Context) = context.getSharedPreferences(PREFS, 0).getInt("coaching_end", 1080)
+    fun coachingDays(context: Context): Set<Int> = context.getSharedPreferences(PREFS, 0)
+        .getString("coaching_days", "").orEmpty().split(',').mapNotNull { it.toIntOrNull()?.takeIf { day -> day in 1..7 } }.toSet()
+    fun setCoachingSchedule(context: Context, days: Set<Int>, start: Int, end: Int) {
+        require(days.isNotEmpty() && days.all { it in 1..7 }) { "Choose at least one coaching day (1–7)." }
+        require(start in 0..1439 && end in 1..1440 && start < end) { "Coaching must have a valid start and later end time." }
+        context.getSharedPreferences(PREFS, 0).edit()
+            .putString("coaching_days", days.sorted().joinToString(","))
+            .putInt("coaching_start", start).putInt("coaching_end", end).apply()
+    }
+    fun hasCoachingSchedule(context: Context) = coachingDays(context).isNotEmpty()
 
     fun setSleep(context: Context, start: Int, end: Int) {
         require(start in 0..1439 && end in 0..1439 && start != end)
