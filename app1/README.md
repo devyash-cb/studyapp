@@ -20,7 +20,7 @@ The AI is an adviser. It is not allowed to silently mark your work complete or r
 |---|---|
 | `AtelierUi.kt` | The screens, buttons, cards and dialogs you see |
 | `PlannerStore.kt` | Saves study tasks and test marks on the phone |
-| `StudyScheduleSettings.kt` | Saves sleep, rest and Coaching → Plan settings |
+| `StudyScheduleSettings.kt` | Saves sleep, rest, recurring coaching hours and the Coaching → Plan setting |
 | `AiSuite.kt` | Chooses information for each AI tool, writes its instructions and checks task drafts |
 | `AiIntegrationShell.kt` | Runs provider requests and chooses configured provider accounts |
 | `VigilSettingsStore.kt` | Saves app settings and encrypted API keys |
@@ -35,10 +35,10 @@ A task has a title, subject, chapter, category, planned date, planned minutes, p
 Tasks are stored as JSON in Android SharedPreferences. Study Setup stores chapter progress, exams, availability blocks and rollover history separately in its own local SharedPreferences file.
 
 ### Usage diary
-App and website sessions are stored in a local SQLite database. The AI weekly summary filters short sessions according to the app's existing three-minute rule. Usage time must never be described as confirmed study time.
+App and website sessions are stored in a local SQLite database. Reports show browser app time once as a combined total, with per-domain time nested underneath as a non-additive breakdown. Domain recognition depends on accessible browser text. The AI weekly summary filters short sessions according to the app's existing three-minute rule. Usage time must never be described as confirmed study time.
 
 ### Protected time
-Sleep is saved as one daily interval. Rest is saved as up to 12 separate non-overlapping slots. The local validator checks proposed timetable tasks against those windows. Only Weekly Coach can use the Coaching → Plan exception when the switch is ON.
+Sleep is saved as one daily interval. Rest is saved as up to 12 separate non-overlapping slots. The local validator checks proposed timetable tasks against those windows. Recurring coaching days and hours are configured on Focus. When Coaching → Plan is ON, adaptive drafts include coaching as fixed blocks and avoid overlapping study tasks; OFF omits those blocks. Sleep and rest remain protected either way.
 
 ### AI
 The six AI request modes use feature-scoped context. The context can now include saved planner tasks, protected time, user-entered syllabus chapters, exams, weekly availability and rollover history; weekly app/site summaries remain limited to Performance Analyst and Weekly Coach.
@@ -80,8 +80,8 @@ StudyIntelligenceEngine.kt provides local, deterministic calculations:
 - Subtopics extend the syllabus hierarchy below each manually entered chapter.
 - Chapter metrics group manually entered test marks and optional correct/incorrect/skipped counts plus duration by subject and chapter. Accuracy excludes skipped questions; time-per-question includes all recorded questions.
 - Weekly reports compare planner tasks due in the previous seven days with completed tasks and rollover history.
-- Adaptive timetable generation creates a reviewable draft using saved availability, task priority and protected sleep/rest intervals.
-- Version 2 study backup exports planner tasks, syllabus, subtopics, exams, availability, rollover history and sleep/rest settings. Restore merges planner tasks and replaces the structured Study Setup collections. Provider credentials are never exported.
+- Adaptive timetable generation creates a reviewable draft using saved availability, task priority, protected sleep/rest intervals and optional fixed coaching blocks.
+- Version 2 study backup exports planner tasks, syllabus, subtopics, exams, availability, rollover history, sleep/rest settings and recurring coaching days/hours. Restore merges planner tasks and replaces the structured Study Setup collections. Provider credentials are never exported.
 
 StudyIntelligenceScreen.kt exposes the report, chapter metrics, subtopic tracker, adaptive draft and backup/restore controls. The Study Intelligence destination is available from the utility hub.
 
@@ -94,7 +94,7 @@ YouTube allowlist matching is now active in YouTubeContentPolicy.blockReason: bl
 - Official JEE/CBSE syllabus downloads/imports and verified chapter-weightage datasets are not bundled.
 - Question-level correct/incorrect/skipped counts and time-per-question are now captured when entered on a test task. Repeated-mistake analysis is still unavailable because individual question identities and error categories are not recorded.
 - Availability conflict-free optimisation beyond saved-block validation and automatic school/coaching timetable detection still need expansion.
-- Adaptive drafts are deterministic and reviewable, not machine-learned; they do not yet balance every task-task dependency or infer coaching/school schedules.
+- Adaptive drafts are deterministic and reviewable, not machine-learned; they do not yet balance every task-task dependency or automatically infer coaching/school schedules. Coaching hours must be entered manually on Focus.
 - YouTube channel matching is not based on verified channel IDs. Accessibility visibility and per-card blocking remain best-effort; physical-device validation is still required. YouTube remains in Tier 3 as the whole-app backup.
 - Exact-time reminders are not guaranteed if Android stops the Accessibility service; no exact-alarm guarantee is claimed.
 - Provider compatibility, quotas and live AI response quality still require testing with a permitted provider. The app must follow the provider's age and audience terms.
