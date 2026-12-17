@@ -60,7 +60,7 @@ The AI context builder now includes saved syllabus, exams, weekly availability a
 
 **Working foundation**
 - Local planner tasks and task status.
-- Manual test marks attached to tasks.
+- Manual test marks, question counts (correct/incorrect/skipped) and test duration attached to test tasks.
 - Local app/site usage records.
 - Provider settings with encrypted-at-rest API keys.
 - Sleep/rest settings and protected-time validation.
@@ -69,7 +69,7 @@ The AI context builder now includes saved syllabus, exams, weekly availability a
 **Partly implemented / still needs work**
 - Six AI request modes are exposed in AI Studio; analysis quality depends on how much data the user has entered.
 - Importing an official syllabus automatically; the user must enter chapters and availability.
-- Trend-based test analysis and deeper subject-consistency metrics.
+- Historical trend charts, repeated-mistake analysis and subject-consistency metrics across multiple exam sessions.
 - Reliable exact-time reminders if the Accessibility service is stopped; the current reminder engine depends on periodic service checks.
 - Reliable YouTube Shorts and PiP handling across devices.
 
@@ -78,7 +78,7 @@ The AI context builder now includes saved syllabus, exams, weekly availability a
 StudyIntelligenceEngine.kt provides local, deterministic calculations:
 
 - Subtopics extend the syllabus hierarchy below each manually entered chapter.
-- Chapter metrics group manually entered test results by subject and chapter.
+- Chapter metrics group manually entered test marks and optional correct/incorrect/skipped counts plus duration by subject and chapter. Accuracy excludes skipped questions; time-per-question includes all recorded questions.
 - Weekly reports compare planner tasks due in the previous seven days with completed tasks and rollover history.
 - Adaptive timetable generation creates a reviewable draft using saved availability, task priority and protected sleep/rest intervals.
 - Version 2 study backup exports planner tasks, syllabus, subtopics, exams, availability, rollover history and sleep/rest settings. Restore merges planner tasks and replaces the structured Study Setup collections. Provider credentials are never exported.
@@ -92,7 +92,7 @@ YouTube allowlist matching is now active in YouTubeContentPolicy.blockReason: bl
 ## Remaining limitations (not represented as completed)
 
 - Official JEE/CBSE syllabus downloads/imports and verified chapter-weightage datasets are not bundled.
-- Question-level correct/incorrect/skipped counts, time-per-question and mistake repetition cannot be calculated until the app records those inputs.
+- Question-level correct/incorrect/skipped counts and time-per-question are now captured when entered on a test task. Repeated-mistake analysis is still unavailable because individual question identities and error categories are not recorded.
 - Availability conflict-free optimisation beyond saved-block validation and automatic school/coaching timetable detection still need expansion.
 - Adaptive drafts are deterministic and reviewable, not machine-learned; they do not yet balance every task-task dependency or infer coaching/school schedules.
 - YouTube channel matching is not based on verified channel IDs. Accessibility visibility and per-card blocking remain best-effort; physical-device validation is still required. YouTube remains in Tier 3 as the whole-app backup.
