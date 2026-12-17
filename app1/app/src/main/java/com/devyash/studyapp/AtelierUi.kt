@@ -1020,9 +1020,9 @@ private fun ReportsScreen(activity: MainActivity) {
             }
         }
     }
-    SectionTitle("RECENT APP & WEBSITE SESSIONS")
-    val recent = UsageTracker.recentToday(activity, 20)
-    if (recent.isEmpty()) EmptyCard("No sessions recorded yet", "Your local session ledger is currently empty.")
+    SectionTitle("RECENT APP SESSIONS", "Website time is already nested under each browser above.")
+    val recent = UsageTracker.recentToday(activity, 20).filter { it.kind == "app" }
+    if (recent.isEmpty()) EmptyCard("No app sessions recorded yet", "Your local app session ledger is currently empty.")
     else recent.forEach { item ->
         TimelineEntry(item.title, formatDuration(item.durationMs), DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.startedAt)), item.kind)
     }
