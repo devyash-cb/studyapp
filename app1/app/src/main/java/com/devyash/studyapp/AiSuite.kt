@@ -47,6 +47,24 @@ object AiContextBuilder {
                     .put("title", move.title).put("fromDate", move.fromDate).put("toDate", move.toDate)) }
             }).put("protectedWindows", StudyScheduleSettings.summary(context))
             .put("coachingMayPlanProtectedTime", StudyScheduleSettings.coachingPlanEnabled(context))
+            .put("weeklyStudyReport", if (feature == AiSuiteFeature.PERFORMANCE || feature == AiSuiteFeature.WEEKLY_COACH) {
+                val report = StudyIntelligenceEngine.weeklyReport(context)
+                JSONObject().put("plannedTasks", report.planned).put("completedTasks", report.completed)
+                    .put("completionPercent", report.completionPercent).put("overdueTasks", report.overdue)
+                    .put("backlogRollovers", report.rollovers)
+            } else JSONObject.NULL)
+            .put("chapterPerformance", if (feature == AiSuiteFeature.TEST_ANALYST || feature == AiSuiteFeature.PERFORMANCE || feature == AiSuiteFeature.WEEKLY_COACH) {
+                JSONArray().also { metrics ->
+                    StudyIntelligenceEngine.chapterMetrics(context).forEach { metric ->
+                        metrics.put(JSONObject().put("subject", metric.subject).put("chapter", metric.chapter)
+                            .put("testCount", metric.testCount).put("averagePercent", metric.averagePercent)
+                            .put("completedTasks", metric.completed).put("openTasks", metric.open))
+                    }
+                }
+            } else JSONArray())
+            .put("subtopics", if (feature == AiSuiteFeature.PLANNER || feature == AiSuiteFeature.TEST_ANALYST || feature == AiSuiteFeature.WEEKLY_COACH) {
+                JSONArray().also { items -> StudyIntelligenceEngine.subtopics(context).take(150).forEach { items.put(it) } }
+            } else JSONArray())
             .put("weeklyUsageSummary", if (feature == AiSuiteFeature.PERFORMANCE || feature == AiSuiteFeature.WEEKLY_COACH)
                 UsageTracker.aiReadySummaryWeek(context) else "")
     }
