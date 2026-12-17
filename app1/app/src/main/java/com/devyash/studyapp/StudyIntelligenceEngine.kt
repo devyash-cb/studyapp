@@ -8,7 +8,7 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
 
-data class ChapterMetric(val subject:String,val chapter:String,val testCount:Int,val averagePercent:Double,val completed:Int,val open:Int)
+data class ChapterMetric(val subject:String,val chapter:String,val testCount:Int,val averagePercent:Double,val completed:Int,val open:Int,val correct:Int,val incorrect:Int,val skipped:Int,val durationMinutes:Int,val questionTests:Int)
 data class WeeklyStudyReport(val planned:Int,val completed:Int,val overdue:Int,val completionPercent:Double,val rollovers:Int,val subjectMinutes:Map<String,Int>)
 data class ScheduledSuggestion(val taskId:String,val title:String,val date:String,val startMinute:Int,val durationMinutes:Int,val reason:String)
 
@@ -38,7 +38,8 @@ object StudyIntelligenceEngine {
         .filter{it.subject.isNotBlank()&&it.chapter.isNotBlank()}
         .groupBy{it.subject.trim() to it.chapter.trim()}.map{(key,items)->
             val tests=items.filter{it.testScore!=null&&it.testMaximum!=null&&it.testMaximum!!>0}
-            ChapterMetric(key.first,key.second,tests.size,if(tests.isEmpty())0.0 else tests.map{it.testScore!!/it.testMaximum!!*100.0}.average(),items.count{it.status=="completed"},items.count{it.status!="completed"})
+            val questionTests=tests.filter{it.correctAnswers!=null&&it.incorrectAnswers!=null&&it.skippedQuestions!=null}
+            ChapterMetric(key.first,key.second,tests.size,if(tests.isEmpty())0.0 else tests.map{it.testScore!!/it.testMaximum!!*100.0}.average(),items.count{it.status=="completed"},items.count{it.status!="completed"},questionTests.sumOf{it.correctAnswers?:0},questionTests.sumOf{it.incorrectAnswers?:0},questionTests.sumOf{it.skippedQuestions?:0},questionTests.sumOf{it.testDurationMinutes?:0},questionTests.size)
         }.sortedWith(compareBy<ChapterMetric>{if(it.testCount==0)-1.0 else it.averagePercent}.thenByDescending{it.open})
 
     fun weeklyReport(c:Context):WeeklyStudyReport {
