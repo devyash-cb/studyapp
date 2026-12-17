@@ -296,7 +296,7 @@ fun VigilAtelierApp(
             }
             Spacer(Modifier.height(11.dp))
             AText(
-                when (page) { "Dashboard" -> "Today"; "Planner" -> "Planner"; "Focus" -> "Focus"; "Reports" -> "Reports"; "AI Studio" -> "AI Studio"; "Study Setup" -> "Study Setup"; "Settings" -> "Settings"; else -> "Controls" },
+                when (page) { "Dashboard" -> "Today"; "Planner" -> "Planner"; "Focus" -> "Focus"; "Reports" -> "Reports"; "AI Studio" -> "AI Studio"; "Study Setup" -> "Study Setup"; "Study Intelligence" -> "Study Intelligence"; "Settings" -> "Settings"; else -> "Controls" },
                 size = 30, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, tracking = -.6f
             )
             AText(
@@ -307,6 +307,7 @@ fun VigilAtelierApp(
                     "Reports" -> "A local record of how the day unfolded."
                     "AI Studio" -> "Prepare context. You decide what leaves the device."
                     "Study Setup" -> "Track chapters, exams, availability, test trends and reminders."
+                    "Study Intelligence" -> "Review weekly progress, chapter performance and timetable drafts."
                     "Settings" -> "Configure your profile, providers and study environment."
                     else -> "Shape the boundaries around your study time."
                 }, size = 11, color = c.muted
@@ -331,6 +332,7 @@ fun VigilAtelierApp(
                     "Reports" -> ReportsScreen(activity)
                     "AI Studio" -> AiStudioScreen(activity)
                     "Study Setup" -> StudyPlanningPlusScreen(activity)
+                    "Study Intelligence" -> StudyIntelligenceScreen(activity)
                     else -> ControlsScreen(
                         activity,
                         onDate = { dateDialog = true },
@@ -449,6 +451,7 @@ private fun HubSheet(
         Spacer(Modifier.height(12.dp))
         HubRow("AI Studio", "Manual prompt workspace · not connected") { onNavigate("AI Studio") }
         HubRow("Study Setup", "Syllabus, exams, availability and test trends") { onNavigate("Study Setup") }
+        HubRow("Study Intelligence", "Weekly report, chapter analytics, adaptive timetable and backup") { onNavigate("Study Intelligence") }
         HubRow("Settings & controls", "Profile, AI providers, theme, tiers and restrictions") { onNavigate("Settings") }
         HubRow("Study Browser", "Open the approved study web space") { onBrowser() }
         HubRow(if (darkTheme) "Switch to Paper" else "Switch to Espresso", "Change the Atelier palette", onTheme)
@@ -960,6 +963,13 @@ private fun ReportsScreen(activity: MainActivity) {
     if (recent.isEmpty()) EmptyCard("No sessions recorded yet", "Your local session ledger is currently empty.")
     else recent.forEach { item ->
         TimelineEntry(item.title, formatDuration(item.durationMs), DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.startedAt)), item.kind)
+    }
+    val weekly = StudyIntelligenceEngine.weeklyReport(activity)
+    SectionTitle("WEEKLY STUDY REPORT", "Derived from planner records, not app-open time.")
+    AtelierCard {
+        AText(weekly.completed.toString() + " / " + weekly.planned + " planned tasks completed", size = 15, color = c.ink, weight = FontWeight.SemiBold)
+        AText(String.format(Locale.getDefault(), "%.1f%% completion · %d overdue · %d rollovers", weekly.completionPercent, weekly.overdue, weekly.rollovers), size = 10, color = c.muted)
+        weekly.subjectMinutes.forEach { (subject, minutes) -> AText(subject + " · " + minutes + " completed planned minutes", size = 10, color = c.ink2) }
     }
     SectionTitle("AI SUMMARY PREVIEW", "Only sessions lasting 3 minutes or longer are included.")
     AtelierCard {
