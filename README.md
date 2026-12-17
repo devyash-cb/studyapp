@@ -103,7 +103,7 @@ The AI Studio currently shows six request modes:
 |---|---|
 | AI Study Planner | Suggest a study timetable and tasks |
 | AI Performance Analyst | Review planned work, completion and usage patterns |
-| Smart Focus Notifications | Write short, supportive notification messages |
+| Smart Focus Notifications | Deterministic local reminders for scheduled tasks; AI can separately suggest supportive wording |
 | AI Study Assistant | Answer study-planning questions and suggest task changes |
 | AI Test Analyst | Review the test marks you entered |
 | AI Weekly Coach | Review the last week and suggest realistic changes |
@@ -116,7 +116,7 @@ AI requests are started by tapping a tool. AI-generated task lists are checked l
 
 Vigil supports provider settings for three workload types. Each provider entry has a name, endpoint, model ID and API key. The app stores configured keys encrypted on the device using Android Keystore. Settings exports deliberately leave keys out.
 
-Google Gemini is one supported provider family. **Google AI Studio currently requires users to be 18 or older.** A younger user must not bypass that age requirement or use someone else's account without the account owner's proper supervision and permission. Provider/free-tier eligibility can also vary; creating a key does not guarantee free usage. See Google's [Gemini API documentation](https://ai.google.dev/gemini-api/docs/get-started) and [AI Studio availability and age requirements](https://support.google.com/googleone/answer/16105039).
+Google Gemini endpoints exist in the generic provider layer, but they are **not an appropriate provider for this teen-focused app**: Google AI Studio and Gemini API use require the developer to be 18+, and Google's API terms restrict use in apps directed at or likely to be accessed by under-18s. A parent's account does not remove that restriction for Vigil. Do not configure a parent's key in this app as a workaround. Keep AI in mock/offline test mode or use a provider whose terms explicitly permit this app and its audience. See Google's [AI Studio age requirements](https://support.google.com/googleone/answer/16105039) and [Gemini API terms](https://ai.google.dev/gemini-api/terms).
 
 Never post an API key in a chat, screenshot, issue, README or Git commit. Never put a shared secret directly into the APK source code.
 
