@@ -1,0 +1,71 @@
+# How Vigil works — simple guide
+
+This folder contains the Android app.
+
+## The simple picture
+
+When you tap something:
+1. A screen made with **Jetpack Compose** shows the page.
+2. The screen reads or changes information using a small Kotlin file called a store.
+3. If you ask AI for help, Vigil collects the relevant saved information.
+4. Vigil sends the request to the provider you configured.
+5. If the AI suggests new tasks, Vigil checks them and shows you a draft.
+6. The tasks are added only after you press **Approve & import**.
+
+The AI is an adviser. It is not allowed to silently mark your work complete or rewrite your planner.
+
+## Main parts
+
+| File | Job |
+|---|---|
+| `AtelierUi.kt` | The screens, buttons, cards and dialogs you see |
+| `PlannerStore.kt` | Saves study tasks and test marks on the phone |
+| `StudyScheduleSettings.kt` | Saves sleep, rest and Coaching → Plan settings |
+| `AiSuite.kt` | Chooses information for each AI tool, writes its instructions and checks task drafts |
+| `AiIntegrationShell.kt` | Runs provider requests and chooses configured provider accounts |
+| `VigilSettingsStore.kt` | Saves app settings and encrypted API keys |
+| `UsageTracker.kt` | Saves app and website usage sessions in SQLite |
+| `SiteGuardService.kt` | Watches accessible app/site activity and applies focus rules |
+
+## What is saved today?
+
+### Study planner
+A task has a title, subject, chapter, category, planned date, planned minutes, priority, status and notes. It can also have test marks and a start time.
+
+Tasks are stored as JSON in Android SharedPreferences. This is not yet a separate syllabus database.
+
+### Usage diary
+App and website sessions are stored in a local SQLite database. The AI weekly summary filters short sessions according to the app's existing three-minute rule. Usage time must never be described as confirmed study time.
+
+### Protected time
+Sleep is saved as one daily interval. Rest is saved as up to 12 separate non-overlapping slots. The local validator checks proposed timetable tasks against those windows. Only Weekly Coach can use the Coaching → Plan exception when the switch is ON.
+
+### AI
+The app has six AI request modes, but they are at different levels of completion. The AI context currently contains saved planner tasks, protected-time information and (for Performance Analyst and Weekly Coach) a weekly usage summary. It does not yet contain a full syllabus database, exam calendar or weekly availability calendar.
+
+## Current development status
+
+**Working foundation**
+- Local planner tasks and task status.
+- Manual test marks attached to tasks.
+- Local app/site usage records.
+- Provider settings with encrypted-at-rest API keys.
+- Sleep/rest settings and protected-time validation.
+- AI request execution and draft approval for task suggestions.
+
+**Partly implemented / still needs work**
+- Six AI request modes are exposed in AI Studio; analysis quality depends on how much data the user has entered.
+- A proper chapter-by-chapter syllabus tracker and exam/availability model.
+- Trend-based test analysis and deeper subject-consistency metrics.
+- Deterministic focus-notification triggers and Android notification delivery.
+- Reliable YouTube Shorts and PiP handling across devices.
+
+## Safety and privacy rules
+
+- Do not put API keys in source code, GitHub or screenshots.
+- Do not send AI requests automatically in the background.
+- Do not treat app-open time as proof of learning.
+- Validate AI task suggestions locally.
+- Ask the user before importing an AI-generated task draft.
+- Never let AI mark tasks completed.
+- Keep protected sleep/rest windows blocked unless the one explicit Weekly Coach setting allows otherwise.

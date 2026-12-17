@@ -1,48 +1,152 @@
 # Vigil
 
-**A local-first Android focus and study-planning app.**
+**Vigil is an Android app that helps you protect study time and organise study tasks.**
 
-Vigil combines app restrictions, website controls, local activity records, a study planner and optional AI-assisted study reviews in a custom Jetpack Compose interface.
+Think of it as three simple tools in one app:
 
-## What it includes
+1. **Focus guard** — applies the app and website rules you choose.
+2. **Study planner** — keeps a list of the work you want to finish.
+3. **AI study helper** — can review the information you have saved and suggest what to do next.
 
-- **App tiers:** Free, Tier 1, Tier 2 and Tier 3 restrictions, with YouTube retained in Tier 3 as a whole-app backup.
-- **YouTube content filter:** seeded Physics Wallah channel allowlist, gaming/entertainment channel disallowlist, title-based educational-vs-entertainment cues, and Shorts blocking when identifiable. Checks apply to visible feed and search content.
-- **Website controls:** built-in blocked domains, user-added domains and an approved study-browser experience.
-- **Local tracking:** app and website sessions are stored on-device in SQLite. The AI summary excludes sessions shorter than three minutes.
-- **Study planner:** local tasks with subject, chapter, category, date, time, priority, status and optional test marks.
-- **Pomodoro:** configurable focus and break timer.
-- **AI Studio:** explicit Type 1 provider requests for revision priorities, follow-up practice plans and the AI Weekly Coach. Existing copy-to-clipboard prompt actions remain available.
-- **Provider accounts:** up to 10 provider entries per workload type, with API keys encrypted using Android Keystore and omitted from settings exports.
-- **Custom interface:** Jetpack Compose Atelier design with Paper and Espresso themes.
+Vigil is built with Kotlin and Jetpack Compose. Your planner and usage records are stored on your phone.
 
-## AI workload types
+## Start using Vigil
 
-| Type | Intended work |
+### 1. Set up your study tasks
+
+Open **Planner** and tap **Create a task**.
+
+For every task, you can enter:
+- **Title:** what you need to do, such as “Finish Chemical Bonding questions”.
+- **Subject:** Physics, Chemistry, Maths, etc.
+- **Chapter:** the chapter this task belongs to.
+- **Category:** lecture, notes, question practice, revision, test, analysis, assignment or other.
+- **Date:** when you plan to do it.
+- **Minutes:** how long you think it will take.
+- **Priority:** 1 (normal) to 3 (highest).
+- **Status:** pending, in progress or completed.
+
+**How to enter your syllabus:** Vigil does not yet have a separate chapter-by-chapter syllabus database. Until that is added, create one or more tasks for each chapter. For example:
+- Chemistry · Chemical Bonding · Watch remaining lectures
+- Chemistry · Chemical Bonding · Finish module questions
+- Chemistry · Chemical Bonding · Revise mistakes
+
+Mark a task completed only when that particular piece of work is actually finished. This gives the AI a more honest picture of your progress.
+
+### 2. Enter your backlog
+
+A backlog is simply work you still need to do.
+
+- Add each unfinished chapter or activity as a task.
+- Put its subject and chapter in the matching fields.
+- Give it a realistic duration and priority.
+- Leave it **Pending** if you have not started, or set it to **In progress** if you have started.
+- Add a planned date if you have chosen one.
+
+The Planner shows pending and completed totals. It does not yet calculate a separate, automatic chapter-backlog dashboard or infer unfinished syllabus from your video history.
+
+### 3. Record test marks
+
+Create a task with the **Test** category. Open its marks action and enter:
+- Marks obtained
+- Maximum marks
+
+Vigil saves these numbers with that task. The AI can use saved marks, but chapter-wise test analysis is only as complete as the marks and chapter names you enter.
+
+### 4. Protect sleep and rest
+
+In Planner, use the **Protected time** card:
+- Set your daily sleep start and end time. Sleep can cross midnight.
+- Add up to 12 separate rest slots.
+- Rest slots cannot overlap one another.
+- Keep **Coaching → Plan** OFF unless you deliberately want Weekly Coach proposals to be allowed to use protected time.
+
+By default, AI timetable proposals must avoid sleep and rest. The Coaching → Plan switch is only an exception for Weekly Coach; it does not unlock protected time for the other AI tools.
+
+### 5. Understand what the AI can see
+
+Vigil builds a small context from the information already stored on your phone.
+
+It can currently send:
+- Your saved task titles, subjects, chapters, categories, dates, planned minutes, priorities and statuses.
+- Test marks saved on tasks.
+- Your sleep and rest windows.
+- A weekly app/website usage summary for Performance Analyst and Weekly Coach only.
+
+It does **not** automatically know:
+- Your full official syllabus or chapter weightage.
+- Which lectures you have watched or understood.
+- Your exam dates unless you include them in a request or task note.
+- Your school/coaching timetable or free hours.
+- Whether app-open time was genuine study.
+
+Do not expect it to guess missing facts. Add the information to your tasks or request, and check its suggestions.
+
+## AI tools
+
+The AI Studio currently shows six request modes:
+
+| Tool | What it is meant to help with |
 |---|---|
-| Type 1 | Planning, complex reasoning, revision priorities, follow-up practice and AI Weekly Coach |
-| Type 2 | Routine summaries |
-| Type 3 | Short notifications |
+| AI Study Planner | Suggest a study timetable and tasks |
+| AI Performance Analyst | Review planned work, completion and usage patterns |
+| Smart Focus Notifications | Write short, supportive notification messages |
+| AI Study Assistant | Answer study-planning questions and suggest task changes |
+| AI Test Analyst | Review the test marks you entered |
+| AI Weekly Coach | Review the last week and suggest realistic changes |
 
-The three study-review features use Type 1. They send a request only after the user explicitly taps Generate. OpenAI-compatible chat-completions and Google Gemini generateContent endpoints are supported. A confirmed HTTP 429 quota/rate-limit response advances to the next configured Type 1 provider. No background AI upload occurs.
+AI requests are started by tapping a tool. AI-generated task lists are checked locally and kept as drafts. You must tap **Approve & import** before those draft tasks are added to your planner. You can discard a draft instead.
 
-## Important limitations
+**Feature status:** these six modes and their prompt/context plumbing are present, but not every planned feature is complete. In particular, the app does not yet have a structured syllabus/exam/availability database, a complete test-trend dashboard, or the local notification trigger-and-delivery engine. Smart Focus Notifications currently asks AI for notification wording; it does not mean all notification triggers are already active.
 
-- YouTube filtering reads accessible on-screen text. It is best-effort, not a network-level filter or official YouTube integration.
-- If a blocked video appears among other results, Vigil may cover the whole YouTube screen rather than remove only that card.
-- Channel matching depends on the channel name being visible; ambiguous titles are not automatically classified as entertainment.
-- Restricted PiP/split-screen detection is best-effort and depends on Android/OEM Accessibility behaviour.
-- App-open time is not proof of studying or learning. AI reports must distinguish recorded activity from interpretation.
-- AI-generated plans are suggestions. They do not silently change restrictions or mark tasks complete.
-- Accessibility access is powerful. Enable it only after reviewing the in-app explanation and Android's system disclosure.
+## Connecting an AI provider
 
-## Build
+Vigil supports provider settings for three workload types. Each provider entry has a name, endpoint, model ID and API key. The app stores configured keys encrypted on the device using Android Keystore. Settings exports deliberately leave keys out.
+
+Google Gemini is one supported provider family. **Google AI Studio currently requires users to be 18 or older.** A younger user must not bypass that age requirement or use someone else's account without the account owner's proper supervision and permission. Provider/free-tier eligibility can also vary; creating a key does not guarantee free usage. See Google's [Gemini API documentation](https://ai.google.dev/gemini-api/docs/get-started) and [AI Studio availability and age requirements](https://support.google.com/googleone/answer/16105039).
+
+Never post an API key in a chat, screenshot, issue, README or Git commit. Never put a shared secret directly into the APK source code.
+
+## How the app is built
+
+Imagine Vigil as a small school:
+
+- **Screens (Jetpack Compose):** the classrooms you see and tap.
+- **PlannerStore:** the notebook where study tasks are saved.
+- **UsageTracker:** the diary of app and website sessions.
+- **VigilSettingsStore:** the settings cupboard, including encrypted provider credentials.
+- **StudyScheduleSettings:** the calendar that remembers sleep and rest windows.
+- **AiContextBuilder:** the messenger that selects relevant saved information for an AI request.
+- **AiRequestExecutor:** the part that sends a request to the selected provider and receives its answer.
+- **SiteGuardService:** the Android accessibility service that observes app/site activity and applies focus rules.
+
+### Where the data lives
+
+| Data | Current storage |
+|---|---|
+| Study tasks and test marks | Local JSON in Android SharedPreferences |
+| App and website sessions | Local SQLite database |
+| Provider settings | SharedPreferences; API keys encrypted with Android Keystore |
+| Sleep, rest and Coaching → Plan | Local SharedPreferences |
+| AI task drafts awaiting approval | Local SharedPreferences |
+
+This is a local-first design. An AI provider receives information only when you explicitly start a request. Review the prompt/context before sending.
+
+## Important limits
+
+- App usage is not proof that you studied or learned.
+- YouTube filtering depends on Android accessibility information and is best-effort. It is not a network-level YouTube filter.
+- Shorts and picture-in-picture behaviour can vary by YouTube and Android version.
+- Vigil cannot guarantee that it can pause another app's media.
+- Keep Android Accessibility enabled only if you understand and accept the access it gives the app.
+
+## Build information
 
 - Android application ID: `com.devyash.studyapp`
 - Minimum SDK: 26
 - Target SDK: 35
 - Java/Kotlin target: 17
 - APK workflow: [Build Vigil APK](.github/workflows/build-apk.yml)
-- Feature work: [PR #7](https://github.com/devyash-cb/studyapp/pull/7)
+- Current feature work: [PR #7](https://github.com/devyash-cb/studyapp/pull/7)
 
-The APK is considered verified only when the Actions run for the latest PR head completes successfully and its artifact is available.
+A build is considered verified only when the Actions run for the latest PR commit succeeds and its APK artifact is available.

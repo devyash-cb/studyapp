@@ -1,25 +1,57 @@
-# Vigil AI Suite contract
+# Vigil AI Suite — what exists and what is planned
 
-Version 2. AI outputs are proposals; local validation and explicit user approval are required before planner changes.
+This document explains the six AI buttons in simple language and records the current limits. It is a feature contract, not a promise that every planned capability is finished.
 
-## Protected schedule windows
-- Sleep is a daily interval and may cross midnight.
-- Rest supports up to 12 independent, non-overlapping daily slots.
-- AI scheduling excludes sleep and rest by default.
-- Coaching → Plan explicitly permits the Weekly Coach to use those windows when enabled. It does not alter other features' permissions.
-- Local validation remains authoritative even when a provider suggests a conflicting time.
+## The six tools
 
-## Task output
-Raw JSON only: {"version":1,"tasks":[{"title":"...","subject":"...","chapter":"...","category":"question_practice","plannedDate":"YYYY-MM-DD","plannedStartMinute":540,"plannedMinutes":45,"priority":2,"status":"pending","notes":"..."}]}.
-Task drafts accept 1–100 entries, pending status only, valid existing categories, dates, durations and priorities. Timetable proposals require plannedStartMinute. The app assigns local IDs.
+1. **AI Study Planner** — suggests tasks and a timetable from the planner information and the request you provide.
+2. **AI Performance Analyst** — reviews saved task statuses and the weekly app/site usage summary. App-open time is not proof of studying.
+3. **Smart Focus Notifications** — currently asks AI to write short, supportive notification wording. The complete local trigger rules and Android notification delivery are not implemented yet.
+4. **AI Study Assistant** — answers study-planning questions and can suggest task changes as a draft.
+5. **AI Test Analyst** — reviews test marks that you manually saved on planner tasks. It cannot analyse marks that were never entered.
+6. **AI Weekly Coach** — reviews saved planner tasks and the previous seven days of qualifying local app/site usage, then suggests realistic adjustments.
 
-## Six modules
-1. AI Study Planner — daily/weekly proposals, workload distribution, practice, revision and mocks.
-2. AI Performance Analyst — planned versus completed, rollover/skips, consistency and bottlenecks.
-3. Smart Focus Notifications — deterministic local triggers; AI may write short copy only.
-4. AI Study Assistant — natural-language planner questions and proposed changes.
-5. AI Test Analyst — manual marks, accuracy, weak chapters and practice proposals.
-6. AI Weekly Coach — seven-day review and realistic next-week adjustments.
+## What information reaches the AI?
 
-## Privacy and approval
-No background AI requests. Context is feature-scoped. AI never marks tasks complete or mutates settings. Invalid output is rejected. Drafts are imported only after explicit user approval.
+The local context builder currently sends:
+- Today's date.
+- Up to 150 relevant saved planner tasks, including title, subject, chapter, category, planned date, planned duration, priority, status, saved test marks and optional start time.
+- Sleep/rest window labels.
+- Whether Coaching → Plan is enabled.
+- A weekly app/site usage summary for Performance Analyst and Weekly Coach only.
+
+The app does not yet store a complete syllabus/chapter catalogue, official chapter weightage, exam calendar, school/coaching hours or a structured weekly availability calendar. The AI must ask for missing facts or label them unknown. It must not invent syllabus completion or marks.
+
+## Timetable protection
+
+- Sleep is one daily time interval and can cross midnight.
+- Rest can contain up to 12 separate, non-overlapping slots.
+- Timetable proposals must include a start minute.
+- Local validation checks the full task duration against protected time.
+- Sleep and rest are blocked by default.
+- **Coaching → Plan** is an explicit exception for Weekly Coach only. It does not grant other AI tools permission to schedule over sleep or rest.
+
+## Task suggestions and approval
+
+When an AI response proposes tasks:
+1. The app expects raw JSON using planner format version 1.
+2. The local validator checks the fields, dates, durations, priorities, statuses, start times and protected-time conflicts.
+3. The app stores the valid tasks as a pending draft.
+4. The user can review the draft and either approve/import it or discard it.
+
+The AI cannot silently add tasks, mark tasks complete or change focus settings. Normal user-created/imported planner tasks remain separate from AI draft approval.
+
+## Current limits
+
+- There is no dedicated syllabus progress database yet. Use planner tasks with subject and chapter fields as a temporary chapter checklist.
+- Exam dates and available study hours are not structured profile settings yet.
+- Performance and test-analysis quality depends on the records entered by the user.
+- Smart Focus Notifications does not yet have the full deterministic trigger and notification-delivery engine.
+- A prompt or button being present does not mean the entire planned feature is complete.
+
+## Provider and privacy notes
+
+- Requests are started by the user; no AI request is intended to run automatically in the background.
+- Provider API keys are stored encrypted at rest using Android Keystore and are omitted from settings exports.
+- Never commit keys to source control or include them in the APK.
+- Google AI Studio currently requires users to be at least 18. Users must follow the provider's current age and account requirements.
