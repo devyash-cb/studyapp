@@ -87,3 +87,14 @@ The current task format does not have dedicated fields for:
 - Separate rollover history or a full study-session record.
 
 Until those are added, put important context in task notes or the AI request itself. Do not pretend those notes are a structured syllabus database.
+
+## Additional structured records
+
+The planner task JSON v1 format remains task-only for backwards compatibility. Newer Study Setup records are stored separately on the device:
+
+- Syllabus chapters: subject, chapter, progress status and optional user-entered weightage.
+- Exams: title, date and note.
+- Weekly availability: day number (1 Monday through 7 Sunday), start minute, end minute and label.
+- Rollover history: task title and previous/new planned dates.
+
+The app's AI context can include these records. They are not yet included in planner JSON import/export.
