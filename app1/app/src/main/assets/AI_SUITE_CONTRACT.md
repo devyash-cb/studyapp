@@ -55,3 +55,14 @@ The AI cannot silently add tasks, mark tasks complete or change focus settings. 
 - Provider API keys are stored encrypted at rest using Android Keystore and are omitted from settings exports.
 - Never commit keys to source control or include them in the APK.
 - Google AI Studio currently requires users to be at least 18. Users must follow the provider's current age and account requirements.
+
+## Structured study context
+
+The local context builder can now include:
+- User-entered syllabus chapters, progress status and optional weightage.
+- User-entered exam names and dates.
+- User-entered weekly availability blocks.
+- Recent backlog rollover history.
+- Existing planner tasks, test marks and protected sleep/rest windows.
+
+Availability is not inferred. If blocks exist, a dated AI timetable task must fit wholly inside one saved block; the local validator checks this before a draft can be approved. The app does not claim an official syllabus or official chapter weightage unless the user enters it.
