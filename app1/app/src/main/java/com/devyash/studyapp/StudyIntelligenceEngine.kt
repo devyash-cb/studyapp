@@ -61,11 +61,12 @@ object StudyIntelligenceEngine {
         val tasks=PlannerStore.all(c).filter{it.status!="completed"}
         val f=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT);val now=Calendar.getInstance()
         val used=mutableMapOf<String,MutableList<IntRange>>();val out=mutableListOf<ScheduledSuggestion>()
+        val scheduledTaskIds=mutableSetOf<String>()
         for(offset in 0 until days){
             val day=Calendar.getInstance().apply{timeInMillis=now.timeInMillis;add(Calendar.DAY_OF_YEAR,offset)}
             val date=f.format(day.time);val weekday=if(day.get(Calendar.DAY_OF_WEEK)==Calendar.SUNDAY)7 else day.get(Calendar.DAY_OF_WEEK)-1
             var remaining=limitMinutes
-            for(t in tasks.sortedWith(compareByDescending<StudyTask>{it.priority}.thenBy{it.plannedDate})){
+            for(t in tasks.filter{it.id !in scheduledTaskIds}.sortedWith(compareByDescending<StudyTask>{it.priority}.thenBy{it.plannedDate})){
                 if(remaining<15)break
                 val duration=t.plannedMinutes.coerceIn(15,90).coerceAtMost(remaining)
                 var chosen:Pair<AvailabilityBlock,Int>?=null
@@ -82,6 +83,7 @@ object StudyIntelligenceEngine {
                 val pair=chosen?:continue
                 used.getOrPut(date){mutableListOf()}.add(pair.second..(pair.second+duration-1))
                 out.add(ScheduledSuggestion(t.id,t.title,date,pair.second,duration,"Priority "+t.priority+" · "+pair.first.label))
+                scheduledTaskIds.add(t.id)
                 remaining-=duration
             }
         }
