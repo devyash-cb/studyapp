@@ -110,7 +110,7 @@ The AI Studio currently shows six request modes:
 
 AI requests are started by tapping a tool. AI-generated task lists are checked locally and kept as drafts. You must tap **Approve & import** before those draft tasks are added to your planner. You can discard a draft instead.
 
-**Feature status:** Study Setup now stores user-entered syllabus chapters, exams and weekly availability, displays test-score trends, records backlog rollovers and provides opt-in local reminders. These records are not an automatically imported official syllabus. Reminders depend on Android notification permission and periodic Vigil checks.
+**Feature status:** Study Setup now stores user-entered syllabus chapters, exams and weekly availability, displays test-score trends, records backlog rollovers and provides opt-in local reminders. These records are not an automatically imported official syllabus. Reminders require Android notification permission and periodic checks from the Accessibility service. Opening Vigil performs a one-time check; if the service is stopped, background reminders are not guaranteed.
 
 ## Connecting an AI provider
 
