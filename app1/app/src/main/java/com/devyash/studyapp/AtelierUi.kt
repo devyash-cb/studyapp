@@ -550,7 +550,7 @@ private fun DashboardScreen(activity: MainActivity) {
                 AText((index + 1).toString().padStart(2, '0'), size = 10, color = c.muted, family = Technical)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    AText(item.label, size = 13, color = c.ink, weight = FontWeight.SemiBold)
+                    AText("Opened ${item.label}", size = 13, color = c.ink, weight = FontWeight.SemiBold)
                     AText("${item.launches} recorded sessions", size = 10, color = c.muted)
                 }
                 AText(formatDuration(item.durationMs), size = 12, color = c.accent, family = Technical, weight = FontWeight.Bold)
