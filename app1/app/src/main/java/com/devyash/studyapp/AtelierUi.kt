@@ -984,11 +984,24 @@ private fun AiStudioScreen(activity: MainActivity) {
     var aiStatus by remember { mutableStateOf("") }
     var aiTitle by remember { mutableStateOf("") }
     var aiBusy by remember { mutableStateOf(false) }
+    var pendingPrompt by remember { mutableStateOf("") }
+    var pendingWorkload by remember { mutableStateOf<AiWorkload?>(null) }
+    var pendingTitle by remember { mutableStateOf("") }
     fun generateWithProvider(title: String, workload: AiWorkload, prompt: String) {
         if (aiBusy) return
+        pendingTitle = title
+        pendingWorkload = workload
+        pendingPrompt = prompt
+    }
+    fun sendReviewedPrompt() {
+        val title = pendingTitle
+        val workload = pendingWorkload ?: return
+        val prompt = pendingPrompt
+        pendingPrompt = ""
+        pendingWorkload = null
         aiBusy = true
         aiTitle = title
-        aiStatus = "Sending the selected prompt to your configured Type 1 provider…"
+        aiStatus = "Sending the reviewed prompt to your configured provider…"
         aiResult = ""
         Thread {
             val result = runCatching { AiRequestExecutor.generate(activity, workload, prompt) }
@@ -1000,13 +1013,9 @@ private fun AiStudioScreen(activity: MainActivity) {
                         runCatching { AiOutputValidator.parseTaskDraft(it, activity, title.contains("Planner") || title.contains("Weekly Coach"), title.contains("Weekly Coach")) }
                             .onSuccess { draft -> AiDraftApproval.save(activity, draft); aiStatus = "Validated draft ready. Nothing imported; review and approve below." }
                             .onFailure { aiStatus = "Rejected by local validation: ${it.message}" }
-                    } else {
-                        aiStatus = "Generated successfully. Review before use; no planner changes were made."
-                    }
+                    } else aiStatus = "Generated successfully. Review before use; no planner changes were made."
                     activity.refreshUi()
-                }.onFailure {
-                    aiStatus = it.message ?: "The provider request failed."
-                }
+                }.onFailure { aiStatus = it.message ?: "The provider request failed." }
             }
         }.start()
     }
@@ -1148,6 +1157,15 @@ private fun AiStudioScreen(activity: MainActivity) {
                 })
             }
         }
+    }
+    if (pendingPrompt.isNotBlank()) AtelierDialog("Review data before sending", onDismiss = { pendingPrompt = ""; pendingWorkload = null }) {
+        AText("This is the exact prompt and local context that will be sent to the configured provider. Check it before continuing.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        PaperSlip(pendingPrompt)
+        Spacer(Modifier.height(10.dp))
+        AtelierButton("Send reviewed prompt", primary = true, accent = true, onClick = { sendReviewedPrompt() })
+        Spacer(Modifier.height(6.dp))
+        AtelierButton("Cancel", onClick = { pendingPrompt = ""; pendingWorkload = null })
     }
     AtelierCard(compact = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
