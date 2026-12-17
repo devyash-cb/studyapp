@@ -135,7 +135,10 @@ object StudyIntelligenceEngine {
         c.getSharedPreferences("vigil_study_schedule",0).edit()
             .putInt("sleep_start",start).putInt("sleep_end",end)
             .putString("rest_slots",restRaw)
-            .putBoolean("coaching_plan",schedule.optBoolean("coachingPlan",false)).apply()
+            .putBoolean("coaching_plan",schedule.optBoolean("coachingPlan",false))
+            .putString("coaching_days",schedule.optString("coachingDays",""))
+            .putInt("coaching_start",schedule.optInt("coachingStart",960))
+            .putInt("coaching_end",schedule.optInt("coachingEnd",1080)).apply()
         return imported
     }
 }
