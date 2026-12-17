@@ -48,8 +48,8 @@ The six AI request modes use feature-scoped context. The context can now include
 The **Study Setup** page is backed by `StudyPlanningPlus.kt`:
 
 - Syllabus chapter records with user-entered status and optional weightage.
-- Exam calendar records with date and note.
-- Weekly availability blocks with overlap validation.
+- Exam calendar records with date and note, including edit and remove actions.
+- Weekly availability blocks with overlap validation and removal actions.
 - Test score trend derived from manually entered Test task marks.
 - Automatic daily rollover of unfinished past-date tasks, with local history.
 - Optional deterministic reminders for tasks that have a planned start time.
