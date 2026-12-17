@@ -107,6 +107,8 @@ object StudyIntelligenceEngine {
         require(root.optString("format")=="vigil-study-backup"&&root.optInt("version")==2){"Unsupported study backup."}
         val planner=root.getJSONObject("planner")
         require(planner.optInt("version")==PlannerStore.FILE_VERSION){"Unsupported planner version."}
+        val plannerTasks=planner.optJSONArray("tasks")?:error("Backup tasks are missing.")
+        require(plannerTasks.length()<=500){"Backup contains more than 500 planner tasks; split the export before restoring."}
         val schedule=root.optJSONObject("schedule")?:JSONObject()
         val start=schedule.optInt("sleepStart",1320);val end=schedule.optInt("sleepEnd",360)
         require(start in 0..1439&&end in 0..1439&&start!=end){"Invalid sleep interval."}
@@ -117,7 +119,7 @@ object StudyIntelligenceEngine {
         JSONArray(restRaw)
         // PlannerStore performs the full task-field validation before any Study Setup
         // collections are replaced. Existing planner records are retained and merged.
-        val imported=PlannerStore.importJson(c,planner.toString())
+        val imported=if(plannerTasks.length()==0)0 else PlannerStore.importJson(c,planner.toString())
         val prefs=c.getSharedPreferences("vigil_study_planning_plus",0).edit()
         keys.forEach{k->prefs.putString(k,validated.getValue(k).toString())}
         prefs.putString("last_rollover",root.optString("lastRollover","")).apply()
