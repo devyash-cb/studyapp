@@ -13,7 +13,6 @@ import java.util.Locale
 data class UsageTotal(val label: String, val durationMs: Long, val launches: Int)
 data class UsageActivity(val title: String, val durationMs: Long, val startedAt: Long, val kind: String)
 data class BrowserSiteTotal(val browserPackage: String, val domain: String, val durationMs: Long, val visits: Int)
-data class BrowserSiteTotal(val browserPackage: String, val domain: String, val durationMs: Long, val visits: Int)
 
 private class UsageDatabase(context: Context) :
     SQLiteOpenHelper(context.applicationContext, "vigil_usage.db", null, 1) {
