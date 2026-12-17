@@ -93,7 +93,7 @@ YouTube allowlist matching is now active in YouTubeContentPolicy.blockReason: bl
 
 - Official JEE/CBSE syllabus downloads/imports and verified chapter-weightage datasets are not bundled.
 - Question-level correct/incorrect/skipped counts, time-per-question and mistake repetition cannot be calculated until the app records those inputs.
-- Exam editing/deletion and availability conflict-free optimisation beyond saved-block validation still need expansion.
+- Availability conflict-free optimisation beyond saved-block validation and automatic school/coaching timetable detection still need expansion.
 - Adaptive drafts are deterministic and reviewable, not machine-learned; they do not yet balance every task-task dependency or infer coaching/school schedules.
 - YouTube channel matching is not based on verified channel IDs. Accessibility visibility and per-card blocking remain best-effort; physical-device validation is still required. YouTube remains in Tier 3 as the whole-app backup.
 - Exact-time reminders are not guaranteed if Android stops the Accessibility service; no exact-alarm guarantee is claimed.
