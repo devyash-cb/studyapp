@@ -58,7 +58,10 @@ object AiContextBuilder {
                     StudyIntelligenceEngine.chapterMetrics(context).forEach { metric ->
                         metrics.put(JSONObject().put("subject", metric.subject).put("chapter", metric.chapter)
                             .put("testCount", metric.testCount).put("averagePercent", metric.averagePercent)
-                            .put("completedTasks", metric.completed).put("openTasks", metric.open))
+                            .put("completedTasks", metric.completed).put("openTasks", metric.open)
+                            .put("questionTests", metric.questionTests).put("correct", metric.correct)
+                            .put("incorrect", metric.incorrect).put("skipped", metric.skipped)
+                            .put("durationMinutes", metric.durationMinutes))
                     }
                 }
             } else JSONArray())
