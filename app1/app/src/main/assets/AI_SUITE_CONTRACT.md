@@ -54,7 +54,7 @@ The AI cannot silently add tasks, mark tasks complete or change focus settings. 
 - Requests are started by the user; no AI request is intended to run automatically in the background.
 - Provider API keys are stored encrypted at rest using Android Keystore and are omitted from settings exports.
 - Never commit keys to source control or include them in the APK.
-- Google AI Studio currently requires users to be at least 18. Users must follow the provider's current age and account requirements.
+- Google AI Studio and Gemini API use require the developer to be 18+, and the Gemini API terms restrict API clients directed at or likely to be accessed by under-18s. Do not configure a parent's key in Vigil as a workaround; use mock mode or a provider whose terms permit this app and audience.
 
 ## Structured study context
 
