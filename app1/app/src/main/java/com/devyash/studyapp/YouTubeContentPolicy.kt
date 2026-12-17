@@ -85,17 +85,15 @@ object YouTubeContentPolicy {
             .firstOrNull { containsPhrase(text, it) }
         if (blockedChannel != null) return "Blocked channel: $blockedChannel"
 
-        val allowedChannel = (allowedDefaults + customAllowedChannels(context))
-            .firstOrNull { containsPhrase(text, it) }
-        if (allowedChannel != null) return null
-
         val educational = educationCues.any { containsPhrase(text, it) }
         val entertainment = entertainmentCues.any { containsPhrase(text, it) }
         return if (entertainment && !educational) "Entertainment content is blocked" else null
     }
 
     private fun isClearlyShorts(text: String): Boolean {
-        if (text.contains("/shorts/") || text.contains("#shorts")) return true
+        if (text.contains("/shorts/") || text.contains("#shorts") ||
+            listOf("reel_watch", "shorts_player", "video_reel", "shorts_video_container").any { text.contains(it) }
+        ) return true
         if (Regex("""shorts.{0,70}(views|likes|comments|subscribe)""").containsMatchIn(text)) return true
         if (Regex("""(views|likes|comments|subscribe).{0,70}shorts""").containsMatchIn(text)) return true
         return false

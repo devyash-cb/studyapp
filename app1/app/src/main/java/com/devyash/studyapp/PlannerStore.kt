@@ -21,7 +21,8 @@ data class StudyTask(
     val notes: String,
     val testScore: Double? = null,
     val testMaximum: Double? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val plannedStartMinute: Int? = null
 )
 
 object PlannerStore {
@@ -101,12 +102,15 @@ object PlannerStore {
             require(status in listOf("pending", "in_progress", "completed")) {
                 "Task ${index + 1}: invalid status."
             }
+            val startMinute = if (item.isNull("plannedStartMinute")) null else item.optInt("plannedStartMinute", -1)
+            require(startMinute == null || startMinute in 0..1439) { "Task ${index + 1}: plannedStartMinute must be 0–1439." }
             imported += StudyTask(
                 id = UUID.randomUUID().toString(), title = title,
                 subject = item.optString("subject").take(60),
                 chapter = item.optString("chapter").take(100),
                 category = category, plannedDate = date, plannedMinutes = minutes,
-                priority = priority, status = status, notes = item.optString("notes").take(1000)
+                priority = priority, status = status, notes = item.optString("notes").take(1000),
+                plannedStartMinute = startMinute
             )
         }
         save(context, all(context) + imported)
@@ -121,7 +125,8 @@ object PlannerStore {
                 .put("title", task.title).put("subject", task.subject)
                 .put("chapter", task.chapter).put("category", task.category)
                 .put("plannedDate", task.plannedDate).put("plannedMinutes", task.plannedMinutes)
-                .put("priority", task.priority).put("status", task.status).put("notes", task.notes))
+                .put("priority", task.priority).put("status", task.status).put("notes", task.notes)
+                .put("plannedStartMinute", task.plannedStartMinute ?: JSONObject.NULL))
         }
         return root.put("tasks", tasks).toString(2)
     }
@@ -133,7 +138,7 @@ object PlannerStore {
         .put("priority", task.priority).put("status", task.status).put("notes", task.notes)
         .put("testScore", task.testScore ?: JSONObject.NULL)
         .put("testMaximum", task.testMaximum ?: JSONObject.NULL)
-        .put("createdAt", task.createdAt)
+        .put("createdAt", task.createdAt).put("plannedStartMinute", task.plannedStartMinute ?: JSONObject.NULL)
 
     private fun fromStored(o: JSONObject) = StudyTask(
         id = o.optString("id"), title = o.optString("title"),
@@ -143,6 +148,7 @@ object PlannerStore {
         status = o.optString("status", "pending"), notes = o.optString("notes"),
         testScore = if (o.isNull("testScore")) null else o.optDouble("testScore"),
         testMaximum = if (o.isNull("testMaximum")) null else o.optDouble("testMaximum"),
-        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+        plannedStartMinute = if (o.isNull("plannedStartMinute")) null else o.optInt("plannedStartMinute").takeIf { it in 0..1439 }
     )
 }

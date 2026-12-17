@@ -654,6 +654,7 @@ private fun PlannerScreen(
         }
     }
 
+    ScheduleProtectionCard(activity)
     SectionTitle("BACKLOG", "Tasks stay on this device until you choose to export them.")
     if (tasks.isEmpty()) {
         EmptyCard("Your planner is ready", "Start with one concrete task. Organise it by subject, chapter and activity.")
@@ -683,6 +684,76 @@ private fun PlannerScreen(
     }
 }
 
+
+@Composable
+private fun ScheduleProtectionCard(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var sleepStart by remember { mutableStateOf(RestSlot.format(StudyScheduleSettings.sleepStart(activity))) }
+    var sleepEnd by remember { mutableStateOf(RestSlot.format(StudyScheduleSettings.sleepEnd(activity))) }
+    var restStart by remember { mutableStateOf("13:00") }
+    var restEnd by remember { mutableStateOf("13:30") }
+    var coachingPlan by remember { mutableStateOf(StudyScheduleSettings.coachingPlanEnabled(activity)) }
+    var error by remember { mutableStateOf("") }
+    val rests = StudyScheduleSettings.restSlots(activity)
+    fun minute(value: String): Int? {
+        val p = value.trim().split(":")
+        if (p.size != 2) return null
+        val h = p[0].toIntOrNull() ?: return null
+        val m = p[1].toIntOrNull() ?: return null
+        return if (h in 0..23 && m in 0..59) h * 60 + m else null
+    }
+    AtelierCard {
+        AtelierStamp("Protected time", "ochre")
+        AText("Sleep & recovery", size = 21, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("AI planning avoids these windows. Sleep may cross midnight; rest slots are separate intervals.", size = 11, color = c.muted)
+        Spacer(Modifier.height(9.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierField(sleepStart, { sleepStart = it }, "Sleep starts", Modifier.weight(1f))
+            AtelierField(sleepEnd, { sleepEnd = it }, "Sleep ends", Modifier.weight(1f))
+        }
+        AtelierButton("Save sleep window", accent = true, onClick = {
+            val a = minute(sleepStart); val b = minute(sleepEnd)
+            if (a == null || b == null || a == b) error = "Use two different HH:mm times."
+            else runCatching { StudyScheduleSettings.setSleep(activity, a, b) }
+                .onSuccess { error = ""; activity.refreshUi() }
+                .onFailure { error = it.message ?: "Could not save." }
+        })
+        Spacer(Modifier.height(8.dp))
+        AText("REST SLOTS · ${rests.size}/12", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        rests.forEach { slot ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AText(slot.label(), modifier = Modifier.weight(1f), size = 12, color = c.ink, family = Technical)
+                AtelierButton("Remove", compact = true, onClick = { StudyScheduleSettings.removeRestSlot(activity, slot.id); activity.refreshUi() })
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierField(restStart, { restStart = it }, "Rest start", Modifier.weight(1f))
+            AtelierField(restEnd, { restEnd = it }, "Rest end", Modifier.weight(1f))
+        }
+        AtelierButton("＋ Add rest slot", onClick = {
+            val a = minute(restStart); val b = minute(restEnd)
+            if (a == null || b == null) error = "Use HH:mm for both times."
+            else runCatching { StudyScheduleSettings.addRestSlot(activity, a, b) }
+                .onSuccess { error = ""; activity.refreshUi() }
+                .onFailure { error = it.message ?: "Could not add slot." }
+        })
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("Coaching → Plan", size = 13, color = c.ink, weight = FontWeight.SemiBold)
+                AText("Allow the coach to use protected time when enabled.", size = 10, color = c.muted)
+            }
+            AtelierButton(if (coachingPlan) "ON" else "OFF", compact = true, onClick = {
+                coachingPlan = !coachingPlan
+                StudyScheduleSettings.setCoachingPlanEnabled(activity, coachingPlan)
+                activity.refreshUi()
+            })
+        }
+        if (error.isNotBlank()) AText(error, size = 10, color = c.crimson)
+        AText("This setting applies to coaching only; other AI modules still respect sleep and rest.", size = 9, color = c.muted)
+    }
+}
+
 @Composable
 private fun TaskCard(task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit, onDelete: () -> Unit) {
     val c = LocalAtelier.current
@@ -703,7 +774,7 @@ private fun TaskCard(task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit,
             AtelierStamp(when (task.status) { "completed" -> "Done"; "in_progress" -> "In progress"; else -> "Pending" }, when (task.status) { "completed" -> "sage"; "in_progress" -> "ochre"; else -> "neutral" })
         }
         Spacer(Modifier.height(7.dp))
-        AText("${task.plannedDate.ifBlank { "No date" }}   ·   ${task.plannedMinutes} min   ·   Priority ${task.priority}", size = 9, color = c.muted, family = Technical)
+        AText("${task.plannedDate.ifBlank { "No date" }}   ·   ${task.plannedStartMinute?.let { RestSlot.format(it) + " · " } ?: ""}${task.plannedMinutes} min   ·   Priority ${task.priority}", size = 9, color = c.muted, family = Technical)
         if (task.category == "test" && task.testScore != null && task.testMaximum != null) {
             val percent = if (task.testMaximum > 0) task.testScore / task.testMaximum * 100.0 else 0.0
             AText("SCORE  /  ${task.testScore}/${task.testMaximum}  ·  ${"%.1f".format(Locale.getDefault(), percent)}%", size = 11, color = c.sage, family = Technical, weight = FontWeight.Bold)
@@ -912,14 +983,64 @@ private fun AiStudioScreen(activity: MainActivity) {
                 aiBusy = false
                 result.onSuccess {
                     aiResult = it
-                    aiStatus = "Generated successfully. Review before using or importing anything."
+                    if (it.trim().startsWith("{") && it.contains("\\"tasks\\"")) {
+                        runCatching { AiOutputValidator.parseTaskDraft(it, activity, title.contains("Planner") || title.contains("Weekly Coach"), title.contains("Weekly Coach")) }
+                            .onSuccess { draft -> AiDraftApproval.save(activity, draft); aiStatus = "Validated draft ready. Nothing imported; review and approve below." }
+                            .onFailure { aiStatus = "Rejected by local validation: ${it.message}" }
+                    } else {
+                        aiStatus = "Generated successfully. Review before use; no planner changes were made."
+                    }
+                    activity.refreshUi()
                 }.onFailure {
                     aiStatus = it.message ?: "The provider request failed."
                 }
             }
         }.start()
     }
-    AtelierNotice("Manual + explicit AI", "Nothing is sent automatically. Generate actions send the displayed planner and/or qualifying usage summary to your configured provider; copy actions stay on the clipboard.", "Privacy", "ochre") {
+    var assistantRequest by remember { mutableStateOf("") }
+    AtelierCard {
+        AtelierStamp("VIGIL AI SUITE", "accent")
+        AText("Six focused tools. One approval gate.", size = 22, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Each request receives relevant local context. Suggested tasks stay drafts until you approve them.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierField(assistantRequest, { assistantRequest = it }, "Ask the Study Assistant", singleLine = false)
+        Spacer(Modifier.height(7.dp))
+        val features = listOf(
+            AiSuiteFeature.PLANNER to "AI Study Planner",
+            AiSuiteFeature.PERFORMANCE to "AI Performance Analyst",
+            AiSuiteFeature.NOTIFICATIONS to "Smart Focus Notifications",
+            AiSuiteFeature.ASSISTANT to "AI Study Assistant",
+            AiSuiteFeature.TEST_ANALYST to "AI Test Analyst",
+            AiSuiteFeature.WEEKLY_COACH to "AI Weekly Coach"
+        )
+        features.forEach { (feature, title) ->
+            AtelierButton("Generate · $title", primary = feature == AiSuiteFeature.PLANNER, onClick = {
+                val workload = when (feature) {
+                    AiSuiteFeature.NOTIFICATIONS -> AiWorkload.NOTIFICATION
+                    AiSuiteFeature.PERFORMANCE -> AiWorkload.SUMMARY
+                    AiSuiteFeature.WEEKLY_COACH -> AiWorkload.WEEKLY_COACH
+                    else -> AiWorkload.PLANNING
+                }
+                generateWithProvider(title, workload, AiFeaturePrompts.prompt(activity, feature, assistantRequest))
+            })
+            Spacer(Modifier.height(5.dp))
+        }
+        val draftTasks = AiDraftApproval.pending(activity)
+        if (draftTasks.isNotEmpty()) {
+            AText("DRAFT · ${draftTasks.size} proposed tasks", size = 14, color = c.ochre, weight = FontWeight.Bold)
+            draftTasks.take(8).forEach { task ->
+                AText("• ${task.plannedDate.ifBlank { "Unscheduled" }} · ${task.title} · ${task.plannedMinutes}m", size = 10, color = c.ink2)
+            }
+            if (draftTasks.size > 8) AText("+ ${draftTasks.size - 8} more", size = 10, color = c.muted)
+            AtelierButton("Approve & import", accent = true, onClick = {
+                runCatching { AiDraftApproval.approve(activity) }
+                    .onSuccess { activity.refreshUi(); activity.showNotice("Approved and imported $it tasks.") }
+                    .onFailure { activity.showNotice(it.message ?: "Draft could not be imported.") }
+            })
+            AtelierButton("Discard draft", onClick = { AiDraftApproval.discard(activity); activity.refreshUi() })
+        }
+    }
+\n    AtelierNotice("Manual + explicit AI", "Nothing is sent automatically. Generate actions send the displayed planner and/or qualifying usage summary to your configured provider; copy actions stay on the clipboard.", "Privacy", "ochre") {
         activity.showNotice("Only a Generate action sends the selected prompt to the configured provider. No background upload is active.")
     }
     AtelierCard {

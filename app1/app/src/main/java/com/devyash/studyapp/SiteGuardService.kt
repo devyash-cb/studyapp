@@ -317,9 +317,10 @@ class SiteGuardService : AccessibilityService() {
     }
 
     private fun collect(node: AccessibilityNodeInfo, out: StringBuilder, depth: Int) {
-        if (depth > 12 || out.length > 12_000) return
+        if (depth > 12 || out.length > 12_000 || !node.isVisibleToUser) return
         node.text?.let { out.append(' ').append(it) }
         node.contentDescription?.let { out.append(' ').append(it) }
+        node.viewIdResourceName?.let { out.append(' ').append(it) }
         for (index in 0 until node.childCount) {
             node.getChild(index)?.let { collect(it, out, depth + 1) }
         }

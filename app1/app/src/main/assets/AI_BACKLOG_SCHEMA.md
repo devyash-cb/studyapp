@@ -69,3 +69,7 @@ The three study features make an explicit user-triggered request to a configured
 - API keys are read from Android Keystore-encrypted local provider settings and are not included in exports.
 - Provider endpoints must use HTTPS. Never bundle a shared API key in the APK.
 - Generated output is displayed for review. It does not silently edit planner tasks, change restrictions or mark work complete.
+
+ 
+## Timetable scheduling extension
+Tasks may include `plannedStartMinute` (0–1439), the local minute after midnight. AI timetable proposals must include a start minute. The local validator checks the entire proposed duration against sleep and rest windows, including sleep intervals that cross midnight. The Coaching → Plan toggle is the only exception and applies only to Weekly Coach proposals when explicitly enabled. Existing JSON v1 files remain importable; the new field is optional for legacy backlog imports.
