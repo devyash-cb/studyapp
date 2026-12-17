@@ -999,17 +999,24 @@ private fun ReportsScreen(activity: MainActivity) {
         MetricCard("Website sessions", UsageTracker.todaySiteVisits(activity).toString(), "Recorded visits", c.sage)
         MetricCard("Apps used", UsageTracker.topAppsToday(activity, 50).size.toString(), "Unique apps", c.accent)
     }
-    SectionTitle("APP USAGE")
+    SectionTitle("APP USAGE", "Browser totals include home-page and website time. Website rows below are a breakdown, not extra time.")
     val totals = UsageTracker.topAppsToday(activity, 20)
     if (totals.isEmpty()) EmptyCard("No completed app sessions today", "Usage totals will appear after tracked sessions are closed.")
+    val browserBreakdown = UsageTracker.browserBreakdownToday(activity)
     else totals.forEach { item ->
         AtelierCard(compact = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     AText(item.label, size = 13, color = c.ink, weight = FontWeight.SemiBold)
-                    AText("${item.launches} sessions", size = 9, color = c.muted)
+                    AText("${item.launches} sessions · combined app usage", size = 9, color = c.muted)
                 }
                 AText(formatDuration(item.durationMs), size = 12, color = c.accent, family = Technical, weight = FontWeight.Bold)
+            }
+            browserBreakdown[item.label].orEmpty().forEach { site ->
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AText("↳ ${site.label}", modifier = Modifier.weight(1f), size = 10, color = c.muted)
+                    AText(formatDuration(site.durationMs), size = 10, color = c.ink2, family = Technical)
+                }
             }
         }
     }
