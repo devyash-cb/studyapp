@@ -113,13 +113,18 @@ object StudyIntelligenceEngine {
         val keys=listOf("chapters","exams","availability","rollovers","subtopics")
         val validated=keys.associateWith{k->root.optJSONArray(k)?:JSONArray()}
         require(validated.values.sumOf{it.length()}<=12000){"Backup is too large."}
+        val restRaw=schedule.optString("restSlots","[]")
+        JSONArray(restRaw)
+        // PlannerStore performs the full task-field validation before any Study Setup
+        // collections are replaced. Existing planner records are retained and merged.
+        val imported=PlannerStore.importJson(c,planner.toString())
         val prefs=c.getSharedPreferences("vigil_study_planning_plus",0).edit()
-        keys.forEach{k->prefs.putString(if(k=="subtopics")"subtopics" else k,validated.getValue(k).toString())}
+        keys.forEach{k->prefs.putString(k,validated.getValue(k).toString())}
         prefs.putString("last_rollover",root.optString("lastRollover","")).apply()
         c.getSharedPreferences("vigil_study_schedule",0).edit()
             .putInt("sleep_start",start).putInt("sleep_end",end)
-            .putString("rest_slots",schedule.optString("restSlots","[]"))
+            .putString("rest_slots",restRaw)
             .putBoolean("coaching_plan",schedule.optBoolean("coachingPlan",false)).apply()
-        return PlannerStore.importJson(c,planner.toString())
+        return imported
     }
 }
