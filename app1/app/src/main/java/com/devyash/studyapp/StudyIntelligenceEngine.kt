@@ -126,7 +126,7 @@ object StudyIntelligenceEngine {
         require(start in 0..1439&&end in 0..1439&&start!=end){"Invalid sleep interval."}
         val coachingDaysRaw = schedule.optString("coachingDays", "")
         val coachingDayTokens = coachingDaysRaw.split(',').filter { it.isNotBlank() }
-        require(coachingDaysRaw.isBlank() || coachingDayTokens.all { it.toIntOrNull() in 1..7 }) { "Invalid coaching days." }
+        require(coachingDaysRaw.isBlank() || coachingDayTokens.all { token -> token.toIntOrNull()?.let { it in 1..7 } == true }) { "Invalid coaching days." }
         val coachingStart = schedule.optInt("coachingStart", 960)
         val coachingEnd = schedule.optInt("coachingEnd", 1080)
         require(coachingDaysRaw.isBlank() || coachingStart in 0..1439 && coachingEnd in 1..1440 && coachingStart < coachingEnd) { "Invalid coaching time range." }
