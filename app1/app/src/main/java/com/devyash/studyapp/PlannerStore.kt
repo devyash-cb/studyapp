@@ -110,6 +110,8 @@ object PlannerStore {
                 chapter = item.optString("chapter").take(100),
                 category = category, plannedDate = date, plannedMinutes = minutes,
                 priority = priority, status = status, notes = item.optString("notes").take(1000),
+                testScore = if (item.isNull("testScore")) null else item.optDouble("testScore"),
+                testMaximum = if (item.isNull("testMaximum")) null else item.optDouble("testMaximum"),
                 plannedStartMinute = startMinute
             )
         }
@@ -126,6 +128,8 @@ object PlannerStore {
                 .put("chapter", task.chapter).put("category", task.category)
                 .put("plannedDate", task.plannedDate).put("plannedMinutes", task.plannedMinutes)
                 .put("priority", task.priority).put("status", task.status).put("notes", task.notes)
+                .put("testScore", task.testScore ?: JSONObject.NULL)
+                .put("testMaximum", task.testMaximum ?: JSONObject.NULL)
                 .put("plannedStartMinute", task.plannedStartMinute ?: JSONObject.NULL))
         }
         return root.put("tasks", tasks).toString(2)
