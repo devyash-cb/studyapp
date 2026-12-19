@@ -320,7 +320,7 @@ fun VigilAtelierApp(
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
                     AText("VIGIL", size = 12, color = c.ink, weight = FontWeight.Bold, tracking = 1.2f)
-                    AText("ATELIER  /  LOCAL FOCUS", size = 8, color = c.muted, family = Technical, tracking = .6f)
+                    AText("FOCUS SYSTEM  /  STUDY", size = 8, color = c.muted, family = Technical, tracking = .6f)
                 }
                 Box(
                     Modifier.size(39.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
@@ -334,6 +334,14 @@ fun VigilAtelierApp(
                             }
                         }
                     }
+                }
+                Spacer(Modifier.width(7.dp))
+                Box(
+                    Modifier.size(39.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
+                        .border(1.dp, c.borderStrong, RoundedCornerShape(12.dp))
+                        .clickable { activity.navigateTo("Settings") }, contentAlignment = Alignment.Center
+                ) {
+                    AText("⚙", size = 19, color = c.ink)
                 }
             }
             Spacer(Modifier.height(11.dp))
