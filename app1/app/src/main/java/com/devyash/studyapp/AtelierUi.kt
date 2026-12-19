@@ -131,7 +131,7 @@ fun VigilAtelierTheme(dark: Boolean, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalAtelier provides palette) { content() }
 }
 
-private val Editorial = FontFamily.Serif
+private val Editorial = FontFamily.SansSerif
 private val Interface = FontFamily.SansSerif
 private val Technical = FontFamily.Monospace
 
