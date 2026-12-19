@@ -1,6 +1,9 @@
 package com.devyash.studyapp
 
+import android.content.Intent
+
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +24,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -40,6 +44,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import android.os.SystemClock
 import kotlinx.coroutines.delay
 import android.webkit.WebView
+import androidx.core.graphics.drawable.toBitmap
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -57,38 +62,79 @@ private data class AtelierPalette(
     val dockBorder: Color, val dockMuted: Color
 )
 
-private val Paper = AtelierPalette(
-    bg = Color(0xFFF4EFE6), surface = Color(0xFFFFFDF9), surface2 = Color(0xFFEAE3D5),
-    elevated = Color(0xFFFFFFFF), ink = Color(0xFF1A1612), ink2 = Color(0xFF4B433A),
-    muted = Color(0xFF7A7064), border = Color(0xFFDDD4C5), borderStrong = Color(0xFFC5B9A5),
-    accent = Color(0xFFC4452B), accentLip = Color(0xFF8E2E1A), accentSoft = Color(0xFFF9E6E1),
-    sage = Color(0xFF2A6448), sageSoft = Color(0xFFE3EFE8), ochre = Color(0xFFB07414),
-    ochreSoft = Color(0xFFF8EED8), amber = Color(0xFFB85A1C), crimson = Color(0xFF9E2A2B),
-    crimsonSoft = Color(0xFFF6E2E2), dock = Color(0xFF1A1612), dockBorder = Color(0xFF2C251E),
-    dockMuted = Color(0xFF9B9082)
+private val Obsidian = AtelierPalette(
+    bg = Color(0xFF0B0E14), surface = Color(0xFF161C29), surface2 = Color(0xFF1D2536),
+    elevated = Color(0xFF121722), ink = Color(0xFFF1F5F9), ink2 = Color(0xFF94A3B8),
+    muted = Color(0xFF64748B), border = Color(0xFF293142), borderStrong = Color(0xFF414B5D),
+    accent = Color(0xFF6366F1), accentLip = Color(0xFF4547B5), accentSoft = Color(0xFF252744),
+    sage = Color(0xFF10B981), sageSoft = Color(0xFF18372F), ochre = Color(0xFFF59E0B),
+    ochreSoft = Color(0xFF382D1A), amber = Color(0xFFF59E0B), crimson = Color(0xFFEF4444),
+    crimsonSoft = Color(0xFF3B2028), dock = Color(0xFF111622), dockBorder = Color(0xFF30394A),
+    dockMuted = Color(0xFF94A3B8)
 )
 
-private val Espresso = AtelierPalette(
-    bg = Color(0xFF13100D), surface = Color(0xFF1D1814), surface2 = Color(0xFF27201A),
-    elevated = Color(0xFF2E261F), ink = Color(0xFFF3EDE2), ink2 = Color(0xFFC9BFAE),
-    muted = Color(0xFF918575), border = Color(0xFF322A22), borderStrong = Color(0xFF493D31),
-    accent = Color(0xFFE46B50), accentLip = Color(0xFF9F3D27), accentSoft = Color(0xFF341F1A),
-    sage = Color(0xFF58A881), sageSoft = Color(0xFF1A2E24), ochre = Color(0xFFE0A33E),
-    ochreSoft = Color(0xFF312615), amber = Color(0xFFE08444), crimson = Color(0xFFDC5B5C),
-    crimsonSoft = Color(0xFF331B1B), dock = Color(0xFF261F19), dockBorder = Color(0xFF42372C),
-    dockMuted = Color(0xFF8E8273)
+private val Paper = AtelierPalette(
+    bg = Color(0xFFF6F3EC), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFEFEAE0),
+    elevated = Color(0xFFFCFAF5), ink = Color(0xFF1C1917), ink2 = Color(0xFF57534E),
+    muted = Color(0xFF78716C), border = Color(0xFFE5DED2), borderStrong = Color(0xFFC8BFAF),
+    accent = Color(0xFFB45309), accentLip = Color(0xFF85400A), accentSoft = Color(0xFFF5E9D8),
+    sage = Color(0xFF15803D), sageSoft = Color(0xFFE5F1E7), ochre = Color(0xFFC2410C),
+    ochreSoft = Color(0xFFF7E8DC), amber = Color(0xFFC2410C), crimson = Color(0xFFB91C1C),
+    crimsonSoft = Color(0xFFF6E2E2), dock = Color(0xFFFFFDF9), dockBorder = Color(0xFFE5DED2),
+    dockMuted = Color(0xFF78716C)
+)
+
+private val Nordic = AtelierPalette(
+    bg = Color(0xFFEDF2F7), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFE2E8F0),
+    elevated = Color(0xFFF7FAFC), ink = Color(0xFF0F172A), ink2 = Color(0xFF475569),
+    muted = Color(0xFF64748B), border = Color(0xFFDCE4ED), borderStrong = Color(0xFFB9C8D8),
+    accent = Color(0xFF0284C7), accentLip = Color(0xFF075985), accentSoft = Color(0xFFDCEFFA),
+    sage = Color(0xFF0D9488), sageSoft = Color(0xFFDDF3F0), ochre = Color(0xFFD97706),
+    ochreSoft = Color(0xFFFAEBD2), amber = Color(0xFFD97706), crimson = Color(0xFFDC2626),
+    crimsonSoft = Color(0xFFFCE4E4), dock = Color(0xFFFFFFFF), dockBorder = Color(0xFFDCE4ED),
+    dockMuted = Color(0xFF64748B)
+)
+
+private val Matcha = AtelierPalette(
+    bg = Color(0xFF0F1713), surface = Color(0xFF1A2921), surface2 = Color(0xFF22352B),
+    elevated = Color(0xFF15211B), ink = Color(0xFFECFDF5), ink2 = Color(0xFF9CC4AE),
+    muted = Color(0xFF6B967F), border = Color(0xFF2D4236), borderStrong = Color(0xFF456451),
+    accent = Color(0xFF34D399), accentLip = Color(0xFF16845F), accentSoft = Color(0xFF1C3D31),
+    sage = Color(0xFF4ADE80), sageSoft = Color(0xFF1B3B29), ochre = Color(0xFFFBBF24),
+    ochreSoft = Color(0xFF3B321C), amber = Color(0xFFFBBF24), crimson = Color(0xFFF87171),
+    crimsonSoft = Color(0xFF422326), dock = Color(0xFF131F19), dockBorder = Color(0xFF31483A),
+    dockMuted = Color(0xFF9CC4AE)
+)
+
+private val EInk = AtelierPalette(
+    bg = Color(0xFFF8F8F8), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFEDEDED),
+    elevated = Color(0xFFFFFFFF), ink = Color(0xFF111111), ink2 = Color(0xFF404040),
+    muted = Color(0xFF666666), border = Color(0xFFD0D0D0), borderStrong = Color(0xFF777777),
+    accent = Color(0xFF111111), accentLip = Color(0xFF333333), accentSoft = Color(0xFFE8E8E8),
+    sage = Color(0xFF111111), sageSoft = Color(0xFFE8E8E8), ochre = Color(0xFF262626),
+    ochreSoft = Color(0xFFE8E8E8), amber = Color(0xFF262626), crimson = Color(0xFF111111),
+    crimsonSoft = Color(0xFFE8E8E8), dock = Color(0xFFFFFFFF), dockBorder = Color(0xFFBBBBBB),
+    dockMuted = Color(0xFF555555)
 )
 
 private val LocalAtelier = staticCompositionLocalOf { Paper }
 
 @Composable
 fun VigilAtelierTheme(dark: Boolean, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalAtelier provides if (dark) Espresso else Paper) {
-        content()
+    val context = LocalContext.current
+    val savedTheme = context.getSharedPreferences("vigil_appearance", 0)
+        .getString("theme", if (dark) "obsidian" else "paper").orEmpty()
+    val palette = when (savedTheme) {
+        "obsidian" -> Obsidian
+        "nordic" -> Nordic
+        "matcha" -> Matcha
+        "eink" -> EInk
+        else -> Paper
     }
+    CompositionLocalProvider(LocalAtelier provides palette) { content() }
 }
 
-private val Editorial = FontFamily.Serif
+private val Editorial = FontFamily.SansSerif
 private val Interface = FontFamily.SansSerif
 private val Technical = FontFamily.Monospace
 
@@ -258,10 +304,11 @@ fun VigilAtelierApp(
     darkTheme: Boolean,
     revision: Int,
     onNavigate: (String) -> Unit,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    onSelectTheme: (String) -> Unit
 ) {
     val c = LocalAtelier.current
-    var hubOpen by remember { mutableStateOf(false) }
+    var themeOpen by remember { mutableStateOf(false) }
     var taskDialog by remember { mutableStateOf(false) }
     var marksTask by remember { mutableStateOf<StudyTask?>(null) }
     var deleteTask by remember { mutableStateOf<StudyTask?>(null) }
@@ -270,55 +317,44 @@ fun VigilAtelierApp(
     var tierDialog by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        Column(Modifier.padding(start = 19.dp, end = 19.dp, top = 10.dp, bottom = 7.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(31.dp).clip(RoundedCornerShape(9.dp)).background(c.ink), contentAlignment = Alignment.Center) {
-                    AText("V", size = 18, color = c.bg, family = Editorial, weight = FontWeight.Bold)
-                }
-                Spacer(Modifier.width(9.dp))
-                Column(Modifier.weight(1f)) {
-                    AText("VIGIL", size = 12, color = c.ink, weight = FontWeight.Bold, tracking = 1.2f)
-                    AText("ATELIER  /  LOCAL FOCUS", size = 8, color = c.muted, family = Technical, tracking = .6f)
-                }
-                Box(
-                    Modifier.size(39.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
-                        .border(1.dp, c.borderStrong, RoundedCornerShape(12.dp))
-                        .clickable { hubOpen = true }, contentAlignment = Alignment.Center
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        repeat(2) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                repeat(2) { Box(Modifier.size(5.dp).clip(CircleShape).background(c.accent)) }
-                            }
-                        }
-                    }
-                }
+        Row(
+            Modifier.fillMaxWidth().background(c.elevated)
+                .border(width = 0.5.dp, color = c.border)
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.ink),
+                contentAlignment = Alignment.Center
+            ) { AText("V", size = 19, color = c.bg, family = Editorial, weight = FontWeight.Bold) }
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                AText("VIGIL", size = 12, color = c.ink, weight = FontWeight.Bold, tracking = 1.3f)
+                AText("FOCUS SYSTEM  /  STUDY", size = 8, color = c.muted, family = Technical, tracking = .6f)
             }
-            Spacer(Modifier.height(11.dp))
-            AText(
-                when (page) { "Dashboard" -> "Today"; "Planner" -> "Planner"; "Focus" -> "Focus"; "Reports" -> "Reports"; "AI Studio" -> "AI Studio"; "Study Setup" -> "Study Setup"; "Study Intelligence" -> "Study Intelligence"; "Settings" -> "Settings"; else -> "Controls" },
-                size = 30, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, tracking = -.6f
-            )
-            AText(
-                when (page) {
-                    "Dashboard" -> "Your study desk, kept deliberately clear."
-                    "Planner" -> "A considered plan for the work ahead."
-                    "Focus" -> "Protect your attention, one block at a time."
-                    "Reports" -> "A local record of how the day unfolded."
-                    "AI Studio" -> "Prepare context. You decide what leaves the device."
-                    "Study Setup" -> "Track chapters, exams, availability, test trends and reminders."
-                    "Study Intelligence" -> "Review weekly progress, chapter performance and timetable drafts."
-                    "Settings" -> "Configure your profile, providers and study environment."
-                    else -> "Shape the boundaries around your study time."
-                }, size = 11, color = c.muted
-            )
+            Box {
+                Box(
+                    Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(c.surface)
+                        .border(1.dp, c.borderStrong, RoundedCornerShape(11.dp))
+                        .clickable { themeOpen = !themeOpen },
+                    contentAlignment = Alignment.Center
+                ) { AText("◐", size = 20, color = c.accent, weight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(c.surface)
+                    .border(1.dp, c.borderStrong, RoundedCornerShape(11.dp))
+                    .clickable { onNavigate("Settings") },
+                contentAlignment = Alignment.Center
+            ) { AText("⚙", size = 19, color = c.ink) }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 15.dp, bottom = 104.dp)
             ) {
+                VigilPageHero(page, activity)
                 when (page) {
                     "Dashboard" -> DashboardScreen(activity)
                     "Planner" -> PlannerScreen(
@@ -333,36 +369,30 @@ fun VigilAtelierApp(
                     "AI Studio" -> AiStudioScreen(activity)
                     "Study Setup" -> StudyPlanningPlusScreen(activity)
                     "Study Intelligence" -> StudyIntelligenceScreen(activity)
-                    else -> ControlsScreen(
+                    "Shield" -> ControlsScreen(
                         activity,
                         onDate = { dateDialog = true },
                         onTiers = { tierDialog = true },
                         onSite = { siteDialog = true },
                         onTheme = onToggleTheme
                     )
+                    "Settings" -> SettingsScreen(activity, onDate = { dateDialog = true })
+                    else -> DashboardScreen(activity)
                 }
             }
         }
 
-        BottomNavigation(page = page, onNavigate = onNavigate, onHub = { hubOpen = true }, onOrb = {
-            when (page) {
-                "Dashboard" -> activity.openBrowser()
-                "Planner" -> taskDialog = true
-                "Focus" -> activity.showNotice("Use the timer controls on this screen.")
-                "Reports" -> activity.copyText("Vigil usage summary", UsageTracker.aiReadySummaryToday(activity))
-                "AI Studio" -> onNavigate("Dashboard")
-                else -> onNavigate("Dashboard")
-            }
-        })
+        BottomNavigation(page = page, onNavigate = onNavigate)
     }
 
-    if (hubOpen) HubSheet(
-        darkTheme = darkTheme,
-        onClose = { hubOpen = false },
-        onTheme = onToggleTheme,
-        onNavigate = { target -> hubOpen = false; onNavigate(target) },
-        onBrowser = { hubOpen = false; activity.openBrowser() }
-    )
+    if (themeOpen) {
+        ThemePopover(
+            selectedTheme = LocalContext.current.getSharedPreferences("vigil_appearance", 0)
+                .getString("theme", if (darkTheme) "obsidian" else "paper").orEmpty(),
+            onDismiss = { themeOpen = false },
+            onSelectTheme = { selected -> themeOpen = false; onSelectTheme(selected) }
+        )
+    }
     if (taskDialog) TaskEditorDialog(
         onDismiss = { taskDialog = false },
         onSave = { activity.addTask(it); taskDialog = false }
@@ -391,47 +421,164 @@ fun VigilAtelierApp(
         onDismiss = { siteDialog = false },
         onSave = { domain, name -> activity.addBlockedSite(domain, name); siteDialog = false }
     )
-    if (tierDialog) TierDialog(
-        activity = activity,
-        onDismiss = { tierDialog = false }
-    )
+    if (tierDialog) TierDialog(activity = activity, onDismiss = { tierDialog = false })
 }
 
 @Composable
-private fun BottomNavigation(page: String, onNavigate: (String) -> Unit, onHub: () -> Unit, onOrb: () -> Unit) {
+private fun VigilPageHero(page: String, activity: MainActivity) {
     val c = LocalAtelier.current
-    val items = listOf("Dashboard" to "Desk", "Planner" to "Plan", "Focus" to "Focus", "Reports" to "Log")
-    Row(
-        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 17.dp, top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val title = when (page) {
+        "Dashboard" -> "Today"
+        "Planner" -> "Study Plans & Syllabus"
+        "AI Studio" -> "AI Coach"
+        "Shield" -> "Shield And Focus Guard"
+        "Reports" -> "Reports"
+        "Settings" -> "Settings"
+        "Focus" -> "Focus"
+        "Study Setup" -> "Study Setup"
+        "Study Intelligence" -> "Study Intelligence"
+        else -> "Today"
+    }
+    val subtitle = when (page) {
+        "Dashboard" -> "Your day, your focus, your next task."
+        "Planner" -> "Plan tasks, manage chapters and move syllabus forward."
+        "AI Studio" -> "Planning, analysis and coaching—with review before sending."
+        "Shield" -> ""
+        "Reports" -> "A clear record of focus, activity and progress."
+        "Settings" -> "Personalise VIGIL and configure your study environment."
+        "Focus" -> "Protect your attention, one block at a time."
+        "Study Setup" -> "Your syllabus, exams and study availability."
+        "Study Intelligence" -> "Review progress and make better study decisions."
+        else -> ""
+    }
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        AText(
+            if (page == "Dashboard") "Today · ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date())}" else title,
+            size = 27, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, tracking = -.55f
+        )
+        if (subtitle.isNotBlank()) {
+            Spacer(Modifier.height(3.dp))
+            AText(subtitle, size = 11, color = c.muted)
+        }
+        if (page == "Dashboard") {
+            Spacer(Modifier.height(11.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                VigilMetricPill("EFFICIENCY", "100%", Modifier.weight(1f))
+                VigilMetricPill("TOTAL TODAY", formatDuration(UsageTracker.todayAppDuration(activity)), Modifier.weight(1f))
+                VigilMetricPill("FOCUS SCORE", "100", Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun VigilMetricPill(label: String, value: String, modifier: Modifier = Modifier) {
+    val c = LocalAtelier.current
+    Column(
+        modifier.background(c.surface, RoundedCornerShape(11.dp))
+            .border(1.dp, c.border, RoundedCornerShape(11.dp)).padding(horizontal = 9.dp, vertical = 8.dp)
     ) {
+        AText(label, size = 7, color = c.muted, family = Technical, weight = FontWeight.Bold, tracking = .35f)
+        Spacer(Modifier.height(3.dp))
+        AText(value, size = 13, color = c.ink, family = Technical, weight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ThemePopover(selectedTheme: String, onDismiss: () -> Unit, onSelectTheme: (String) -> Unit) {
+    val c = LocalAtelier.current
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().clickable { onDismiss() })
+        Column(
+            Modifier.align(Alignment.TopEnd).padding(top = 58.dp, end = 14.dp)
+                .widthIn(max = 330.dp).fillMaxWidth(.86f)
+                .shadow(18.dp, RoundedCornerShape(17.dp))
+                .background(c.elevated, RoundedCornerShape(17.dp))
+                .border(1.dp, c.borderStrong, RoundedCornerShape(17.dp))
+                .clickable { }.padding(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AText("APPEARANCE", modifier = Modifier.weight(1f), size = 10, color = c.muted, family = Technical, weight = FontWeight.Bold, tracking = .8f)
+                AText("5 THEMES", size = 8, color = c.muted, family = Technical)
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeOption("Obsidian", "obsidian", selectedTheme == "obsidian", Modifier.weight(1f)) { onSelectTheme("obsidian") }
+                ThemeOption("Paper", "paper", selectedTheme == "paper", Modifier.weight(1f)) { onSelectTheme("paper") }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeOption("Nordic", "nordic", selectedTheme == "nordic", Modifier.weight(1f)) { onSelectTheme("nordic") }
+                ThemeOption("Matcha", "matcha", selectedTheme == "matcha", Modifier.weight(1f)) { onSelectTheme("matcha") }
+            }
+            Spacer(Modifier.height(8.dp))
+            ThemeOption("E-Ink", "eink", selectedTheme == "eink", Modifier.fillMaxWidth()) { onSelectTheme("eink") }
+        }
+    }
+}
+
+@Composable
+private fun BottomNavigation(page: String, onNavigate: (String) -> Unit) {
+    val c = LocalAtelier.current
+    val items = listOf(
+        Triple("AI Studio", "AI Coach", "✦"),
+        Triple("Planner", "Plan", "▦"),
+        Triple("Dashboard", "Today", "☼"),
+        Triple("Shield", "Shield", "◈"),
+        Triple("Reports", "Reports", "▤")
+    )
+    Box(Modifier.fillMaxWidth().height(78.dp)) {
+        Canvas(Modifier.fillMaxSize()) {
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, 14.dp.toPx())
+                lineTo(size.width * .34f, 14.dp.toPx())
+                cubicTo(size.width * .405f, 14.dp.toPx(), size.width * .395f, 53.dp.toPx(), size.width * .5f, 53.dp.toPx())
+                cubicTo(size.width * .605f, 53.dp.toPx(), size.width * .595f, 14.dp.toPx(), size.width * .66f, 14.dp.toPx())
+                lineTo(size.width, 14.dp.toPx())
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(path, c.dock)
+            val edge = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, 14.dp.toPx())
+                lineTo(size.width * .34f, 14.dp.toPx())
+                cubicTo(size.width * .405f, 14.dp.toPx(), size.width * .395f, 53.dp.toPx(), size.width * .5f, 53.dp.toPx())
+                cubicTo(size.width * .605f, 53.dp.toPx(), size.width * .595f, 14.dp.toPx(), size.width * .66f, 14.dp.toPx())
+                lineTo(size.width, 14.dp.toPx())
+            }
+            drawPath(edge, c.dockBorder, style = Stroke(width = 1.dp.toPx()))
+        }
         Row(
-            Modifier.weight(1f).height(61.dp).shadow(12.dp, CircleShape)
-                .background(c.dock, CircleShape).border(1.dp, c.dockBorder, CircleShape).padding(5.dp),
+            Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 13.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEachIndexed { index, item ->
                 val active = page == item.first
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
-                        .background(if (active) c.surface2 else Color.Transparent)
-                        .clickable { onNavigate(item.first) }.padding(vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    AText(listOf("⌂", "▦", "◉", "▤")[index], size = 17, color = if (active) c.accent else c.dockMuted, weight = FontWeight.SemiBold)
-                    AText(item.second, size = 9, color = if (active) c.ink else c.dockMuted, weight = if (active) FontWeight.Bold else FontWeight.Medium)
+                if (index == 2) {
+                    Box(Modifier.weight(1.15f), contentAlignment = Alignment.TopCenter) {
+                        Column(
+                            Modifier.offset(y = (-17).dp).size(57.dp).shadow(10.dp, CircleShape)
+                                .background(c.accentLip, CircleShape).padding(3.dp)
+                                .background(c.accent, CircleShape).clickable { onNavigate(item.first) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            AText("☼", size = 22, color = Color.White, weight = FontWeight.Bold)
+                            AText("TODAY", size = 7, color = Color.White, family = Technical, weight = FontWeight.Bold, tracking = .4f)
+                        }
+                    }
+                } else {
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp))
+                            .clickable { onNavigate(item.first) }.padding(top = 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        AText(item.third, size = 18, color = if (active) c.accent else c.dockMuted, weight = FontWeight.SemiBold)
+                        AText(item.second, size = 9, color = if (active) c.ink else c.dockMuted, weight = if (active) FontWeight.Bold else FontWeight.Medium)
+                    }
                 }
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier.size(60.dp).shadow(9.dp, RoundedCornerShape(20.dp))
-                .background(c.accentLip, RoundedCornerShape(20.dp)).clickable { onOrb() }.padding(bottom = 3.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(Modifier.fillMaxSize().background(c.accent, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
-                AText("+", size = 31, color = Color(0xFFFFFDF9), weight = FontWeight.Light)
             }
         }
     }
@@ -440,8 +587,10 @@ private fun BottomNavigation(page: String, onNavigate: (String) -> Unit, onHub: 
 @Composable
 private fun HubSheet(
     darkTheme: Boolean,
+    selectedTheme: String,
     onClose: () -> Unit,
     onTheme: () -> Unit,
+    onSelectTheme: (String) -> Unit,
     onNavigate: (String) -> Unit,
     onBrowser: () -> Unit
 ) {
@@ -454,7 +603,16 @@ private fun HubSheet(
         HubRow("Study Intelligence", "Weekly report, chapter analytics, adaptive timetable and backup") { onNavigate("Study Intelligence") }
         HubRow("Settings & controls", "Profile, AI providers, theme, tiers and restrictions") { onNavigate("Settings") }
         HubRow("Study Browser", "Open the approved study web space") { onBrowser() }
-        HubRow(if (darkTheme) "Switch to Paper" else "Switch to Espresso", "Change the Atelier palette", onTheme)
+        SectionTitle("APPEARANCE", "Choose one of the five prototype palettes.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemeOption("Obsidian", "obsidian", selectedTheme == "obsidian", Modifier.weight(1f)) { onSelectTheme("obsidian") }
+            ThemeOption("Paper", "paper", selectedTheme == "paper", Modifier.weight(1f)) { onSelectTheme("paper") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemeOption("Nordic", "nordic", selectedTheme == "nordic", Modifier.weight(1f)) { onSelectTheme("nordic") }
+            ThemeOption("Matcha", "matcha", selectedTheme == "matcha", Modifier.weight(1f)) { onSelectTheme("matcha") }
+        }
+        ThemeOption("E-Ink", "eink", selectedTheme == "eink", Modifier.fillMaxWidth()) { onSelectTheme("eink") }
         Spacer(Modifier.height(8.dp))
         AtelierButton("Close hub", primary = true, onClick = onClose)
     }
@@ -539,6 +697,41 @@ private fun DashboardScreen(activity: MainActivity) {
         QuickTile("Study Browser", "Approved study websites", Modifier.weight(1f)) { activity.openBrowser() }
         Spacer(Modifier.width(9.dp))
         QuickTile("App tiers", "Free · Tier 1 · Tier 2 · Tier 3", Modifier.weight(1f)) { activity.navigateTo("Settings") }
+    }
+
+    val queueTasks = PlannerStore.all(activity).filter {
+        it.plannedDate.isBlank() || it.plannedDate == StudyPlanningStore.today()
+    }
+    val queuePending = queueTasks.filter { it.status != "completed" }
+        .sortedWith(compareByDescending<StudyTask> { it.priority }.thenBy { it.createdAt }).take(5)
+    val queueDone = queueTasks.filter { it.status == "completed" }
+        .sortedByDescending { it.createdAt }.take(2)
+    SectionTitle("TODAY'S QUEUE", "${queuePending.size} priority tasks · ${queueDone.size} recently completed")
+    if (queuePending.isEmpty() && queueDone.isEmpty()) {
+        EmptyCard("Your queue is clear", "Add a task in Plan and it will appear here.")
+        AtelierButton("Open Plan", accent = true) { activity.navigateTo("Planner") }
+    } else {
+        queuePending.forEach { task ->
+            AtelierCard(compact = true) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText(task.title, size = 13, color = c.ink, weight = FontWeight.SemiBold)
+                        AText("${task.subject.ifBlank { "General" }} · ${task.plannedMinutes} min · Priority ${task.priority}", size = 10, color = c.muted)
+                    }
+                    AtelierButton("Done", modifier = Modifier.width(72.dp), compact = true, accent = true) {
+                        activity.updateTask(task.copy(status = "completed"))
+                    }
+                }
+            }
+        }
+        queueDone.forEach { task ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                AtelierStamp("Done", "sage")
+                Spacer(Modifier.width(8.dp))
+                AText(task.title, size = 11, color = c.muted, maxLines = 1, modifier = Modifier.weight(1f))
+            }
+        }
+        AtelierButton("View full plan", modifier = Modifier.fillMaxWidth(), onClick = { activity.navigateTo("Planner") })
     }
 
     SectionTitle("TOP APPS TODAY")
@@ -629,6 +822,13 @@ private fun PlannerScreen(
 ) {
     val c = LocalAtelier.current
     val tasks = PlannerStore.all(activity)
+    val today = StudyPlanningStore.today()
+    var horizon by remember { mutableStateOf("Today") }
+    val visibleTasks = when (horizon) {
+        "Past" -> tasks.filter { it.plannedDate.isNotBlank() && it.plannedDate < today }
+        "Future" -> tasks.filter { it.plannedDate.isNotBlank() && it.plannedDate > today }
+        else -> tasks.filter { it.plannedDate.isBlank() || it.plannedDate == today }
+    }
     val pending = tasks.count { it.status != "completed" }
     val completed = tasks.count { it.status == "completed" }
     val total = tasks.size.coerceAtLeast(1)
@@ -660,9 +860,16 @@ private fun PlannerScreen(
         }
     }
 
-    ScheduleProtectionCard(activity)
-    SectionTitle("BACKLOG", "Tasks stay on this device until you choose to export them.")
-    if (tasks.isEmpty()) {
+    SectionTitle("TASK HORIZON", "Past work is preserved; move unfinished items forward instead of deleting history.")
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+        listOf("Past", "Today", "Future").forEach { tab ->
+            AtelierButton(tab, modifier = Modifier.weight(1f), compact = true,
+                accent = horizon == tab, onClick = { horizon = tab })
+        }
+    }
+    SectionTitle(when (horizon) { "Past" -> "PAST TASKS"; "Future" -> "UPCOMING TASKS"; else -> "TODAY'S TASKS" },
+        "${visibleTasks.size} tasks in this date range")
+    if (visibleTasks.isEmpty()) {
         EmptyCard("Your planner is ready", "Start with one concrete task. Organise it by subject, chapter and activity.")
         AtelierButton("Add your first task", accent = true, onClick = onAdd)
     } else {
@@ -671,16 +878,31 @@ private fun PlannerScreen(
             "short_notes" to "Short notes", "revision" to "Revision", "test" to "Tests",
             "analysis" to "Test analysis", "assignment" to "Assignments", "other" to "Other"
         )
-        tasks.groupBy { it.category }.forEach { (category, grouped) ->
+        visibleTasks.groupBy { it.category }.forEach { (category, grouped) ->
             SectionTitle(labels[category] ?: category.replace('_', ' ').uppercase(), "${grouped.size} task${if (grouped.size == 1) "" else "s"}")
             grouped.forEach { task ->
                 TaskCard(task, onStatus = {
-                    val next = when (task.status) { "pending" -> "in_progress"; "in_progress" -> "completed"; else -> "pending" }
-                    activity.updateTask(task.copy(status = next))
-                }, onMarks = { onMarks(task) }, onDelete = { onDelete(task) })
+                    if (horizon == "Past") {
+                        activity.showNotice("Past task history is read-only. Move unfinished work to Today first.")
+                    } else {
+                        val next = when (task.status) { "pending" -> "in_progress"; "in_progress" -> "completed"; else -> "pending" }
+                        activity.updateTask(task.copy(status = next))
+                    }
+                }, onMarks = { onMarks(task) }, onDelete = {
+                    if (horizon == "Past") activity.showNotice("Past tasks cannot be deleted.")
+                    else onDelete(task)
+                })
+                if (horizon != "Today" && task.status != "completed") {
+                    AtelierButton("→ Move to Today", compact = true, onClick = {
+                        activity.updateTask(task.copy(plannedDate = today))
+                        activity.showNotice("Task moved to Today.")
+                    })
+                }
             }
         }
     }
+    BacklogHub(activity)
+
     SectionTitle("PLANNER DATA")
     AtelierCard(compact = true) {
         AText("Version 1 JSON contract", size = 14, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
@@ -986,7 +1208,7 @@ private fun ReportsScreen(activity: MainActivity) {
     AtelierCard {
         AtelierStamp("Usage overview", "accent")
         AText("Your activity, recorded on this device.", size = 21, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-        AText("Sessions are stored locally. Nothing is sent to an AI service in this version.", size = 11, color = c.muted)
+        AText("Usage sessions stay local unless you explicitly review and send an AI request. Generated outputs are saved on this device.", size = 11, color = c.muted)
         Spacer(Modifier.height(8.dp))
         AtelierButton("Copy today's summary", primary = true, onClick = { activity.copyText("Vigil usage summary", UsageTracker.aiReadySummaryToday(activity)) })
     }
@@ -1033,6 +1255,23 @@ private fun ReportsScreen(activity: MainActivity) {
         AText(String.format(Locale.getDefault(), "%.1f%% completion · %d overdue · %d rollovers", weekly.completionPercent, weekly.overdue, weekly.rollovers), size = 10, color = c.muted)
         weekly.subjectMinutes.forEach { (subject, minutes) -> AText(subject + " · " + minutes + " completed planned minutes", size = 10, color = c.ink2) }
     }
+    SectionTitle("AI REPORT HISTORY", "Generated results are stored locally for later review.")
+    val savedReports = AiReportHistory.recent(activity, 10)
+    if (savedReports.isEmpty()) EmptyCard("No saved AI reports yet", "Generated AI outputs will appear here after you review and send a request.")
+    else savedReports.forEach { report ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(report.title, size = 13, color = c.ink, weight = FontWeight.SemiBold)
+                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(report.createdAt)), size = 9, color = c.muted)
+                }
+                AText("Copy", size = 10, color = c.accent, weight = FontWeight.Bold,
+                    modifier = Modifier.clickable { activity.copyText(report.title, report.body) }.padding(7.dp))
+            }
+            AText(report.body.take(900) + if (report.body.length > 900) "…" else "", size = 10, color = c.ink2)
+        }
+    }
+
     SectionTitle("AI SUMMARY PREVIEW", "Only sessions lasting 3 minutes or longer are included.")
     AtelierCard {
         AText(UsageTracker.aiReadySummaryToday(activity), size = 10, color = c.ink2, family = Technical)
@@ -1071,6 +1310,7 @@ private fun AiStudioScreen(activity: MainActivity) {
                 aiBusy = false
                 result.onSuccess {
                     aiResult = it
+                    AiReportHistory.save(activity, title, it)
                     if (it.trim().startsWith("{") && it.contains("tasks")) {
                         runCatching { AiOutputValidator.parseTaskDraft(it, activity, title.contains("Planner") || title.contains("Weekly Coach"), title.contains("Weekly Coach")) }
                             .onSuccess { draft -> AiDraftApproval.save(activity, draft); aiStatus = "Validated draft ready. Nothing imported; review and approve below." }
@@ -1101,17 +1341,24 @@ private fun AiStudioScreen(activity: MainActivity) {
             AtelierButton("Generate · $title", primary = feature == AiSuiteFeature.PLANNER, onClick = {
                 val workload = when (feature) {
                     AiSuiteFeature.NOTIFICATIONS -> AiWorkload.NOTIFICATION
-                    AiSuiteFeature.PERFORMANCE -> AiWorkload.SUMMARY
+                    AiSuiteFeature.PERFORMANCE -> AiWorkload.COMPLEX_REASONING
                     AiSuiteFeature.WEEKLY_COACH -> AiWorkload.WEEKLY_COACH
-                    else -> AiWorkload.PLANNING
+                    AiSuiteFeature.TEST_ANALYST -> AiWorkload.COMPLEX_REASONING
+                    AiSuiteFeature.ASSISTANT -> AiWorkload.SHORT_TASK
+                    AiSuiteFeature.PLANNER -> AiWorkload.PLANNING
                 }
                 generateWithProvider(title, workload, AiFeaturePrompts.prompt(activity, feature, assistantRequest))
             })
             Spacer(Modifier.height(5.dp))
         }
+        AtelierButton("Generate · Deep Study Assistant (High)", onClick = {
+            generateWithProvider("Deep Study Assistant", AiWorkload.COMPLEX_REASONING,
+                AiFeaturePrompts.prompt(activity, AiSuiteFeature.ASSISTANT, assistantRequest))
+        })
         val draftTasks = AiDraftApproval.pending(activity)
         if (draftTasks.isNotEmpty()) {
             AText("DRAFT · ${draftTasks.size} proposed tasks", size = 14, color = c.ochre, weight = FontWeight.Bold)
+            AText("Approval adds these new tasks only. Existing planner records are not edited or marked complete.", size = 10, color = c.muted)
             draftTasks.take(8).forEach { task ->
                 AText("• ${task.plannedDate.ifBlank { "Unscheduled" }} · ${task.title} · ${task.plannedMinutes}m", size = 10, color = c.ink2)
             }
@@ -1160,7 +1407,7 @@ private fun AiStudioScreen(activity: MainActivity) {
     AtelierCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AText("AI Weekly Coach", modifier = Modifier.weight(1f), size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-            AtelierStamp("TYPE 1 · DEEP")
+            AtelierStamp("HIGH · DEEP REVIEW")
         }
         AText("Reviews the last seven days, app-switching patterns, planned versus recorded activity and next week's realistic improvements.", size = 11, color = c.muted)
         Spacer(Modifier.height(8.dp))
@@ -1170,7 +1417,7 @@ private fun AiStudioScreen(activity: MainActivity) {
             activity.copyText("Vigil weekly coach brief", AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
         })
         Spacer(Modifier.height(7.dp))
-        AtelierButton(if (aiBusy) "Generating…" else "Generate weekly review · Type 1", primary = true, onClick = {
+        AtelierButton(if (aiBusy) "Generating…" else "Generate weekly review · High", primary = true, onClick = {
             generateWithProvider("AI Weekly Coach", AiWorkload.WEEKLY_COACH,
                 AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
         })
@@ -1179,7 +1426,7 @@ private fun AiStudioScreen(activity: MainActivity) {
         AText("Revision priorities + follow-up practice", size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         AText("Ranks revision needs from entered test marks and planner records, then creates a realistic follow-up practice sequence.", size = 11, color = c.muted)
         Spacer(Modifier.height(8.dp))
-        AtelierStamp("TYPE 1 · DEEP REASONING")
+        AtelierStamp("HIGH · DEEP REASONING")
         Spacer(Modifier.height(8.dp))
         AText("REVISION PRIORITIES · PROMPT PREVIEW", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
         PaperSlip(AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
@@ -1191,7 +1438,7 @@ private fun AiStudioScreen(activity: MainActivity) {
             activity.copyText("Vigil revision priorities", AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
         })
         Spacer(Modifier.height(7.dp))
-        AtelierButton("Generate revision priorities · Type 1", primary = true, onClick = {
+        AtelierButton("Generate revision priorities · High", primary = true, onClick = {
             generateWithProvider("Revision priorities", AiWorkload.REVISION_PRIORITIES,
                 AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
         })
@@ -1200,7 +1447,7 @@ private fun AiStudioScreen(activity: MainActivity) {
             activity.copyText("Vigil follow-up practice plan", AiIntegrationShell.followUpPracticePrompt(coachTasks))
         })
         Spacer(Modifier.height(7.dp))
-        AtelierButton("Generate follow-up practice · Type 1", onClick = {
+        AtelierButton("Generate follow-up practice · High", onClick = {
             generateWithProvider("Follow-up practice", AiWorkload.FOLLOW_UP_PRACTICE,
                 AiIntegrationShell.followUpPracticePrompt(coachTasks))
         })
@@ -1238,10 +1485,10 @@ private fun AiStudioScreen(activity: MainActivity) {
     }
     AtelierCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AText("VigilAiProvider · Future slot", modifier = Modifier.weight(1f), size = 14, color = c.ink, family = Technical, weight = FontWeight.SemiBold)
-            AtelierStamp("Not configured")
+            AText("Provider requests", modifier = Modifier.weight(1f), size = 14, color = c.ink, family = Technical, weight = FontWeight.SemiBold)
+            AtelierStamp("User approved")
         }
-        AText("Reserved for an optional opt-in provider, data-review preview and explicit approval pipeline.", size = 11, color = c.muted)
+        AText("Every network request requires review of the exact prompt and an explicit send action. API keys are never included in prompt context.", size = 11, color = c.muted)
     }
 }
 
@@ -1263,165 +1510,273 @@ private fun ControlsScreen(
     onTheme: () -> Unit
 ) {
     val c = LocalAtelier.current
-    val revision = activity.uiRevision
-    val end = AppPolicy.end(activity)
+    val essentialPackages = setOf(
+        "com.android.phone", "com.google.android.dialer", "com.android.server.telecom",
+        "com.android.messaging", "com.google.android.apps.messaging", "com.android.camera2",
+        "com.android.camera", "com.google.android.GoogleCamera", "com.android.deskclock",
+        "com.google.android.deskclock", "com.android.contacts", "com.google.android.contacts",
+        "com.android.settings", "com.google.android.calculator", "com.devyash.studyapp"
+    )
+    val apps = activity.visibleTierApps().filterNot { it.pkg in essentialPackages }
+    SectionTitle("APP TIERS", "Installed non-essential apps, grouped by their access level.")
     AtelierCard {
-        AtelierStamp("Focus configuration", "accent")
-        AText("Your restrictions stay in place.", size = 20, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-        AText("JEE lock date: ${if (end == 0L) "Not set" else DateFormat.getDateInstance(DateFormat.LONG).format(Date(end))}", size = 11, color = c.muted)
-        Spacer(Modifier.height(10.dp))
-        AtelierButton("Set / extend lock date", accent = true, onClick = onDate)
-        Spacer(Modifier.height(7.dp))
-        AtelierButton("Enable app + website blocking", onClick = { activity.openAccessibilitySettings() })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("Manage app access", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                AText("Move apps between Free and Tiers 1–3. YouTube remains fixed in Tier 3.", size = 10, color = c.muted)
+            }
+            AtelierButton("Manage Tiers", primary = true, compact = true, onClick = onTiers)
+        }
     }
-    SectionTitle("YOUTUBE CONTENT FILTER", "Selective filtering runs inside YouTube; the app remains Tier 3 as a backup gate.")
+    val tierNames = listOf("FREE", "TIER 1", "TIER 2", "TIER 3")
+    val tierNotes = listOf(
+        "Available without a friction gate.",
+        "Short reflection gate before a temporary pass.",
+        "Extended multi-step gate before a temporary pass.",
+        "Blocked until the configured lock date."
+    )
+    for (tier in 0..3) {
+        val tierApps = apps.filter { it.tier == tier }
+        AtelierCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AText(tierNames[tier], modifier = Modifier.weight(1f), size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold, tracking = .7f)
+                AtelierStamp("\${tierApps.size} apps")
+            }
+            AText(tierNotes[tier], size = 10, color = c.muted)
+            if (tierApps.isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                AText("No apps in this tier.", size = 10, color = c.muted)
+            } else {
+                Spacer(Modifier.height(9.dp))
+                tierApps.chunked(4).forEach { group ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        group.forEach { app ->
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
+                                    .background(c.surface2).padding(vertical = 9.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                VigilAppIcon(app.pkg, app.label)
+                                Spacer(Modifier.height(5.dp))
+                                AText(app.label, size = 8, color = c.ink2, maxLines = 2, align = TextAlign.Center)
+                                if (app.pkg == "com.google.android.youtube") {
+                                    AText("LOCKED", size = 7, color = c.crimson, family = Technical, weight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                    Spacer(Modifier.height(7.dp))
+                }
+            }
+        }
+    }
+
+    SectionTitle("WEBSITE BLOCKER", "Built-in distraction domains stay blocked; custom domains can be managed below.")
+    AtelierCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AText("Protected domains", modifier = Modifier.weight(1f), size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+            AtelierStamp("\${SitePolicy.builtInBlocked.size + SitePolicy.customEntries(activity).size} blocked", "ochre")
+        }
+        SitePolicy.builtInBlocked.forEach { domain ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                AText(domain, modifier = Modifier.weight(1f), size = 10, color = c.ink2)
+                AText("FIXED", size = 7, color = c.crimson, family = Technical, weight = FontWeight.Bold)
+            }
+        }
+        if (SitePolicy.customEntries(activity).isNotEmpty()) {
+            Spacer(Modifier.height(7.dp))
+            AText("YOUR BLOCKED SITES", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+            SitePolicy.customEntries(activity).forEach { (domain, display) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText(domain, size = 10, color = c.ink)
+                        if (display.isNotBlank()) AText(display, size = 8, color = c.muted)
+                    }
+                    AText("Remove", size = 9, color = c.accent, weight = FontWeight.Bold,
+                        modifier = Modifier.clickable { activity.removeBlockedSite(domain) }.padding(6.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("＋  Add blocked website", primary = true, onClick = onSite)
+    }
+
+    Spacer(Modifier.height(4.dp))
+    AtelierCard {
+        AText("Educational video browser", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Open the study browser with the educational-video restrictions enabled.", size = 10, color = c.muted)
+        Spacer(Modifier.height(10.dp))
+        AtelierButton("Open YT Browser · Educational Videos Only", modifier = Modifier.fillMaxWidth(), primary = true, onClick = {
+            activity.openBrowser()
+        })
+    }
+}
+
+@Composable
+private fun VigilAppIcon(packageName: String, label: String) {
+    val c = LocalAtelier.current
+    val context = LocalContext.current
+    val icon = remember(packageName) {
+        runCatching {
+            context.packageManager.getApplicationIcon(packageName).toBitmap(52, 52).asImageBitmap()
+        }.getOrNull()
+    }
+    if (icon != null) {
+        Image(bitmap = icon, contentDescription = "\${label} app icon", modifier = Modifier.size(31.dp))
+    } else {
+        Box(Modifier.size(31.dp).clip(RoundedCornerShape(9.dp)).background(c.surface), contentAlignment = Alignment.Center) {
+            AText(label.take(1).uppercase(), size = 12, color = c.accent, weight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
+    val c = LocalAtelier.current
+    var profileName by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.profileName(activity)) }
+    var gateLayers by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.frictionLayers(activity).toString()) }
+    var gatePause by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.frictionPauseSeconds(activity).toString()) }
+    var concludeTime by remember(activity.settingsRevision) { mutableStateOf(RestSlot.format(VigilSettingsStore.dayConcludeMinute(activity))) }
+
+    SectionTitle("PROFILE")
+    AtelierCard {
+        AText("What should VIGIL call you?", size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        AtelierField(profileName, { profileName = it }, "Enter your name")
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Save name", primary = true, onClick = {
+            VigilSettingsStore.setProfileName(activity, profileName)
+            activity.showNotice("Profile name saved.")
+        })
+    }
+
+    SectionTitle("FOCUS LOCK")
+    AtelierCard {
+        val lockEnd = AppPolicy.end(activity)
+        AText("Exam lock date", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText(if (lockEnd == 0L) "No end date configured." else "Currently set to \${DateFormat.getDateInstance(DateFormat.LONG).format(Date(lockEnd))}.", size = 10, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Set / extend lock date", primary = true, onClick = onDate)
+    }
+
+    SectionTitle("FRICTION GATE DEFAULTS", "These values configure the layered pause before a temporary pass.")
+    AtelierCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.weight(1f)) {
+                AText("LAYERS · 1–30", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                AtelierField(gateLayers, { gateLayers = it.filter(Char::isDigit).take(2) }, "3", keyboard = KeyboardType.Number)
+            }
+            Column(Modifier.weight(1f)) {
+                AText("SECONDS BETWEEN · 1–60", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                AtelierField(gatePause, { gatePause = it.filter(Char::isDigit).take(2) }, "10", keyboard = KeyboardType.Number)
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Save gate defaults", primary = true, onClick = {
+            val layers = gateLayers.toIntOrNull()
+            val seconds = gatePause.toIntOrNull()
+            if (layers == null || seconds == null || layers !in 1..30 || seconds !in 1..60) {
+                activity.showNotice("Layers must be 1–30 and the pause must be 1–60 seconds.")
+            } else {
+                VigilSettingsStore.setFrictionGate(activity, layers, seconds)
+                activity.refreshUi()
+                activity.showNotice("Friction gate defaults saved.")
+            }
+        })
+    }
+
+    SectionTitle("DAILY TIME WINDOWS", "The planner and AI must respect these protected periods.")
+    ScheduleProtectionCard(activity)
+    CoachingScheduleCard(activity)
+
+    SectionTitle("DAY CONCLUDE", "Set the daily boundary used by end-of-day review and planning.")
+    AtelierCard {
+        AText("Day Conclude Time", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("The configured time is saved locally for the day-end workflow.", size = 10, color = c.muted)
+        Spacer(Modifier.height(7.dp))
+        AtelierField(concludeTime, { concludeTime = it.take(5) }, "22:30")
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Save conclude time", primary = true, onClick = {
+            val parts = concludeTime.split(":")
+            val hour = parts.getOrNull(0)?.toIntOrNull()
+            val minute = parts.getOrNull(1)?.toIntOrNull()
+            if (hour == null || minute == null || hour !in 0..23 || minute !in 0..59) {
+                activity.showNotice("Enter a valid 24-hour time, such as 22:30.")
+            } else {
+                VigilSettingsStore.setDayConcludeMinute(activity, hour * 60 + minute)
+                activity.refreshUi()
+                activity.showNotice("Day conclude time saved.")
+            }
+        })
+    }
+
+    SectionTitle("NOTIFICATIONS")
+    AtelierCard {
+        val enabled = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        } else true
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("Study and focus notifications", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                AText(if (enabled) "Permission granted on this device." else "Permission is not enabled yet.", size = 10, color = c.muted)
+            }
+            AtelierStamp(if (enabled) "ON" else "OFF", if (enabled) "sage" else "ochre")
+        }
+        Spacer(Modifier.height(8.dp))
+        if (!enabled) AtelierButton("Enable notifications", primary = true, onClick = { activity.requestNotificationPermission() })
+        else AtelierButton("Review notification settings", onClick = {
+            activity.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, activity.packageName))
+        })
+    }
+
+    SectionTitle("AI PROVIDERS", "Two workload tiers, with up to ten provider accounts per tier.")
+    ProviderSettingsCard(activity, 1, "HIGH-CAPABILITY AI", "Complex planning, test analysis and deep performance reviews.", "", "High-tier provider key")
+    ProviderSettingsCard(activity, 2, "LOW-COST AI", "Short study questions, summaries and routine reports.", "", "Low-tier provider key")
+
+    YouTubeRulesSettings(activity)
+
+    SectionTitle("BACKUP & RESTORE")
+    AtelierCard {
+        AText("Settings JSON", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Export or restore your profile, provider metadata, app tiers, timer settings and theme. API keys are excluded from exports.", size = 10, color = c.muted)
+        Spacer(Modifier.height(9.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AtelierButton("Import JSON", modifier = Modifier.weight(1f), onClick = { activity.importSettingsJson() })
+            AtelierButton("Copy export", modifier = Modifier.weight(1f), primary = true, onClick = {
+                activity.copyText("Vigil settings JSON", VigilSettingsStore.exportJson(activity))
+            })
+        }
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Import planner / backlog JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.importPlannerJson() })
+    }
+}
+
+@Composable
+private fun YouTubeRulesSettings(activity: MainActivity) {
+    val c = LocalAtelier.current
     var allowedChannels by remember(activity.settingsRevision) {
         mutableStateOf((YouTubeContentPolicy.defaultAllowedChannels() + YouTubeContentPolicy.customAllowedChannels(activity)).distinct().joinToString(", "))
     }
     var blockedChannels by remember(activity.settingsRevision) {
         mutableStateOf((YouTubeContentPolicy.defaultBlockedChannels() + YouTubeContentPolicy.customBlockedChannels(activity)).distinct().joinToString(", "))
     }
+    SectionTitle("YOUTUBE CONTENT FILTER", "Channel rules apply to feeds and search results. Tier 3 remains the backup restriction.")
     AtelierCard {
         AText("Education channel allowlist", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Seeded PW ecosystem channels are allowed. Add names separated by commas.", size = 10, color = c.muted)
+        AText("Seeded PW ecosystem channels are allowed. Add channel names separated by commas.", size = 10, color = c.muted)
         AtelierField(allowedChannels, { allowedChannels = it }, "Physics Wallah, JEE Wallah, NEET Wallah…", singleLine = false)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(9.dp))
         AText("Gaming / entertainment disallowlist", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("A blocked channel wins over an allow entry. Add names separated by commas.", size = 10, color = c.muted)
-        AtelierField(blockedChannels, { blockedChannels = it }, "Total Gaming, Techno Gamerz…", singleLine = false)
+        AText("A blocked channel wins over an allow entry.", size = 10, color = c.muted)
+        AtelierField(blockedChannels, { blockedChannels = it }, "Channel names separated by commas…", singleLine = false)
         Spacer(Modifier.height(9.dp))
         AtelierButton("Save YouTube channel rules", primary = true, onClick = {
             YouTubeContentPolicy.setCustomAllowedChannels(activity, allowedChannels.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
             YouTubeContentPolicy.setCustomBlockedChannels(activity, blockedChannels.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
             activity.showNotice("YouTube channel rules saved.")
         })
-        Spacer(Modifier.height(8.dp))
-        AText("Shorts are always blocked when identifiable. Title checks run on feeds and search results. A blocked result may cover the entire screen; ambiguous titles are not automatically blocked.", size = 10, color = c.muted)
-    }
-    SectionTitle("APP TIERS", "Only installed launcher-visible apps are shown.")
-    val descriptions = listOf(
-        "Essential apps remain available.",
-        "Quick accountability gate; each app has its own session.",
-        "Thirty-layer gate with voice or typed verification.",
-        "Blocked until the configured lock date."
-    )
-    for (tier in 0..3) {
-        val apps = activity.visibleTierApps().filter { it.tier == tier }
-        AtelierCard(compact = true) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AText(listOf("FREE TIER", "TIER 1", "TIER 2", "TIER 3")[tier], modifier = Modifier.weight(1f), size = 11, color = c.accent, family = Technical, weight = FontWeight.Bold)
-                AtelierStamp("${apps.size} apps")
-            }
-            AText(descriptions[tier], size = 10, color = c.muted)
-            if (apps.isNotEmpty()) AText(apps.take(8).joinToString("  ·  ") { it.label } + if (apps.size > 8) "  +${apps.size - 8} more" else "", size = 10, color = c.ink2, modifier = Modifier.padding(top = 7.dp))
-        }
-        if (tier == 1 || tier == 2) {
-            val selectedDuration = TierSessionManager.durationMinutes(activity, tier)
-            AtelierCard(compact = true) {
-                AText("ACCESS WINDOW", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    listOf(5, 10, 30, 60).forEach { minutes ->
-                        val selected = selectedDuration == minutes
-                        Box(
-                            Modifier.weight(1f)
-                                .background(if (selected) c.accentSoft else c.surface2, RoundedCornerShape(9.dp))
-                                .border(1.dp, if (selected) c.accent else c.border, RoundedCornerShape(9.dp))
-                                .clickable {
-                                    TierSessionManager.setDurationMinutes(activity, tier, minutes)
-                                    activity.refreshUi()
-                                }.padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AText(if (minutes == 60) "1 hr" else "$minutes min", size = 9,
-                                color = if (selected) c.accent else c.ink2, weight = FontWeight.Bold)
-                        }
-                    }
-                }
-                AText("After closing the app, access replenishes at 4× speed. A full refill takes a break equal to 25% of the selected window.",
-                    size = 9, color = c.muted, modifier = Modifier.padding(top = 7.dp))
-            }
-        }
-        if (tier == 3) {
-            AtelierCard(compact = true) {
-                AText("RECENTS LIMITATION", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
-                AText("Android does not provide a supported public API for Vigil to remove another app's task from Recents. Tier 3 therefore blocks re-entry instead of silently dismissing another app's task.",
-                    size = 9, color = c.muted, modifier = Modifier.padding(top = 5.dp))
-            }
-        }
-    }
-    AtelierButton("＋  Add / move installed apps", accent = true, onClick = onTiers)
-    SectionTitle("CUSTOM BLOCKED SITES")
-    val sites = SitePolicy.customEntries(activity)
-    if (sites.isEmpty()) EmptyCard("No custom blocked sites", "Add a domain to extend the existing restriction list.")
-    else sites.forEach { (domain, display) ->
-        AtelierCard(compact = true) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AText(domain, size = 12, color = c.ink, weight = FontWeight.SemiBold)
-                    if (display.isNotBlank()) AText(display, size = 10, color = c.muted)
-                }
-                AText("Remove", size = 10, color = c.accent, weight = FontWeight.Bold,
-                    modifier = Modifier.clickable { activity.removeBlockedSite(domain) }.padding(7.dp))
-            }
-        }
-    }
-    AtelierButton("＋  Add a distracting website", onClick = onSite)
-    SectionTitle("WINDOWING LIMITS")
-    AtelierCard {
-        AText("No PiP or split-screen for Vigil", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Vigil activities declare non-resizable and non-PiP behavior, and close if Android forces them into multi-window. Android does not let an ordinary app globally disable PiP or split-screen for every other app; that requires device-owner / kiosk provisioning.",
-            size = 10, color = c.muted)
-    }
-
-    SectionTitle("EMERGENCY RECOVERY")
-    AtelierCard {
-        AText("Resume monitoring", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Use this only after the emergency pause condition has been cleared.", size = 11, color = c.muted)
-        Spacer(Modifier.height(8.dp))
-        AtelierButton("Resume monitoring", onClick = { activity.resumeMonitoring() })
-    }
-
-    SectionTitle("PROFILE & PERSONAL SETTINGS")
-    var profileName by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.profileName(activity)) }
-    AtelierCard {
-        AText("Your profile", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AtelierField(profileName, { profileName = it }, "Your name")
-        Spacer(Modifier.height(8.dp))
-        AtelierButton("Save profile", accent = true, onClick = {
-            VigilSettingsStore.setProfileName(activity, profileName)
-            activity.showNotice("Profile saved on this device.")
-        })
-        Spacer(Modifier.height(7.dp))
-        AtelierButton("Change theme · ${if (activity.darkTheme) "Espresso" else "Paper"}", onClick = onTheme)
-    }
-
-    SectionTitle("AI PROVIDERS", "Three independent cost tiers. Keys are encrypted with Android Keystore and never included in settings exports.")
-    ProviderSettingsCard(activity, 1, "TYPE 1 · ADVANCED", "Expensive models for planning, complex reasoning and high-effort decisions.", "https://platform.openai.com/api-keys", "OpenAI API keys")
-    ProviderSettingsCard(activity, 2, "TYPE 2 · BALANCED", "Lower-cost models for short tasks, summaries and routine assistance.", "https://aistudio.google.com/app/apikey", "Google AI Studio keys")
-    ProviderSettingsCard(activity, 3, "TYPE 3 · ECONOMICAL", "Lowest-cost models for notifications, labels and small generation tasks. Use an 80–120B-class model when your provider offers one; Groq has a free tier, but model availability and limits change.", "https://console.groq.com/keys", "Groq API keys")
-    AtelierCard {
-        AText("API key setup", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Open the provider link, sign in, create an API key, copy it and paste it into the matching field above. Keep keys private. Do not share them in messages or screenshots. Add a model ID supported by that provider. Each type can store up to 10 independent provider configurations. Every entry has its own provider name, endpoint, model ID and encrypted API key. The routing helper can advance to the next complete provider after a confirmed quota/rate-limit response; live provider requests are not yet connected, so automatic network fallback is not active in this build.",
-            size = 10, color = c.muted)
-    }
-
-    SectionTitle("STRUCTURED DATA")
-    AtelierCard {
-        AText("Backlog & planner", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Import your planner/backlog using the documented version 1 JSON schema.", size = 10, color = c.muted)
-        Spacer(Modifier.height(8.dp))
-        AtelierButton("Import planner / backlog JSON", accent = true, onClick = { activity.importPlannerJson() })
-    }
-    AtelierCard {
-        AText("Settings JSON", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Import or export your profile, provider endpoints, model IDs, tier assignments, access windows, Pomodoro cycle and theme. API keys are deliberately excluded. See VIGIL_SETTINGS_SCHEMA.md.", size = 10, color = c.muted)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            AtelierButton("Import", modifier = Modifier.weight(1f), onClick = { activity.importSettingsJson() })
-            AtelierButton("Copy export", modifier = Modifier.weight(1f), onClick = {
-                activity.copyText("Vigil settings JSON", VigilSettingsStore.exportJson(activity))
-            })
-        }
     }
 }
 
@@ -1922,7 +2277,7 @@ private fun ProviderSettingsCard(
     AtelierCard(compact = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AText(heading, size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            AText("KEY GUIDE", size = 8, color = c.accent, weight = FontWeight.Bold,
+            if (keyUrl.isNotBlank()) AText("KEY GUIDE", size = 8, color = c.accent, weight = FontWeight.Bold,
                 modifier = Modifier.clickable { activity.openExternal(keyUrl) }.padding(5.dp))
         }
         AText(detail, size = 10, color = c.muted, modifier = Modifier.padding(bottom = 8.dp))
@@ -1939,7 +2294,7 @@ private fun ProviderSettingsCard(
                     }
                 }
                 AText("Provider name", size = 9, color = c.muted, family = Technical)
-                AtelierField(account.name, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(name = value) } }, "e.g. OpenAI, Gemini, Groq")
+                AtelierField(account.name, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(name = value) } }, "Provider name")
                 Spacer(Modifier.height(5.dp))
                 AText("API endpoint", size = 9, color = c.muted, family = Technical)
                 AtelierField(account.endpoint, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(endpoint = value) } }, "https://provider.example/v1")
@@ -1956,7 +2311,7 @@ private fun ProviderSettingsCard(
             if (accounts.size < 10) accounts = accounts + ProviderAccount(endpoint = "https://")
         })
         Spacer(Modifier.height(7.dp))
-        AtelierButton("Save Type $type providers", accent = true, onClick = {
+        AtelierButton("Save ${if (type == 1) "High" else "Low"} providers", accent = true, onClick = {
             val saved = accounts.take(10)
             val invalid = saved.indexOfFirst { it.apiKey.isNotBlank() && (it.endpoint.isBlank() || it.model.isBlank()) }
             if (invalid >= 0) {
@@ -1964,7 +2319,7 @@ private fun ProviderSettingsCard(
             } else {
                 VigilSettingsStore.setProviderAccounts(activity, type, saved)
                 val active = saved.count { it.apiKey.isNotBlank() && it.model.isNotBlank() && it.endpoint.isNotBlank() }
-                activity.showNotice("Saved $active configured provider(s) for Type $type. API keys are encrypted on this device.")
+                activity.showNotice("Saved $active configured provider(s) for ${if (type == 1) "High" else "Low"} tier. API keys are encrypted on this device.")
             }
         })
     }
@@ -1992,5 +2347,123 @@ private fun AtelierSecretField(value: String, onValue: (String) -> Unit, hint: S
                 }
             }
         )
+    }
+}
+
+
+
+@Composable
+private fun BacklogHub(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var addOpen by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf("") }
+    var subject by remember { mutableStateOf("") }
+    var chapter by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("practice") }
+    var error by remember { mutableStateOf("") }
+    val items = StudyBacklogStore.all(activity)
+    val openCount = items.count { !it.done }
+    SectionTitle("SIX-TYPE BACKLOG", "${openCount} open · ${items.count { it.done }} completed")
+    AtelierCard {
+        AText("Capture unfinished academic work", size = 18, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Keep deferred tasks, missed lectures, notes, practice, test doubts and chapter-level gaps separate.", size = 10, color = c.muted)
+        Spacer(Modifier.height(9.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("${items.size} items tracked", size = 12, color = c.ink, weight = FontWeight.SemiBold)
+                AText("Saved locally on this device", size = 9, color = c.muted)
+            }
+            AtelierButton("＋ Add item", compact = true, accent = true, onClick = { addOpen = true })
+        }
+    }
+    StudyBacklogStore.types.forEach { (key, label) ->
+        val group = items.filter { it.type == key }
+        if (group.isNotEmpty()) {
+            SectionTitle(label.uppercase(), "${group.count { !it.done }} open · ${group.count { it.done }} done")
+            group.forEach { item ->
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(item.title, size = 12, color = if (item.done) c.muted else c.ink, weight = FontWeight.SemiBold)
+                            val contextLine = listOf(item.subject, item.chapter).filter { it.isNotBlank() }.joinToString(" · ")
+                            if (contextLine.isNotBlank()) AText(contextLine, size = 9, color = c.muted)
+                            if (item.note.isNotBlank()) AText(item.note, size = 9, color = c.muted, maxLines = 2)
+                        }
+                        AText(if (item.done) "Reopen" else "Done", size = 10, color = c.sage, weight = FontWeight.Bold,
+                            modifier = Modifier.clickable { StudyBacklogStore.setDone(activity, item.id, !item.done); activity.refreshUi() }.padding(6.dp))
+                        AText("×", size = 17, color = c.crimson, modifier = Modifier.clickable {
+                            StudyBacklogStore.remove(activity, item.id); activity.refreshUi()
+                        }.padding(6.dp))
+                    }
+                }
+            }
+        }
+    }
+    if (items.isEmpty()) EmptyCard("No backlog items yet", "Add an item when work is deferred or a chapter needs recovery.")
+
+    if (addOpen) AtelierDialog("Add backlog item", onDismiss = { addOpen = false }) {
+        AText("Choose the category", size = 11, color = c.muted)
+        StudyBacklogStore.types.forEach { (key, label) ->
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                    .background(if (type == key) c.accentSoft else c.surface, RoundedCornerShape(10.dp))
+                    .border(1.dp, if (type == key) c.accent else c.border, RoundedCornerShape(10.dp))
+                    .clickable { type = key }.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AText(label, modifier = Modifier.weight(1f), size = 11, color = if (type == key) c.accent else c.ink)
+                if (type == key) AtelierStamp("Selected", "accent")
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        AtelierField(title, { title = it }, "Task / gap title")
+        Spacer(Modifier.height(7.dp))
+        AtelierField(subject, { subject = it }, "Subject (optional)")
+        Spacer(Modifier.height(7.dp))
+        AtelierField(chapter, { chapter = it }, "Chapter (optional)")
+        Spacer(Modifier.height(7.dp))
+        AtelierField(note, { note = it }, "Notes (optional)", singleLine = false)
+        if (error.isNotBlank()) AText(error, size = 10, color = c.crimson)
+        Spacer(Modifier.height(10.dp))
+        AtelierButton("Save backlog item", accent = true, onClick = {
+            runCatching { StudyBacklogStore.add(activity, title, type, subject, chapter, note) }
+                .onSuccess {
+                    title = ""; subject = ""; chapter = ""; note = ""; error = ""
+                    addOpen = false; activity.refreshUi()
+                }
+                .onFailure { error = it.message ?: "Could not save this item." }
+        })
+    }
+}
+
+
+
+@Composable
+private fun ThemeOption(name: String, key: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = LocalAtelier.current
+    val swatches = when (key) {
+        "obsidian" -> listOf(Color(0xFF0B0E14), Color(0xFF161C29), Color(0xFF6366F1), Color(0xFF22D3EE))
+        "paper" -> listOf(Color(0xFFF6F3EC), Color(0xFFFFFFFF), Color(0xFFB45309), Color(0xFF0F766E))
+        "nordic" -> listOf(Color(0xFFEDF2F7), Color(0xFFFFFFFF), Color(0xFF0284C7), Color(0xFF6366F1))
+        "matcha" -> listOf(Color(0xFF0F1713), Color(0xFF1A2921), Color(0xFF34D399), Color(0xFFA3E635))
+        else -> listOf(Color(0xFFF8F8F8), Color(0xFFFFFFFF), Color(0xFF111111), Color(0xFF666666))
+    }
+    Column(
+        modifier.padding(bottom = 7.dp).clip(RoundedCornerShape(13.dp))
+            .background(c.surface).border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.border, RoundedCornerShape(13.dp))
+            .clickable { onClick() }.padding(9.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().height(23.dp).clip(RoundedCornerShape(7.dp))) {
+            Box(Modifier.weight(1f).fillMaxHeight().background(swatches[0]))
+            Box(Modifier.weight(1f).fillMaxHeight().background(swatches[1]))
+            Box(Modifier.weight(1f).fillMaxHeight().background(swatches[2]))
+            Box(Modifier.weight(1f).fillMaxHeight().background(swatches[3]))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AText(name, size = 11, color = c.ink, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (selected) AtelierStamp("Active", "accent")
+        }
     }
 }

@@ -61,6 +61,15 @@ Before any provider-backed request, Vigil displays the exact generated prompt, i
 - Reminders require Android notification permission and the periodic Vigil check to be running.
 - A prompt or button being present does not mean the entire planned feature is complete.
 
+## High / Low workload routing
+
+Vigil has exactly two active AI workload tiers, each with up to 10 provider configurations:
+
+- **High:** AI Study Planner, full AI Performance Analyst, AI Test Analyst, Weekly Coach, revision priorities, follow-up practice, deep Study Assistant mode, and complex multi-step reasoning.
+- **Low:** quick Study Assistant replies, Smart Focus Notifications, short tasks, daily summaries, and chat summaries.
+
+The selected tier is explicit and stable for the entire request. Quota/rate-limit failover tries the next configured account within the same tier only. A High request never silently falls back to Low. Legacy Type 3 notification-provider settings are retained and may fill unused Low-tier fallback slots; they are not exposed as a third tier.
+
 ## Provider and privacy notes
 
 - Requests are started by the user; no AI request is intended to run automatically in the background.

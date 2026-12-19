@@ -13,9 +13,22 @@ object AiRequestExecutor {
         require(prompt.isNotBlank()) { "There is no study data to send." }
         val accounts = AiProviderRouting.providerAccountsInFallbackOrder(context, workload)
         require(accounts.isNotEmpty()) {
-            "No complete Type ${AiProviderRouting.providerTypeFor(workload)} provider is configured. Add an HTTPS endpoint, model and API key in Settings."
+            "No complete ${AiProviderRouting.tierLabel(workload)}-tier provider is configured. Add an HTTPS endpoint, model and API key in Settings."
         }
-        return AiProviderRouting.withProviderFallback(accounts) { account -> request(account, prompt) }
+        StudyEventLedger.record(context, "ai_request_started", org.json.JSONObject()
+            .put("workload", workload.name).put("tier", AiProviderRouting.tierLabel(workload)))
+        return try {
+            AiProviderRouting.withProviderFallback(accounts) { account -> request(account, prompt) }
+                .also {
+                    StudyEventLedger.record(context, "ai_request_succeeded", org.json.JSONObject()
+                        .put("workload", workload.name).put("tier", AiProviderRouting.tierLabel(workload)))
+                }
+        } catch (error: Exception) {
+            StudyEventLedger.record(context, "ai_request_failed", org.json.JSONObject()
+                .put("workload", workload.name).put("tier", AiProviderRouting.tierLabel(workload))
+                .put("errorType", error.javaClass.simpleName))
+            throw error
+        }
     }
 
     private fun request(account: ProviderAccount, prompt: String): String {

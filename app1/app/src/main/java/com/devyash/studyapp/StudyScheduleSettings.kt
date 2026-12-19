@@ -15,13 +15,13 @@ data class RestSlot(val id: String, val startMinute: Int, val endMinute: Int) {
 /** Sleep and rest windows are enforced locally, independently of provider output. */
 object StudyScheduleSettings {
     private const val PREFS = "vigil_study_schedule"
-    fun sleepStart(context: Context) = context.getSharedPreferences(PREFS, 0).getInt("sleep_start", 1320)
+    fun sleepStart(context: Context) = context.getSharedPreferences(PREFS, 0).getInt("sleep_start", 1380)
     fun sleepEnd(context: Context) = context.getSharedPreferences(PREFS, 0).getInt("sleep_end", 360)
     fun coachingPlanEnabled(context: Context) = context.getSharedPreferences(PREFS, 0).getBoolean("coaching_plan", false)
     fun coachingStart(context: Context) = context.getSharedPreferences(PREFS, 0).getInt("coaching_start", 960)
-    fun coachingEnd(context: Context) = context.getSharedPreferences(PREFS, 0).getInt("coaching_end", 1080)
+    fun coachingEnd(context: Context) = context.getSharedPreferences(PREFS, 0).getInt("coaching_end", 1170)
     fun coachingDays(context: Context): Set<Int> = context.getSharedPreferences(PREFS, 0)
-        .getString("coaching_days", "").orEmpty().split(',').mapNotNull { it.toIntOrNull()?.takeIf { day -> day in 1..7 } }.toSet()
+        .getString("coaching_days", "1,2,3,4,5,6,7").orEmpty().split(',').mapNotNull { it.toIntOrNull()?.takeIf { day -> day in 1..7 } }.toSet()
     fun setCoachingSchedule(context: Context, days: Set<Int>, start: Int, end: Int) {
         require(days.isNotEmpty() && days.all { it in 1..7 }) { "Choose at least one coaching day (1–7)." }
         require(start in 0..1439 && end in 1..1440 && start < end) { "Coaching must have a valid start and later end time." }
