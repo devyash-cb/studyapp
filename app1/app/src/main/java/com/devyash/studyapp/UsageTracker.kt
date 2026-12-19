@@ -18,6 +18,8 @@ data class BrowserSiteTotal(val browserPackage: String, val domain: String, val 
 private class UsageDatabase(context: Context) :
     SQLiteOpenHelper(context.applicationContext, "vigil_usage.db", null, 1) {
 
+    private val appContext = context.applicationContext
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE app_sessions (
@@ -56,7 +58,7 @@ private class UsageDatabase(context: Context) :
             put("duration_ms", duration)
         }
         writableDatabase.insert("app_sessions", null, values)
-        StudyEventLedger.record(context, "app_session_closed", JSONObject()
+        StudyEventLedger.record(appContext, "app_session_closed", JSONObject()
             .put("appLabel", label.take(100)).put("package", pkg.take(160))
             .put("durationMs", duration).put("startedAt", start))
     }
@@ -72,7 +74,7 @@ private class UsageDatabase(context: Context) :
             put("duration_ms", duration)
         }
         writableDatabase.insert("site_sessions", null, values)
-        StudyEventLedger.record(context, "website_session_closed", JSONObject()
+        StudyEventLedger.record(appContext, "website_session_closed", JSONObject()
             .put("domain", domain.take(253)).put("browser", browser.take(160))
             .put("durationMs", duration).put("startedAt", start))
     }
