@@ -299,7 +299,8 @@ fun VigilAtelierApp(
     darkTheme: Boolean,
     revision: Int,
     onNavigate: (String) -> Unit,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    onSelectTheme: (String) -> Unit
 ) {
     val c = LocalAtelier.current
     var hubOpen by remember { mutableStateOf(false) }
@@ -409,6 +410,8 @@ fun VigilAtelierApp(
         darkTheme = darkTheme,
         onClose = { hubOpen = false },
         onTheme = onToggleTheme,
+        selectedTheme = LocalContext.current.getSharedPreferences("vigil_appearance", 0).getString("theme", if (darkTheme) "obsidian" else "paper").orEmpty(),
+        onSelectTheme = { selected -> hubOpen = false; onSelectTheme(selected) },
         onNavigate = { target -> hubOpen = false; onNavigate(target) },
         onBrowser = { hubOpen = false; activity.openBrowser() }
     )
@@ -489,8 +492,10 @@ private fun BottomNavigation(page: String, onNavigate: (String) -> Unit, onHub: 
 @Composable
 private fun HubSheet(
     darkTheme: Boolean,
+    selectedTheme: String,
     onClose: () -> Unit,
     onTheme: () -> Unit,
+    onSelectTheme: (String) -> Unit,
     onNavigate: (String) -> Unit,
     onBrowser: () -> Unit
 ) {
@@ -503,7 +508,16 @@ private fun HubSheet(
         HubRow("Study Intelligence", "Weekly report, chapter analytics, adaptive timetable and backup") { onNavigate("Study Intelligence") }
         HubRow("Settings & controls", "Profile, AI providers, theme, tiers and restrictions") { onNavigate("Settings") }
         HubRow("Study Browser", "Open the approved study web space") { onBrowser() }
-        HubRow("Change visual theme", "Cycle Obsidian · Paper · Nordic · Matcha · E-Ink", onTheme)
+        SectionTitle("APPEARANCE", "Choose one of the five prototype palettes.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemeOption("Obsidian", "obsidian", selectedTheme == "obsidian", Modifier.weight(1f)) { onSelectTheme("obsidian") }
+            ThemeOption("Paper", "paper", selectedTheme == "paper", Modifier.weight(1f)) { onSelectTheme("paper") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemeOption("Nordic", "nordic", selectedTheme == "nordic", Modifier.weight(1f)) { onSelectTheme("nordic") }
+            ThemeOption("Matcha", "matcha", selectedTheme == "matcha", Modifier.weight(1f)) { onSelectTheme("matcha") }
+        }
+        ThemeOption("E-Ink", "eink", selectedTheme == "eink", Modifier.fillMaxWidth()) { onSelectTheme("eink") }
         Spacer(Modifier.height(8.dp))
         AtelierButton("Close hub", primary = true, onClick = onClose)
     }
@@ -2190,5 +2204,36 @@ private fun BacklogHub(activity: MainActivity) {
                 }
                 .onFailure { error = it.message ?: "Could not save this item." }
         })
+    }
+}
+
+
+
+@Composable
+private fun ThemeOption(name: String, key: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = LocalAtelier.current
+    val swatches = when (key) {
+        "obsidian" -> listOf(Color(0xFF0B0E14), Color(0xFF161C29), Color(0xFF6366F1), Color(0xFF22D3EE))
+        "paper" -> listOf(Color(0xFFF6F3EC), Color(0xFFFFFFFF), Color(0xFFB45309), Color(0xFF0F766E))
+        "nordic" -> listOf(Color(0xFFEDF2F7), Color(0xFFFFFFFF), Color(0xFF0284C7), Color(0xFF6366F1))
+        "matcha" -> listOf(Color(0xFF0F1713), Color(0xFF1A2921), Color(0xFF34D399), Color(0xFFA3E635))
+        else -> listOf(Color(0xFFF8F8F8), Color(0xFFFFFFFF), Color(0xFF111111), Color(0xFF666666))
+    }
+    Column(
+        modifier.padding(bottom = 7.dp).clip(RoundedCornerShape(13.dp))
+            .background(c.surface).border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.border, RoundedCornerShape(13.dp))
+            .clickable { onClick() }.padding(9.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().height(23.dp).clip(RoundedCornerShape(7.dp))) {
+            Box(Modifier.weight(1f).fillMaxHeight().background(swatches[0]))
+            Box(Modifier.weight(1f).fillMaxHeight().background(swatches[1]))
+            Box(Modifier.weight(1f).fillMaxHeight().background(swatches[2]))
+            Box(Modifier.weight(1f).fillMaxHeight().background(swatches[3]))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AText(name, size = 11, color = c.ink, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (selected) AtelierStamp("Active", "accent")
+        }
     }
 }
