@@ -994,7 +994,7 @@ private fun ReportsScreen(activity: MainActivity) {
     AtelierCard {
         AtelierStamp("Usage overview", "accent")
         AText("Your activity, recorded on this device.", size = 21, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-        AText("Sessions are stored locally. Nothing is sent to an AI service in this version.", size = 11, color = c.muted)
+        AText("Usage sessions stay local unless you explicitly review and send an AI request. Generated outputs are saved on this device.", size = 11, color = c.muted)
         Spacer(Modifier.height(8.dp))
         AtelierButton("Copy today's summary", primary = true, onClick = { activity.copyText("Vigil usage summary", UsageTracker.aiReadySummaryToday(activity)) })
     }
@@ -1137,6 +1137,10 @@ private fun AiStudioScreen(activity: MainActivity) {
             })
             Spacer(Modifier.height(5.dp))
         }
+        AtelierButton("Generate · Deep Study Assistant (High)", onClick = {
+            generateWithProvider("Deep Study Assistant", AiWorkload.COMPLEX_REASONING,
+                AiFeaturePrompts.prompt(activity, AiSuiteFeature.ASSISTANT, assistantRequest))
+        })
         val draftTasks = AiDraftApproval.pending(activity)
         if (draftTasks.isNotEmpty()) {
             AText("DRAFT · ${draftTasks.size} proposed tasks", size = 14, color = c.ochre, weight = FontWeight.Bold)
@@ -1429,7 +1433,7 @@ private fun ControlsScreen(
     ProviderSettingsCard(activity, 2, "LOW-COST AI", "Short study questions, summaries, routine performance checks and notification wording.", "", "Low-tier provider key")
     AtelierCard {
         AText("AI task routing", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("HIGH: AI Study Planner, AI Performance Analyst, AI Test Analyst, Weekly Coach, revision priorities, follow-up practice and complex reasoning. LOW: quick Study Assistant replies, Smart Focus Notifications, short tasks, daily summaries and chat summaries. A request never silently falls from High to Low.", size = 10, color = c.muted)
+        AText("HIGH: AI Study Planner, full AI Performance Analyst, AI Test Analyst, Weekly Coach, revision priorities, follow-up practice, deep Study Assistant and complex reasoning. LOW: quick Study Assistant replies, Smart Focus Notifications, short tasks, daily summaries and chat summaries. A request never silently falls from High to Low.", size = 10, color = c.muted)
         Spacer(Modifier.height(7.dp))
         AText("Each tier can store up to 10 provider entries. Every entry has its own HTTPS endpoint, model ID and encrypted API key. Failover moves to the next entry only after a confirmed quota/rate-limit response. Use only providers whose terms permit this app and its intended age group. API keys are excluded from settings exports.", size = 10, color = c.muted)
     }
