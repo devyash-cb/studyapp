@@ -136,7 +136,7 @@ object VigilSettingsStore {
     }
 
     fun setProviderKeys(context: Context, type: Int, keys: List<String>) {
-        if (type !in 1..3) return
+        if (type !in 1..2) return
         val cleaned = keys.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(10)
         val packed = JSONArray()
         cleaned.forEach { key -> packed.put(encryptProviderKey(key)) }
