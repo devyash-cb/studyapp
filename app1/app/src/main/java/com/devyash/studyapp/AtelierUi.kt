@@ -303,7 +303,7 @@ fun VigilAtelierApp(
     onSelectTheme: (String) -> Unit
 ) {
     val c = LocalAtelier.current
-    var hubOpen by remember { mutableStateOf(false) }
+    var themeOpen by remember { mutableStateOf(false) }
     var taskDialog by remember { mutableStateOf(false) }
     var marksTask by remember { mutableStateOf<StudyTask?>(null) }
     var deleteTask by remember { mutableStateOf<StudyTask?>(null) }
@@ -312,64 +312,44 @@ fun VigilAtelierApp(
     var tierDialog by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        Column(Modifier.padding(start = 19.dp, end = 19.dp, top = 10.dp, bottom = 7.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(31.dp).clip(RoundedCornerShape(9.dp)).background(c.ink), contentAlignment = Alignment.Center) {
-                    AText("V", size = 18, color = c.bg, family = Editorial, weight = FontWeight.Bold)
-                }
-                Spacer(Modifier.width(9.dp))
-                Column(Modifier.weight(1f)) {
-                    AText("VIGIL", size = 12, color = c.ink, weight = FontWeight.Bold, tracking = 1.2f)
-                    AText("FOCUS SYSTEM  /  STUDY", size = 8, color = c.muted, family = Technical, tracking = .6f)
-                }
-                Box(
-                    Modifier.size(39.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
-                        .border(1.dp, c.borderStrong, RoundedCornerShape(12.dp))
-                        .clickable { hubOpen = true }, contentAlignment = Alignment.Center
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        repeat(2) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                repeat(2) { Box(Modifier.size(5.dp).clip(CircleShape).background(c.accent)) }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.width(7.dp))
-                Box(
-                    Modifier.size(39.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
-                        .border(1.dp, c.borderStrong, RoundedCornerShape(12.dp))
-                        .clickable { activity.navigateTo("Settings") }, contentAlignment = Alignment.Center
-                ) {
-                    AText("⚙", size = 19, color = c.ink)
-                }
+        Row(
+            Modifier.fillMaxWidth().background(c.elevated)
+                .border(width = 0.5.dp, color = c.border)
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.ink),
+                contentAlignment = Alignment.Center
+            ) { AText("V", size = 19, color = c.bg, family = Editorial, weight = FontWeight.Bold) }
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                AText("VIGIL", size = 12, color = c.ink, weight = FontWeight.Bold, tracking = 1.3f)
+                AText("FOCUS SYSTEM  /  STUDY", size = 8, color = c.muted, family = Technical, tracking = .6f)
             }
-            Spacer(Modifier.height(11.dp))
-            AText(
-                when (page) { "Dashboard" -> "Today"; "Planner" -> "Planner"; "Focus" -> "Focus"; "Shield" -> "Shield And Focus Guard"; "Reports" -> "Reports"; "AI Studio" -> "AI Coach"; "Study Setup" -> "Study Setup"; "Study Intelligence" -> "Study Intelligence"; "Settings" -> "Settings"; else -> "Controls" },
-                size = 30, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, tracking = -.6f
-            )
-            AText(
-                when (page) {
-                    "Dashboard" -> "Your study desk, kept deliberately clear."
-                    "Planner" -> "A considered plan for the work ahead."
-                    "Focus" -> "Protect your attention, one block at a time."
-                    "Reports" -> "A local record of how the day unfolded."
-                    "AI Studio" -> "Study planning, performance analysis and coaching with your approval."
-                    "Study Setup" -> "Track chapters, exams, availability, test trends and reminders."
-                    "Study Intelligence" -> "Review weekly progress, chapter performance and timetable drafts."
-                    "Settings" -> "Configure your profile, providers and study environment."
-                    "Shield" -> "Manage app tiers, blocked websites and focus protection."
-                    else -> "Shape the boundaries around your study time."
-                }, size = 11, color = c.muted
-            )
+            Box {
+                Box(
+                    Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(c.surface)
+                        .border(1.dp, c.borderStrong, RoundedCornerShape(11.dp))
+                        .clickable { themeOpen = !themeOpen },
+                    contentAlignment = Alignment.Center
+                ) { AText("◐", size = 20, color = c.accent, weight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(c.surface)
+                    .border(1.dp, c.borderStrong, RoundedCornerShape(11.dp))
+                    .clickable { onNavigate("Settings") },
+                contentAlignment = Alignment.Center
+            ) { AText("⚙", size = 19, color = c.ink) }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 15.dp, bottom = 104.dp)
             ) {
+                VigilPageHero(page, activity)
                 when (page) {
                     "Dashboard" -> DashboardScreen(activity)
                     "Planner" -> PlannerScreen(
@@ -391,38 +371,23 @@ fun VigilAtelierApp(
                         onSite = { siteDialog = true },
                         onTheme = onToggleTheme
                     )
-                    else -> ControlsScreen(
-                        activity,
-                        onDate = { dateDialog = true },
-                        onTiers = { tierDialog = true },
-                        onSite = { siteDialog = true },
-                        onTheme = onToggleTheme
-                    )
+                    "Settings" -> SettingsScreen(activity)
+                    else -> DashboardScreen(activity)
                 }
             }
         }
 
-        BottomNavigation(page = page, onNavigate = onNavigate, onHub = { hubOpen = true }, onOrb = {
-            when (page) {
-                "Dashboard" -> activity.openBrowser()
-                "Planner" -> taskDialog = true
-                "Focus" -> activity.showNotice("Use the timer controls on this screen.")
-                "Reports" -> activity.copyText("Vigil usage summary", UsageTracker.aiReadySummaryToday(activity))
-                "AI Studio" -> onNavigate("Dashboard")
-                else -> onNavigate("Dashboard")
-            }
-        })
+        BottomNavigation(page = page, onNavigate = onNavigate)
     }
 
-    if (hubOpen) HubSheet(
-        darkTheme = darkTheme,
-        onClose = { hubOpen = false },
-        onTheme = onToggleTheme,
-        selectedTheme = LocalContext.current.getSharedPreferences("vigil_appearance", 0).getString("theme", if (darkTheme) "obsidian" else "paper").orEmpty(),
-        onSelectTheme = { selected -> hubOpen = false; onSelectTheme(selected) },
-        onNavigate = { target -> hubOpen = false; onNavigate(target) },
-        onBrowser = { hubOpen = false; activity.openBrowser() }
-    )
+    if (themeOpen) {
+        ThemePopover(
+            selectedTheme = LocalContext.current.getSharedPreferences("vigil_appearance", 0)
+                .getString("theme", if (darkTheme) "obsidian" else "paper").orEmpty(),
+            onDismiss = { themeOpen = false },
+            onSelectTheme = { selected -> themeOpen = false; onSelectTheme(selected) }
+        )
+    }
     if (taskDialog) TaskEditorDialog(
         onDismiss = { taskDialog = false },
         onSave = { activity.addTask(it); taskDialog = false }
@@ -436,7 +401,7 @@ fun VigilAtelierApp(
     deleteTask?.let { task ->
         ConfirmDialog(
             title = "Delete this task?",
-            message = "This removes “${task.title}” from your local planner.",
+            message = "This removes “\${task.title}” from your local planner.",
             confirm = "Delete",
             onDismiss = { deleteTask = null },
             onConfirm = { activity.removeTask(task.id); deleteTask = null }
@@ -451,47 +416,164 @@ fun VigilAtelierApp(
         onDismiss = { siteDialog = false },
         onSave = { domain, name -> activity.addBlockedSite(domain, name); siteDialog = false }
     )
-    if (tierDialog) TierDialog(
-        activity = activity,
-        onDismiss = { tierDialog = false }
-    )
+    if (tierDialog) TierDialog(activity = activity, onDismiss = { tierDialog = false })
 }
 
 @Composable
-private fun BottomNavigation(page: String, onNavigate: (String) -> Unit, onHub: () -> Unit, onOrb: () -> Unit) {
+private fun VigilPageHero(page: String, activity: MainActivity) {
     val c = LocalAtelier.current
-    val items = listOf("AI Studio" to "AI Coach", "Planner" to "Plan", "Dashboard" to "Today", "Shield" to "Shield", "Reports" to "Reports")
-    Row(
-        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 17.dp, top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val title = when (page) {
+        "Dashboard" -> "Today"
+        "Planner" -> "Study Plans & Syllabus"
+        "AI Studio" -> "AI Coach"
+        "Shield" -> "Shield And Focus Guard"
+        "Reports" -> "Reports"
+        "Settings" -> "Settings"
+        "Focus" -> "Focus"
+        "Study Setup" -> "Study Setup"
+        "Study Intelligence" -> "Study Intelligence"
+        else -> "Today"
+    }
+    val subtitle = when (page) {
+        "Dashboard" -> "Your day, your focus, your next task."
+        "Planner" -> "Plan tasks, manage chapters and move syllabus forward."
+        "AI Studio" -> "Planning, analysis and coaching—with review before sending."
+        "Shield" -> ""
+        "Reports" -> "A clear record of focus, activity and progress."
+        "Settings" -> "Personalise VIGIL and configure your study environment."
+        "Focus" -> "Protect your attention, one block at a time."
+        "Study Setup" -> "Your syllabus, exams and study availability."
+        "Study Intelligence" -> "Review progress and make better study decisions."
+        else -> ""
+    }
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        AText(
+            if (page == "Dashboard") "Today · \${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date())}" else title,
+            size = 27, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, tracking = -.55f
+        )
+        if (subtitle.isNotBlank()) {
+            Spacer(Modifier.height(3.dp))
+            AText(subtitle, size = 11, color = c.muted)
+        }
+        if (page == "Dashboard") {
+            Spacer(Modifier.height(11.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                VigilMetricPill("EFFICIENCY", "100%", Modifier.weight(1f))
+                VigilMetricPill("TOTAL TODAY", formatDuration(UsageTracker.todayAppDuration(activity)), Modifier.weight(1f))
+                VigilMetricPill("FOCUS SCORE", "100", Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun VigilMetricPill(label: String, value: String, modifier: Modifier = Modifier) {
+    val c = LocalAtelier.current
+    Column(
+        modifier.background(c.surface, RoundedCornerShape(11.dp))
+            .border(1.dp, c.border, RoundedCornerShape(11.dp)).padding(horizontal = 9.dp, vertical = 8.dp)
     ) {
+        AText(label, size = 7, color = c.muted, family = Technical, weight = FontWeight.Bold, tracking = .35f)
+        Spacer(Modifier.height(3.dp))
+        AText(value, size = 13, color = c.ink, family = Technical, weight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ThemePopover(selectedTheme: String, onDismiss: () -> Unit, onSelectTheme: (String) -> Unit) {
+    val c = LocalAtelier.current
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().clickable { onDismiss() })
+        Column(
+            Modifier.align(Alignment.TopEnd).padding(top = 58.dp, end = 14.dp)
+                .widthIn(max = 330.dp).fillMaxWidth(.86f)
+                .shadow(18.dp, RoundedCornerShape(17.dp))
+                .background(c.elevated, RoundedCornerShape(17.dp))
+                .border(1.dp, c.borderStrong, RoundedCornerShape(17.dp))
+                .clickable { }.padding(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AText("APPEARANCE", modifier = Modifier.weight(1f), size = 10, color = c.muted, family = Technical, weight = FontWeight.Bold, tracking = .8f)
+                AText("5 THEMES", size = 8, color = c.muted, family = Technical)
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeOption("Obsidian", "obsidian", selectedTheme == "obsidian", Modifier.weight(1f)) { onSelectTheme("obsidian") }
+                ThemeOption("Paper", "paper", selectedTheme == "paper", Modifier.weight(1f)) { onSelectTheme("paper") }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeOption("Nordic", "nordic", selectedTheme == "nordic", Modifier.weight(1f)) { onSelectTheme("nordic") }
+                ThemeOption("Matcha", "matcha", selectedTheme == "matcha", Modifier.weight(1f)) { onSelectTheme("matcha") }
+            }
+            Spacer(Modifier.height(8.dp))
+            ThemeOption("E-Ink", "eink", selectedTheme == "eink", Modifier.fillMaxWidth()) { onSelectTheme("eink") }
+        }
+    }
+}
+
+@Composable
+private fun BottomNavigation(page: String, onNavigate: (String) -> Unit) {
+    val c = LocalAtelier.current
+    val items = listOf(
+        Triple("AI Studio", "AI Coach", "✦"),
+        Triple("Planner", "Plan", "▦"),
+        Triple("Dashboard", "Today", "☼"),
+        Triple("Shield", "Shield", "◈"),
+        Triple("Reports", "Reports", "▤")
+    )
+    Box(Modifier.fillMaxWidth().height(78.dp)) {
+        Canvas(Modifier.fillMaxSize()) {
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, 14.dp.toPx())
+                lineTo(size.width * .34f, 14.dp.toPx())
+                cubicTo(size.width * .405f, 14.dp.toPx(), size.width * .395f, 53.dp.toPx(), size.width * .5f, 53.dp.toPx())
+                cubicTo(size.width * .605f, 53.dp.toPx(), size.width * .595f, 14.dp.toPx(), size.width * .66f, 14.dp.toPx())
+                lineTo(size.width, 14.dp.toPx())
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(path, c.dock)
+            val edge = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, 14.dp.toPx())
+                lineTo(size.width * .34f, 14.dp.toPx())
+                cubicTo(size.width * .405f, 14.dp.toPx(), size.width * .395f, 53.dp.toPx(), size.width * .5f, 53.dp.toPx())
+                cubicTo(size.width * .605f, 53.dp.toPx(), size.width * .595f, 14.dp.toPx(), size.width * .66f, 14.dp.toPx())
+                lineTo(size.width, 14.dp.toPx())
+            }
+            drawPath(edge, c.dockBorder, style = Stroke(width = 1.dp.toPx()))
+        }
         Row(
-            Modifier.weight(1f).height(61.dp).shadow(12.dp, CircleShape)
-                .background(c.dock, CircleShape).border(1.dp, c.dockBorder, CircleShape).padding(5.dp),
+            Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 13.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEachIndexed { index, item ->
                 val active = page == item.first
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
-                        .background(if (active) c.surface2 else Color.Transparent)
-                        .clickable { onNavigate(item.first) }.padding(vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    AText(listOf("✦", "▦", "⌂", "◉", "▤")[index], size = 17, color = if (active) c.accent else c.dockMuted, weight = FontWeight.SemiBold)
-                    AText(item.second, size = 9, color = if (active) c.ink else c.dockMuted, weight = if (active) FontWeight.Bold else FontWeight.Medium)
+                if (index == 2) {
+                    Box(Modifier.weight(1.15f), contentAlignment = Alignment.TopCenter) {
+                        Column(
+                            Modifier.offset(y = (-17).dp).size(57.dp).shadow(10.dp, CircleShape)
+                                .background(c.accentLip, CircleShape).padding(3.dp)
+                                .background(c.accent, CircleShape).clickable { onNavigate(item.first) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            AText("☼", size = 22, color = Color.White, weight = FontWeight.Bold)
+                            AText("TODAY", size = 7, color = Color.White, family = Technical, weight = FontWeight.Bold, tracking = .4f)
+                        }
+                    }
+                } else {
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp))
+                            .clickable { onNavigate(item.first) }.padding(top = 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        AText(item.third, size = 18, color = if (active) c.accent else c.dockMuted, weight = FontWeight.SemiBold)
+                        AText(item.second, size = 9, color = if (active) c.ink else c.dockMuted, weight = if (active) FontWeight.Bold else FontWeight.Medium)
+                    }
                 }
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier.size(60.dp).shadow(9.dp, RoundedCornerShape(20.dp))
-                .background(c.accentLip, RoundedCornerShape(20.dp)).clickable { onOrb() }.padding(bottom = 3.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(Modifier.fillMaxSize().background(c.accent, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
-                AText("+", size = 31, color = Color(0xFFFFFDF9), weight = FontWeight.Light)
             }
         }
     }
@@ -773,7 +855,6 @@ private fun PlannerScreen(
         }
     }
 
-    ScheduleProtectionCard(activity)
     SectionTitle("TASK HORIZON", "Past work is preserved; move unfinished items forward instead of deleting history.")
     Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
         listOf("Past", "Today", "Future").forEach { tab ->
@@ -1583,6 +1664,95 @@ private fun ControlsScreen(
                 activity.copyText("Vigil settings JSON", VigilSettingsStore.exportJson(activity))
             })
         }
+    }
+}
+
+@Composable
+private fun SettingsScreen(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var profileName by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.profileName(activity)) }
+    var gateLayers by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.frictionLayers(activity).toString()) }
+    var gatePause by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.frictionPauseSeconds(activity).toString()) }
+
+    SectionTitle("PROFILE")
+    AtelierCard {
+        AText("What should VIGIL call you?", size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        AtelierField(profileName, { profileName = it }, "Enter your name")
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Save name", primary = true, onClick = {
+            VigilSettingsStore.setProfileName(activity, profileName)
+            activity.showNotice("Profile name saved.")
+        })
+    }
+
+    SectionTitle("FRICTION GATE DEFAULTS", "These values configure the layered pause before a temporary pass.")
+    AtelierCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.weight(1f)) {
+                AText("LAYERS · 1–30", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                AtelierField(gateLayers, { gateLayers = it.filter(Char::isDigit).take(2) }, "3", keyboard = KeyboardType.Number)
+            }
+            Column(Modifier.weight(1f)) {
+                AText("SECONDS BETWEEN · 1–60", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                AtelierField(gatePause, { gatePause = it.filter(Char::isDigit).take(2) }, "10", keyboard = KeyboardType.Number)
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Save gate defaults", primary = true, onClick = {
+            val layers = gateLayers.toIntOrNull()
+            val seconds = gatePause.toIntOrNull()
+            if (layers == null || seconds == null || layers !in 1..30 || seconds !in 1..60) {
+                activity.showNotice("Layers must be 1–30 and the pause must be 1–60 seconds.")
+            } else {
+                VigilSettingsStore.setFrictionGate(activity, layers, seconds)
+                activity.refreshUi()
+                activity.showNotice("Friction gate defaults saved.")
+            }
+        })
+    }
+
+    SectionTitle("DAILY TIME WINDOWS", "The planner and AI must respect these protected periods.")
+    ScheduleProtectionCard(activity)
+    CoachingScheduleCard(activity)
+
+    SectionTitle("NOTIFICATIONS")
+    AtelierCard {
+        val enabled = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        } else true
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("Study and focus notifications", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                AText(if (enabled) "Permission granted on this device." else "Permission is not enabled yet.", size = 10, color = c.muted)
+            }
+            AtelierStamp(if (enabled) "ON" else "OFF", if (enabled) "sage" else "ochre")
+        }
+        Spacer(Modifier.height(8.dp))
+        if (!enabled) AtelierButton("Enable notifications", primary = true, onClick = { activity.requestNotificationPermission() })
+        else AtelierButton("Review notification settings", onClick = {
+            activity.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, activity.packageName))
+        })
+    }
+
+    SectionTitle("AI PROVIDERS", "Two workload tiers, with up to ten provider accounts per tier.")
+    ProviderSettingsCard(activity, 1, "HIGH-CAPABILITY AI", "Complex planning, test analysis and deep performance reviews.", "", "High-tier provider key")
+    ProviderSettingsCard(activity, 2, "LOW-COST AI", "Short study questions, summaries and routine reports.", "", "Low-tier provider key")
+
+    SectionTitle("BACKUP & RESTORE")
+    AtelierCard {
+        AText("Settings JSON", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Export or restore your profile, provider metadata, app tiers, timer settings and theme. API keys are excluded from exports.", size = 10, color = c.muted)
+        Spacer(Modifier.height(9.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AtelierButton("Import JSON", modifier = Modifier.weight(1f), onClick = { activity.importSettingsJson() })
+            AtelierButton("Copy export", modifier = Modifier.weight(1f), primary = true, onClick = {
+                activity.copyText("Vigil settings JSON", VigilSettingsStore.exportJson(activity))
+            })
+        }
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Import planner / backlog JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.importPlannerJson() })
     }
 }
 
