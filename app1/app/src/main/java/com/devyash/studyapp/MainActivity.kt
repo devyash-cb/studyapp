@@ -45,7 +45,8 @@ class MainActivity : SingleWindowActivity() {
                     darkTheme = darkTheme,
                     revision = uiRevision,
                     onNavigate = ::navigate,
-                    onToggleTheme = ::toggleTheme
+                    onToggleTheme = ::toggleTheme,
+                    onSelectTheme = ::selectTheme
                 )
             }
         }
@@ -76,6 +77,15 @@ class MainActivity : SingleWindowActivity() {
         val next = themes[(themes.indexOf(current).coerceAtLeast(0) + 1) % themes.size]
         darkTheme = next == "obsidian" || next == "matcha"
         appearance.edit().putString("theme", next).putBoolean("espresso", darkTheme).apply()
+        applySystemBars()
+        refreshUi()
+    }
+
+    fun selectTheme(theme: String) {
+        if (theme !in setOf("obsidian", "paper", "nordic", "matcha", "eink")) return
+        darkTheme = theme == "obsidian" || theme == "matcha"
+        getSharedPreferences("vigil_appearance", MODE_PRIVATE).edit()
+            .putString("theme", theme).putBoolean("espresso", darkTheme).apply()
         applySystemBars()
         refreshUi()
     }
