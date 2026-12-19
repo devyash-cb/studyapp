@@ -2664,7 +2664,7 @@ private fun AiCoachScreen(activity: MainActivity) {
     if(prompt.isNotBlank()) AtelierDialog("Review before sending",onDismiss={prompt="";workload=null}) {
         AText("This exact prompt and its local context will be sent only after confirmation.",size=10,color=c.muted)
         PaperSlip(prompt)
-        AtelierButton("Confirm & send",modifier=Modifier.fillMaxWidth(),primary=true,accent=true,onClick={send})
+        AtelierButton("Confirm & send",modifier=Modifier.fillMaxWidth(),primary=true,accent=true,onClick={send()})
         AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),onClick={prompt="";workload=null})
     }
     SectionTitle("COACH TOOLS","Reusable reviews based on saved planner and usage data.")
