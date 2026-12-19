@@ -113,3 +113,35 @@ fun StudyPlanningPlusScreen(activity:MainActivity){
  if(error.isNotBlank())SPText(error,11,Color(0xFFFF8A80));Spacer(Modifier.height(18.dp))
  }
 }
+
+data class StudyTopic(val id:String,val chapterId:String,val subject:String,val chapter:String,val title:String,val status:String,val note:String)
+
+object StudyTopicStore {
+    private const val PREF="vigil_chapter_topics"
+    private fun p(c:Context)=c.getSharedPreferences(PREF,0)
+    fun all(c:Context):List<StudyTopic> = runCatching {
+        val a=JSONArray(p(c).getString("topics","[]"))
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { o ->
+            StudyTopic(o.optString("id"),o.optString("chapterId"),o.optString("subject"),o.optString("chapter"),
+                o.optString("title"),o.optString("status","Not started"),o.optString("note"))
+        }}.filter { it.title.isNotBlank() }
+    }.getOrDefault(emptyList())
+    private fun save(c:Context,items:List<StudyTopic>) {
+        val a=JSONArray()
+        items.distinctBy { it.id }.forEach { t -> a.put(JSONObject().put("id",t.id).put("chapterId",t.chapterId)
+            .put("subject",t.subject).put("chapter",t.chapter).put("title",t.title).put("status",t.status).put("note",t.note)) }
+        p(c).edit().putString("topics",a.toString()).apply()
+    }
+    fun add(c:Context,ch:SyllabusChapter,title:String,note:String) {
+        val clean=title.trim()
+        require(clean.isNotEmpty() && clean.length<=120) { "Enter a topic title up to 120 characters." }
+        require(all(c).none { it.chapterId==ch.id && it.title.equals(clean,true) }) { "This topic already exists." }
+        save(c,all(c)+StudyTopic(UUID.randomUUID().toString(),ch.id,ch.subject,ch.chapter,clean,"Not started",note.trim().take(300)))
+    }
+    fun cycle(c:Context,id:String) {
+        val states=listOf("Not started","Learning","Practised","Mastered")
+        save(c,all(c).map { t -> if(t.id==id)t.copy(status=states[(states.indexOf(t.status).coerceAtLeast(0)+1)%states.size]) else t })
+    }
+    fun remove(c:Context,id:String)=save(c,all(c).filterNot { it.id==id })
+    fun removeChapter(c:Context,id:String)=save(c,all(c).filterNot { it.chapterId==id })
+}
