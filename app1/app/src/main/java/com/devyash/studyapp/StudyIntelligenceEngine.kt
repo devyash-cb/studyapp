@@ -105,6 +105,7 @@ object StudyIntelligenceEngine {
         val root=JSONObject().put("format","vigil-study-backup").put("version",2).put("planner",JSONObject(PlannerStore.exportJson(c)))
         listOf("chapters","exams","availability","rollovers").forEach{k->root.put(k,JSONArray(p.getString(k,"[]")))}
         root.put("subtopics",JSONArray().also{a->subtopics(c).forEach{a.put(it)}})
+        root.put("chapterTopics",JSONArray(StudyTopicStore.exportJson(c)))
         root.put("backlog", JSONArray(StudyBacklogStore.exportJson(c)))
         root.put("lastRollover",p.getString("last_rollover",""))
         root.put("schedule",JSONObject().put("sleepStart",s.getInt("sleep_start",1320)).put("sleepEnd",s.getInt("sleep_end",360))
@@ -134,6 +135,8 @@ object StudyIntelligenceEngine {
         val keys=listOf("chapters","exams","availability","rollovers","subtopics")
         val validated=keys.associateWith{k->root.optJSONArray(k)?:JSONArray()}
         val backlog = root.optJSONArray("backlog") ?: JSONArray()
+        val chapterTopics = root.optJSONArray("chapterTopics") ?: JSONArray()
+        require(chapterTopics.length() <= 10000) { "Backup contains too many chapter topics." }
         require(validated.values.sumOf{it.length()} + backlog.length() <= 13000){"Backup is too large."}
         require(backlog.length() <= 1000){"Backup contains more than 1,000 backlog items."}
         val restRaw=schedule.optString("restSlots","[]")
@@ -145,6 +148,7 @@ object StudyIntelligenceEngine {
         keys.forEach{k->prefs.putString(k,validated.getValue(k).toString())}
         prefs.putString("last_rollover",root.optString("lastRollover","")).apply()
         StudyBacklogStore.importJson(c, backlog.toString())
+        StudyTopicStore.importJson(c, chapterTopics.toString())
         c.getSharedPreferences("vigil_study_schedule",0).edit()
             .putInt("sleep_start",start).putInt("sleep_end",end)
             .putString("rest_slots",restRaw)
