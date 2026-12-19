@@ -153,6 +153,7 @@ object AiDraftApproval {
         val existing = PlannerStore.all(context).map { it.id }.toSet()
         require(tasks.none { it.id in existing }) { "This draft was already imported." }
         PlannerStore.save(context, PlannerStore.all(context) + tasks)
+        StudyEventLedger.record(context, "ai_draft_approved", JSONObject().put("taskCount", tasks.size))
         discard(context); return tasks.size
     }
     fun discard(context: Context) { context.getSharedPreferences(PREFS, 0).edit().remove("pending").apply() }
