@@ -403,7 +403,7 @@ fun VigilAtelierApp(
     deleteTask?.let { task ->
         ConfirmDialog(
             title = "Delete this task?",
-            message = "This removes “\${task.title}” from your local planner.",
+            message = "This removes “${task.title}” from your local planner.",
             confirm = "Delete",
             onDismiss = { deleteTask = null },
             onConfirm = { activity.removeTask(task.id); deleteTask = null }
@@ -450,7 +450,7 @@ private fun VigilPageHero(page: String, activity: MainActivity) {
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         AText(
-            if (page == "Dashboard") "Today · \${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date())}" else title,
+            if (page == "Dashboard") "Today · ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date())}" else title,
             size = 27, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, tracking = -.55f
         )
         if (subtitle.isNotBlank()) {
