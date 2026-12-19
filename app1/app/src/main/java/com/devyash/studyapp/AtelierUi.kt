@@ -841,8 +841,8 @@ private fun ChapterTopicsScreen(activity:MainActivity) {
     var selected by remember { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
-    val chapters=StudyPlanningStore.chapters(activity)
-    val topics=StudyTopicStore.all(activity)
+    val chapters=remember(revision) { StudyPlanningStore.chapters(activity) }
+    val topics=remember(revision) { StudyTopicStore.all(activity) }
     val active=chapters.firstOrNull { it.id==selected } ?: chapters.firstOrNull()
     SectionTitle("SYLLABUS","Create chapters first, then add topics under each chapter.")
     AtelierCard(compact=true) {
