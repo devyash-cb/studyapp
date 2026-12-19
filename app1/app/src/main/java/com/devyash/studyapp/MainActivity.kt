@@ -31,8 +31,11 @@ class MainActivity : SingleWindowActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        darkTheme = getSharedPreferences("vigil_appearance", MODE_PRIVATE)
-            .getBoolean("espresso", false)
+        val appearance = getSharedPreferences("vigil_appearance", MODE_PRIVATE)
+        darkTheme = appearance.getBoolean("espresso", false)
+        if (!appearance.contains("theme")) {
+            appearance.edit().putString("theme", if (darkTheme) "obsidian" else "paper").apply()
+        }
         applySystemBars()
         setContent {
             VigilAtelierTheme(darkTheme) {
@@ -67,15 +70,28 @@ class MainActivity : SingleWindowActivity() {
     }
 
     fun toggleTheme() {
-        darkTheme = !darkTheme
+        val appearance = getSharedPreferences("vigil_appearance", MODE_PRIVATE)
+        val themes = listOf("obsidian", "paper", "nordic", "matcha", "eink")
+        val current = appearance.getString("theme", if (darkTheme) "obsidian" else "paper")
+        val next = themes[(themes.indexOf(current).coerceAtLeast(0) + 1) % themes.size]
+        darkTheme = next == "obsidian" || next == "matcha"
+        appearance.edit().putString("theme", next).putBoolean("espresso", darkTheme).apply()
         applySystemBars()
-        getSharedPreferences("vigil_appearance", MODE_PRIVATE)
-            .edit().putBoolean("espresso", darkTheme).apply()
+        refreshUi()
     }
 
     private fun applySystemBars() {
-        window.statusBarColor = android.graphics.Color.parseColor(if (darkTheme) "#13100D" else "#F4EFE6")
-        window.navigationBarColor = android.graphics.Color.parseColor(if (darkTheme) "#13100D" else "#F4EFE6")
+        val appearance = getSharedPreferences("vigil_appearance", MODE_PRIVATE)
+        val theme = appearance.getString("theme", if (darkTheme) "obsidian" else "paper")
+        val barColor = when (theme) {
+            "obsidian" -> "#0B0E14"
+            "matcha" -> "#0F1713"
+            "nordic" -> "#EDF2F7"
+            "eink" -> "#F8F8F8"
+            else -> "#F6F3EC"
+        }
+        window.statusBarColor = android.graphics.Color.parseColor(barColor)
+        window.navigationBarColor = android.graphics.Color.parseColor(barColor)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = if (darkTheme) 0 else
             android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
