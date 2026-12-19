@@ -10,7 +10,7 @@ Settings export/import is local and versioned. API keys are never exported.
     {
       "type": 1,
       "accounts": [
-        { "name": "OpenAI", "endpoint": "https://api.openai.com/v1", "model": "model-id" },
+        { "name": "Provider A", "endpoint": "https://provider.example/v1", "model": "model-id" },
         { "name": "Another provider", "endpoint": "https://provider.example/v1", "model": "model-id" }
       ]
     },
