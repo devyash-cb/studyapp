@@ -57,35 +57,76 @@ private data class AtelierPalette(
     val dockBorder: Color, val dockMuted: Color
 )
 
-private val Paper = AtelierPalette(
-    bg = Color(0xFFF4EFE6), surface = Color(0xFFFFFDF9), surface2 = Color(0xFFEAE3D5),
-    elevated = Color(0xFFFFFFFF), ink = Color(0xFF1A1612), ink2 = Color(0xFF4B433A),
-    muted = Color(0xFF7A7064), border = Color(0xFFDDD4C5), borderStrong = Color(0xFFC5B9A5),
-    accent = Color(0xFFC4452B), accentLip = Color(0xFF8E2E1A), accentSoft = Color(0xFFF9E6E1),
-    sage = Color(0xFF2A6448), sageSoft = Color(0xFFE3EFE8), ochre = Color(0xFFB07414),
-    ochreSoft = Color(0xFFF8EED8), amber = Color(0xFFB85A1C), crimson = Color(0xFF9E2A2B),
-    crimsonSoft = Color(0xFFF6E2E2), dock = Color(0xFF1A1612), dockBorder = Color(0xFF2C251E),
-    dockMuted = Color(0xFF9B9082)
+private val Obsidian = AtelierPalette(
+    bg = Color(0xFF0B0E14), surface = Color(0xFF161C29), surface2 = Color(0xFF1D2536),
+    elevated = Color(0xFF121722), ink = Color(0xFFF1F5F9), ink2 = Color(0xFF94A3B8),
+    muted = Color(0xFF64748B), border = Color(0xFF293142), borderStrong = Color(0xFF414B5D),
+    accent = Color(0xFF6366F1), accentLip = Color(0xFF4547B5), accentSoft = Color(0xFF252744),
+    sage = Color(0xFF10B981), sageSoft = Color(0xFF18372F), ochre = Color(0xFFF59E0B),
+    ochreSoft = Color(0xFF382D1A), amber = Color(0xFFF59E0B), crimson = Color(0xFFEF4444),
+    crimsonSoft = Color(0xFF3B2028), dock = Color(0xFF111622), dockBorder = Color(0xFF30394A),
+    dockMuted = Color(0xFF94A3B8)
 )
 
-private val Espresso = AtelierPalette(
-    bg = Color(0xFF13100D), surface = Color(0xFF1D1814), surface2 = Color(0xFF27201A),
-    elevated = Color(0xFF2E261F), ink = Color(0xFFF3EDE2), ink2 = Color(0xFFC9BFAE),
-    muted = Color(0xFF918575), border = Color(0xFF322A22), borderStrong = Color(0xFF493D31),
-    accent = Color(0xFFE46B50), accentLip = Color(0xFF9F3D27), accentSoft = Color(0xFF341F1A),
-    sage = Color(0xFF58A881), sageSoft = Color(0xFF1A2E24), ochre = Color(0xFFE0A33E),
-    ochreSoft = Color(0xFF312615), amber = Color(0xFFE08444), crimson = Color(0xFFDC5B5C),
-    crimsonSoft = Color(0xFF331B1B), dock = Color(0xFF261F19), dockBorder = Color(0xFF42372C),
-    dockMuted = Color(0xFF8E8273)
+private val Paper = AtelierPalette(
+    bg = Color(0xFFF6F3EC), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFEFEAE0),
+    elevated = Color(0xFFFCFAF5), ink = Color(0xFF1C1917), ink2 = Color(0xFF57534E),
+    muted = Color(0xFF78716C), border = Color(0xFFE5DED2), borderStrong = Color(0xFFC8BFAF),
+    accent = Color(0xFFB45309), accentLip = Color(0xFF85400A), accentSoft = Color(0xFFF5E9D8),
+    sage = Color(0xFF15803D), sageSoft = Color(0xFFE5F1E7), ochre = Color(0xFFC2410C),
+    ochreSoft = Color(0xFFF7E8DC), amber = Color(0xFFC2410C), crimson = Color(0xFFB91C1C),
+    crimsonSoft = Color(0xFFF6E2E2), dock = Color(0xFFFFFDF9), dockBorder = Color(0xFFE5DED2),
+    dockMuted = Color(0xFF78716C)
+)
+
+private val Nordic = AtelierPalette(
+    bg = Color(0xFFEDF2F7), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFE2E8F0),
+    elevated = Color(0xFFF7FAFC), ink = Color(0xFF0F172A), ink2 = Color(0xFF475569),
+    muted = Color(0xFF64748B), border = Color(0xFFDCE4ED), borderStrong = Color(0xFFB9C8D8),
+    accent = Color(0xFF0284C7), accentLip = Color(0xFF075985), accentSoft = Color(0xFFDCEFFA),
+    sage = Color(0xFF0D9488), sageSoft = Color(0xFFDDF3F0), ochre = Color(0xFFD97706),
+    ochreSoft = Color(0xFFFAEBD2), amber = Color(0xFFD97706), crimson = Color(0xFFDC2626),
+    crimsonSoft = Color(0xFFFCE4E4), dock = Color(0xFFFFFFFF), dockBorder = Color(0xFFDCE4ED),
+    dockMuted = Color(0xFF64748B)
+)
+
+private val Matcha = AtelierPalette(
+    bg = Color(0xFF0F1713), surface = Color(0xFF1A2921), surface2 = Color(0xFF22352B),
+    elevated = Color(0xFF15211B), ink = Color(0xFFECFDF5), ink2 = Color(0xFF9CC4AE),
+    muted = Color(0xFF6B967F), border = Color(0xFF2D4236), borderStrong = Color(0xFF456451),
+    accent = Color(0xFF34D399), accentLip = Color(0xFF16845F), accentSoft = Color(0xFF1C3D31),
+    sage = Color(0xFF4ADE80), sageSoft = Color(0xFF1B3B29), ochre = Color(0xFFFBBF24),
+    ochreSoft = Color(0xFF3B321C), amber = Color(0xFFFBBF24), crimson = Color(0xFFF87171),
+    crimsonSoft = Color(0xFF422326), dock = Color(0xFF131F19), dockBorder = Color(0xFF31483A),
+    dockMuted = Color(0xFF9CC4AE)
+)
+
+private val EInk = AtelierPalette(
+    bg = Color(0xFFF8F8F8), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFEDEDED),
+    elevated = Color(0xFFFFFFFF), ink = Color(0xFF111111), ink2 = Color(0xFF404040),
+    muted = Color(0xFF666666), border = Color(0xFFD0D0D0), borderStrong = Color(0xFF777777),
+    accent = Color(0xFF111111), accentLip = Color(0xFF333333), accentSoft = Color(0xFFE8E8E8),
+    sage = Color(0xFF111111), sageSoft = Color(0xFFE8E8E8), ochre = Color(0xFF262626),
+    ochreSoft = Color(0xFFE8E8E8), amber = Color(0xFF262626), crimson = Color(0xFF111111),
+    crimsonSoft = Color(0xFFE8E8E8), dock = Color(0xFFFFFFFF), dockBorder = Color(0xFFBBBBBB),
+    dockMuted = Color(0xFF555555)
 )
 
 private val LocalAtelier = staticCompositionLocalOf { Paper }
 
 @Composable
 fun VigilAtelierTheme(dark: Boolean, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalAtelier provides if (dark) Espresso else Paper) {
-        content()
+    val context = LocalContext.current
+    val savedTheme = context.getSharedPreferences("vigil_appearance", 0)
+        .getString("theme", if (dark) "obsidian" else "paper").orEmpty()
+    val palette = when (savedTheme) {
+        "obsidian" -> Obsidian
+        "nordic" -> Nordic
+        "matcha" -> Matcha
+        "eink" -> EInk
+        else -> Paper
     }
+    CompositionLocalProvider(LocalAtelier provides palette) { content() }
 }
 
 private val Editorial = FontFamily.Serif
@@ -462,7 +503,7 @@ private fun HubSheet(
         HubRow("Study Intelligence", "Weekly report, chapter analytics, adaptive timetable and backup") { onNavigate("Study Intelligence") }
         HubRow("Settings & controls", "Profile, AI providers, theme, tiers and restrictions") { onNavigate("Settings") }
         HubRow("Study Browser", "Open the approved study web space") { onBrowser() }
-        HubRow(if (darkTheme) "Switch to Paper" else "Switch to Espresso", "Change the Atelier palette", onTheme)
+        HubRow("Change visual theme", "Cycle Obsidian · Paper · Nordic · Matcha · E-Ink", onTheme)
         Spacer(Modifier.height(8.dp))
         AtelierButton("Close hub", primary = true, onClick = onClose)
     }
