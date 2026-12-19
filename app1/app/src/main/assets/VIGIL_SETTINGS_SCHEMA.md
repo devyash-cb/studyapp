@@ -40,7 +40,7 @@ Settings export/import is local and versioned. API keys are never exported.
 
 ## Workload routing for current AI features
 
-- High (type 1): AI Study Planner, AI Test Analyst, Weekly Coach, revision priorities, follow-up practice and complex reasoning.
-- Low (type 2): quick Study Assistant replies, routine Performance Analyst summaries, Smart Focus Notifications, short tasks and chat summaries.
+- High (type 1): AI Study Planner, full AI Performance Analyst, AI Test Analyst, Weekly Coach, revision priorities, follow-up practice, deep Study Assistant mode and complex reasoning.
+- Low (type 2): quick Study Assistant replies, Smart Focus Notifications, short tasks, daily summaries and chat summaries.
 - Each tier supports up to 10 independent provider entries. Legacy type 3 entries are retained and mapped to spare Low-tier fallback slots.
 - Use only providers whose terms permit this app and its intended age group. Other proprietary request formats are not assumed.
