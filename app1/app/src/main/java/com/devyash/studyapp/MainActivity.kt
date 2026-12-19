@@ -53,6 +53,7 @@ class MainActivity : SingleWindowActivity() {
         UsageTracker.closeSiteSession(this)
         StudyPlanningStore.rollover(this)
         SmartFocusNotifications.evaluate(this)
+        StudyEventLedger.prune(this)
         refreshUi()
     }
 
