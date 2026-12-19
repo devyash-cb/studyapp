@@ -144,4 +144,23 @@ object StudyTopicStore {
     }
     fun remove(c:Context,id:String)=save(c,all(c).filterNot { it.id==id })
     fun removeChapter(c:Context,id:String)=save(c,all(c).filterNot { it.chapterId==id })
+    fun exportJson(c:Context):String = JSONArray().also { a ->
+        all(c).forEach { t -> a.put(JSONObject().put("id",t.id).put("chapterId",t.chapterId)
+            .put("subject",t.subject).put("chapter",t.chapter).put("title",t.title)
+            .put("status",t.status).put("note",t.note)) }
+    }.toString()
+    fun importJson(c:Context,raw:String) {
+        val a=JSONArray(raw)
+        require(a.length()<=10000) { "Backup contains too many topics." }
+        val parsed=(0 until a.length()).map { i ->
+            val o=a.getJSONObject(i); val title=o.optString("title").trim()
+            val status=o.optString("status","Not started")
+            require(title.isNotBlank() && title.length<=120 && status in listOf("Not started","Learning","Practised","Mastered")) {
+                "Invalid topic at row "+(i+1)+"."
+            }
+            StudyTopic(o.optString("id").ifBlank{UUID.randomUUID().toString()},o.optString("chapterId"),
+                o.optString("subject").take(60),o.optString("chapter").take(100),title,status,o.optString("note").take(300))
+        }
+        save(c,parsed)
+    }
 }
