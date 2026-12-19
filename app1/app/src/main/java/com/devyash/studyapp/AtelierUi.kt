@@ -590,6 +590,41 @@ private fun DashboardScreen(activity: MainActivity) {
         QuickTile("App tiers", "Free · Tier 1 · Tier 2 · Tier 3", Modifier.weight(1f)) { activity.navigateTo("Settings") }
     }
 
+    val queueTasks = PlannerStore.all(activity).filter {
+        it.plannedDate.isBlank() || it.plannedDate == StudyPlanningStore.today()
+    }
+    val queuePending = queueTasks.filter { it.status != "completed" }
+        .sortedWith(compareByDescending<StudyTask> { it.priority }.thenBy { it.createdAt }).take(5)
+    val queueDone = queueTasks.filter { it.status == "completed" }
+        .sortedByDescending { it.createdAt }.take(2)
+    SectionTitle("TODAY'S QUEUE", "${queuePending.size} priority tasks · ${queueDone.size} recently completed")
+    if (queuePending.isEmpty() && queueDone.isEmpty()) {
+        EmptyCard("Your queue is clear", "Add a task in Plan and it will appear here.")
+        AtelierButton("Open Plan", accent = true) { activity.navigateTo("Planner") }
+    } else {
+        queuePending.forEach { task ->
+            AtelierCard(compact = true) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText(task.title, size = 13, color = c.ink, weight = FontWeight.SemiBold)
+                        AText("${task.subject.ifBlank { "General" }} · ${task.plannedMinutes} min · Priority ${task.priority}", size = 10, color = c.muted)
+                    }
+                    AtelierButton("Done", modifier = Modifier.width(72.dp), compact = true, accent = true) {
+                        activity.updateTask(task.copy(status = "completed"))
+                    }
+                }
+            }
+        }
+        queueDone.forEach { task ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                AtelierStamp("Done", "sage")
+                Spacer(Modifier.width(8.dp))
+                AText(task.title, size = 11, color = c.muted, maxLines = 1, modifier = Modifier.weight(1f))
+            }
+        }
+        AtelierButton("View full plan", modifier = Modifier.fillMaxWidth(), onClick = { activity.navigateTo("Planner") })
+    }
+
     SectionTitle("TOP APPS TODAY")
     val topApps = UsageTracker.topAppsToday(activity, 5)
     if (topApps.isEmpty()) EmptyCard("No app sessions recorded yet", "Enable Accessibility to begin recording visible app activity.")
@@ -730,6 +765,8 @@ private fun PlannerScreen(
             }
         }
     }
+    BacklogHub(activity)
+
     SectionTitle("PLANNER DATA")
     AtelierCard(compact = true) {
         AText("Version 1 JSON contract", size = 14, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
@@ -2066,5 +2103,92 @@ private fun AtelierSecretField(value: String, onValue: (String) -> Unit, hint: S
                 }
             }
         )
+    }
+}
+
+
+
+@Composable
+private fun BacklogHub(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var addOpen by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf("") }
+    var subject by remember { mutableStateOf("") }
+    var chapter by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("practice") }
+    var error by remember { mutableStateOf("") }
+    val items = StudyBacklogStore.all(activity)
+    val openCount = items.count { !it.done }
+    SectionTitle("SIX-TYPE BACKLOG", "\${openCount} open · \${items.count { it.done }} completed")
+    AtelierCard {
+        AText("Capture unfinished academic work", size = 18, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Keep deferred tasks, missed lectures, notes, practice, test doubts and chapter-level gaps separate.", size = 10, color = c.muted)
+        Spacer(Modifier.height(9.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("\${items.size} items tracked", size = 12, color = c.ink, weight = FontWeight.SemiBold)
+                AText("Saved locally on this device", size = 9, color = c.muted)
+            }
+            AtelierButton("＋ Add item", compact = true, accent = true, onClick = { addOpen = true })
+        }
+    }
+    StudyBacklogStore.types.forEach { (key, label) ->
+        val group = items.filter { it.type == key }
+        if (group.isNotEmpty()) {
+            SectionTitle(label.uppercase(), "\${group.count { !it.done }} open · \${group.count { it.done }} done")
+            group.forEach { item ->
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(item.title, size = 12, color = if (item.done) c.muted else c.ink, weight = FontWeight.SemiBold)
+                            val contextLine = listOf(item.subject, item.chapter).filter { it.isNotBlank() }.joinToString(" · ")
+                            if (contextLine.isNotBlank()) AText(contextLine, size = 9, color = c.muted)
+                            if (item.note.isNotBlank()) AText(item.note, size = 9, color = c.muted, maxLines = 2)
+                        }
+                        AText(if (item.done) "Reopen" else "Done", size = 10, color = c.sage, weight = FontWeight.Bold,
+                            modifier = Modifier.clickable { StudyBacklogStore.setDone(activity, item.id, !item.done); activity.refreshUi() }.padding(6.dp))
+                        AText("×", size = 17, color = c.crimson, modifier = Modifier.clickable {
+                            StudyBacklogStore.remove(activity, item.id); activity.refreshUi()
+                        }.padding(6.dp))
+                    }
+                }
+            }
+        }
+    }
+    if (items.isEmpty()) EmptyCard("No backlog items yet", "Add an item when work is deferred or a chapter needs recovery.")
+
+    if (addOpen) AtelierDialog("Add backlog item", onDismiss = { addOpen = false }) {
+        AText("Choose the category", size = 11, color = c.muted)
+        StudyBacklogStore.types.forEach { (key, label) ->
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                    .background(if (type == key) c.accentSoft else c.surface, RoundedCornerShape(10.dp))
+                    .border(1.dp, if (type == key) c.accent else c.border, RoundedCornerShape(10.dp))
+                    .clickable { type = key }.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AText(label, modifier = Modifier.weight(1f), size = 11, color = if (type == key) c.accent else c.ink)
+                if (type == key) AtelierStamp("Selected", "accent")
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        AtelierField(title, { title = it }, "Task / gap title")
+        Spacer(Modifier.height(7.dp))
+        AtelierField(subject, { subject = it }, "Subject (optional)")
+        Spacer(Modifier.height(7.dp))
+        AtelierField(chapter, { chapter = it }, "Chapter (optional)")
+        Spacer(Modifier.height(7.dp))
+        AtelierField(note, { note = it }, "Notes (optional)", singleLine = false)
+        if (error.isNotBlank()) AText(error, size = 10, color = c.crimson)
+        Spacer(Modifier.height(10.dp))
+        AtelierButton("Save backlog item", accent = true, onClick = {
+            runCatching { StudyBacklogStore.add(activity, title, type, subject, chapter, note) }
+                .onSuccess {
+                    title = ""; subject = ""; chapter = ""; note = ""; error = ""
+                    addOpen = false; activity.refreshUi()
+                }
+                .onFailure { error = it.message ?: "Could not save this item." }
+        })
     }
 }
