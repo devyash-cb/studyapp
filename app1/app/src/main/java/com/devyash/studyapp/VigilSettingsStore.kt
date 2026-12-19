@@ -100,9 +100,12 @@ object VigilSettingsStore {
         if (type !in 1..2) return emptyList()
         val primary = readProviderAccounts(context, type)
         if (type != 2 || primary.size >= 10) return primary.take(10)
+        val migrated = context.getSharedPreferences(PREFS, 0)
+            .getBoolean("legacy_type3_migrated", false)
+        if (migrated) return primary.take(10)
 
         // Type 3 was the old economical/notification tier. Keep its encrypted entries
-        // intact and expose them as Low-tier fallback slots without deleting user data.
+        // intact and expose them as Low-tier fallback slots until the user saves Low settings.
         val legacyLow = readProviderAccounts(context, 3)
         return (primary + legacyLow).take(10)
     }
@@ -124,7 +127,9 @@ object VigilSettingsStore {
             .putString("provider_accounts_$type", packed.toString())
             .remove("provider_keys_$type")
             .remove("provider_key_$type")
-            .apply()
+            .apply {
+                if (type == 2) putBoolean("legacy_type3_migrated", true)
+            }
     }
 
     fun providerKey(context: Context, type: Int): String =
@@ -143,7 +148,9 @@ object VigilSettingsStore {
         context.getSharedPreferences(PREFS, 0).edit()
             .putString("provider_keys_$type", packed.toString())
             .remove("provider_key_$type")
-            .apply()
+            .apply {
+                if (type == 2) putBoolean("legacy_type3_migrated", true)
+            }
     }
 
     private fun encryptProviderKey(key: String): String {
