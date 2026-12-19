@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.net.Uri
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
@@ -15,19 +16,27 @@ import android.view.accessibility.AccessibilityNodeInfo
 
 class SiteGuardService : AccessibilityService() {
     private var lastBlocked = ""
+    private var lastYoutubeBlock = ""
+    private var lastYoutubeGateAt = 0L
     private var lastApp = ""
     private var previousGrantValid = false
     private var gateShowing = false
     private var lastGateAt = 0L
     private val handler = Handler(Looper.getMainLooper())
     private var screenReceiverRegistered = false
+    private var screenOff = false
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                UsageTracker.closeAppSession(this@SiteGuardService)
-                UsageTracker.closeSiteSession(this@SiteGuardService)
-                lastApp = ""
-                previousGrantValid = false
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOff = true
+                    UsageTracker.closeAppSession(this@SiteGuardService)
+                    UsageTracker.closeSiteSession(this@SiteGuardService)
+                    TierSessionManager.leaveForeground(this@SiteGuardService)
+                    lastApp = ""
+                    previousGrantValid = false
+                }
+                Intent.ACTION_SCREEN_ON -> screenOff = false
             }
         }
     }
@@ -63,9 +72,13 @@ class SiteGuardService : AccessibilityService() {
 
     private val periodicAudit = object : Runnable {
         override fun run() {
-            val foreground = rootInActiveWindow?.packageName?.toString().orEmpty()
+            val foreground = if (screenOff) "" else rootInActiveWindow?.packageName?.toString().orEmpty()
             if (foreground.isNotBlank()) observeForeground(foreground, true)
-            handler.postDelayed(this, 60_000L)
+            if (!screenOff) {
+                auditRestrictedWindowModes()
+                SmartFocusNotifications.evaluate(this@SiteGuardService)
+            }
+            handler.postDelayed(this, if (screenOff) 60_000L else 1_000L)
         }
     }
 
@@ -73,7 +86,10 @@ class SiteGuardService : AccessibilityService() {
         super.onServiceConnected()
         handler.removeCallbacks(periodicAudit)
         if (!screenReceiverRegistered) {
-            val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
             if (Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
@@ -82,16 +98,50 @@ class SiteGuardService : AccessibilityService() {
             }
             screenReceiverRegistered = true
         }
-        handler.postDelayed(periodicAudit, 60_000L)
+        handler.postDelayed(periodicAudit, 1_000L)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            handler.removeCallbacks(periodicAudit)
+            handler.post(periodicAudit)
+            return
+        }
         val pkg = event.packageName?.toString().orEmpty()
         if (pkg.isBlank()) return
 
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             observeForeground(pkg, false)
+        }
+
+        if (pkg == YouTubeContentPolicy.YOUTUBE_PACKAGE) {
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED
+            ) {
+                val root = rootInActiveWindow ?: return
+                val found = StringBuilder()
+                collect(root, found, 0)
+                event.text?.forEach { found.append(' ').append(it) }
+                event.contentDescription?.let { found.append(' ').append(it) }
+                val reason = YouTubeContentPolicy.blockReason(this, found.toString())
+                if (reason != null) {
+                    val now = System.currentTimeMillis()
+                    if (reason != lastYoutubeBlock && now - lastYoutubeGateAt >= 1_200L) {
+                        lastYoutubeBlock = reason
+                        lastYoutubeGateAt = now
+                        startActivity(
+                            Intent(this, BlockedSiteActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                .putExtra("domain", "YouTube · $reason")
+                        )
+                    }
+                } else {
+                    lastYoutubeBlock = ""
+                }
+            }
+            return
         }
 
         if (pkg !in browserPackages) {
@@ -110,7 +160,14 @@ class SiteGuardService : AccessibilityService() {
         event.contentDescription?.let { found.append(' ').append(it) }
 
         val pageText = found.toString().lowercase()
-        extractDomain(pageText)?.let { UsageTracker.website(this, it, pkg) }
+        val observedDomain = extractDomain(pageText)
+        if (observedDomain != null) {
+            UsageTracker.website(this, observedDomain, pkg)
+        } else if (isBrowserPackage(pkg)) {
+            // A browser home/new-tab page is still included in the browser app total,
+            // but must not keep the previous website's timer running.
+            UsageTracker.closeSiteSession(this)
+        }
 
         val blocked = (SitePolicy.builtInBlocked + SitePolicy.custom(this)).firstOrNull { domain ->
             Regex("(^|[^a-z0-9.-])" + Regex.escape(domain) + "([^a-z0-9.-]|$)")
@@ -129,11 +186,13 @@ class SiteGuardService : AccessibilityService() {
     }
 
     private fun observeForeground(pkg: String, periodic: Boolean) {
+        if (screenOff) return
         if (pkg == "com.android.systemui") {
             // Recents / system navigation is not app usage; close the previous session
             // instead of counting the time spent browsing Recents as the last app.
             UsageTracker.closeAppSession(this)
             UsageTracker.closeSiteSession(this)
+            TierSessionManager.leaveForeground(this)
             lastApp = ""
             previousGrantValid = false
             return
@@ -145,10 +204,12 @@ class SiteGuardService : AccessibilityService() {
 
         if (pkg == packageName) {
             UsageTracker.closeAppSession(this)
+            TierSessionManager.leaveForeground(this)
             lastApp = ""
             previousGrantValid = false
             gateShowing = false
             lastBlocked = ""
+            lastYoutubeBlock = ""
             return
         }
 
@@ -158,23 +219,110 @@ class SiteGuardService : AccessibilityService() {
             .getBoolean("emergency_pause", false)
         if (emergencyPause || gateShowing) return
 
-        val now = System.currentTimeMillis()
         val tier = AppPolicy.tier(this, pkg)
-        val until = getSharedPreferences("sessions", 0)
-            .getLong("grant_until_$pkg", 0L)
-        val valid = until > now
+        val exhausted = TierSessionManager.onForeground(this, pkg, tier)
+        val windowMode = windowModeFor(pkg)
+        if (tier > 0 && windowMode.isNotBlank()) {
+            launchWindowModeGate(tier, pkg, windowMode)
+            previousGrantValid = !exhausted
+            lastApp = pkg
+            return
+        }
 
         if (tier == 3 && AppPolicy.active(this) && lastApp != pkg) {
             launchGate(3, pkg)
-        } else if ((tier == 1 || tier == 2) && !valid &&
-            (lastApp != pkg || previousGrantValid || periodic)
+        } else if ((tier == 1 || tier == 2) && exhausted &&
+            (lastApp != pkg || periodic)
+        ) {
+            launchCooldownGate(tier, pkg)
+        } else if ((tier == 1 || tier == 2) && !exhausted &&
+            !TierSessionManager.gateCompleted(this, pkg, tier) &&
+            (lastApp != pkg || periodic)
         ) {
             launchGate(tier, pkg)
         }
 
-        previousGrantValid = valid
+        previousGrantValid = !exhausted
         lastApp = pkg
     }
+
+    /**
+     * Window bounds provide a best-effort signal for another app's PiP/split-screen state.
+     * Android does not expose another package's isInPictureInPictureMode() directly.
+     */
+    private fun windowModeFor(pkg: String): String {
+        val metrics = resources.displayMetrics
+        val screenArea = metrics.widthPixels.toLong() * metrics.heightPixels.toLong()
+        if (screenArea <= 0L) return ""
+        val appWindows = windows.mapNotNull { window ->
+            if (window.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) return@mapNotNull null
+            val root = runCatching { window.root }.getOrNull() ?: return@mapNotNull null
+            val windowPkg = root.packageName?.toString().orEmpty()
+            root.recycle()
+            if (windowPkg.isBlank() || windowPkg == packageName || windowPkg == "com.android.systemui") return@mapNotNull null
+            val bounds = Rect()
+            window.getBoundsInScreen(bounds)
+            val area = bounds.width().coerceAtLeast(0).toLong() * bounds.height().coerceAtLeast(0).toLong()
+            if (area <= 0L) null else windowPkg to area
+        }
+        val targetArea = appWindows.firstOrNull { it.first == pkg }?.second ?: return ""
+        if (targetArea < screenArea * 35L / 100L) return "pip"
+        val substantialWindows = appWindows.count { it.second >= screenArea * 30L / 100L }
+        return if (substantialWindows >= 2) "split" else ""
+    }
+
+    private fun auditRestrictedWindowModes() {
+        // Do not re-trigger while Vigil's own full-screen blocker is already visible.
+        if (rootInActiveWindow?.packageName?.toString() == packageName) return
+        val candidates = windows.mapNotNull { window ->
+            if (window.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) return@mapNotNull null
+            val root = runCatching { window.root }.getOrNull() ?: return@mapNotNull null
+            val pkg = root.packageName?.toString().orEmpty()
+            root.recycle()
+            pkg.takeIf { it.isNotBlank() && it != packageName && it != "com.android.systemui" }
+        }.distinct()
+        var detected = false
+        for (pkg in candidates) {
+            val tier = AppPolicy.tier(this, pkg)
+            if (tier <= 0) continue
+            val mode = windowModeFor(pkg)
+            if (mode.isBlank()) continue
+            detected = true
+            TierSessionManager.onForeground(this, pkg, tier)
+            launchWindowModeGate(tier, pkg, mode)
+            break
+        }
+    }
+
+    /**
+     * Leave the multi-window/PiP task first, then put the ordinary full-screen gate on top.
+     * This mirrors the user-visible blocker flow rather than creating a second tiny PiP window.
+     */
+    private fun launchWindowModeGate(tier: Int, pkg: String, mode: String) {
+        if (gateShowing) return
+        val now = System.currentTimeMillis()
+        if (now - lastGateAt < 1_000L) return
+        lastGateAt = now
+        gateShowing = true
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        handler.postDelayed({
+            runCatching {
+                startActivity(
+                    Intent(this, GateActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                        .putExtra("tier", tier)
+                        .putExtra("target_package", pkg)
+                        .putExtra("window_mode_block", mode)
+                )
+            }.onFailure { gateShowing = false }
+        }, 180L)
+    }
+    private fun isBrowserPackage(pkg: String): Boolean = pkg in setOf(
+        "com.android.chrome", "org.mozilla.firefox", "com.brave.browser",
+        "com.microsoft.emmx", "com.opera.browser", "com.sec.android.app.sbrowser",
+        "com.vivaldi.browser", "com.duckduckgo.mobile.android", "com.kiwibrowser.browser",
+        "com.UCMobile.intl"
+    )
 
     private fun extractDomain(text: String): String? {
         val match = Regex(
@@ -186,9 +334,10 @@ class SiteGuardService : AccessibilityService() {
     }
 
     private fun collect(node: AccessibilityNodeInfo, out: StringBuilder, depth: Int) {
-        if (depth > 12 || out.length > 12_000) return
+        if (depth > 12 || out.length > 12_000 || !node.isVisibleToUser) return
         node.text?.let { out.append(' ').append(it) }
         node.contentDescription?.let { out.append(' ').append(it) }
+        node.viewIdResourceName?.let { out.append(' ').append(it) }
         for (index in 0 until node.childCount) {
             node.getChild(index)?.let { collect(it, out, depth + 1) }
         }
@@ -204,6 +353,18 @@ class SiteGuardService : AccessibilityService() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra("tier", tier)
                 .putExtra("target_package", pkg)
+        )
+    }
+
+    private fun launchCooldownGate(tier: Int, pkg: String) {
+        if (gateShowing) return
+        gateShowing = true
+        startActivity(
+            Intent(this, GateActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra("tier", tier)
+                .putExtra("target_package", pkg)
+                .putExtra("cooldown_mode", true)
         )
     }
 

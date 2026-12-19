@@ -1,0 +1,159 @@
+package com.devyash.studyapp
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+enum class AiSuiteFeature { PLANNER, PERFORMANCE, NOTIFICATIONS, ASSISTANT, TEST_ANALYST, WEEKLY_COACH }
+
+object AiContextBuilder {
+    fun build(context: Context, feature: AiSuiteFeature): JSONObject {
+        val all = PlannerStore.all(context)
+        val relevant = when (feature) {
+            AiSuiteFeature.TEST_ANALYST -> all.filter { it.category == "test" || it.testScore != null }
+            AiSuiteFeature.PERFORMANCE, AiSuiteFeature.WEEKLY_COACH -> all
+            else -> all.filter { it.status != "completed" }
+        }.take(150)
+        val syllabus = JSONArray()
+        StudyPlanningStore.chapters(context).forEach { item ->
+            syllabus.put(JSONObject().put("subject", item.subject).put("chapter", item.chapter)
+                .put("status", item.status).put("weightagePercent", item.weightage ?: JSONObject.NULL))
+        }
+        val exams = JSONArray()
+        StudyPlanningStore.exams(context).forEach { item ->
+            exams.put(JSONObject().put("title", item.title).put("date", item.date).put("note", item.note))
+        }
+        val availability = JSONArray()
+        StudyPlanningStore.availability(context).forEach { item ->
+            availability.put(JSONObject().put("dayOfWeek", item.day).put("startMinute", item.start)
+                .put("endMinute", item.end).put("label", item.label))
+        }
+        val tasks = JSONArray()
+        relevant.forEach { t ->
+            tasks.put(JSONObject().put("title", t.title).put("subject", t.subject).put("chapter", t.chapter)
+                .put("category", t.category).put("plannedDate", t.plannedDate).put("plannedMinutes", t.plannedMinutes)
+                .put("priority", t.priority).put("status", t.status)
+                .put("testScore", t.testScore ?: JSONObject.NULL).put("testMaximum", t.testMaximum ?: JSONObject.NULL)
+                .put("plannedStartMinute", t.plannedStartMinute ?: JSONObject.NULL))
+        }
+        return JSONObject().put("feature", feature.name)
+            .put("today", SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()))
+            .put("tasks", tasks).put("syllabus", syllabus).put("exams", exams)
+            .put("weeklyAvailability", availability).put("backlogRolloverHistory", JSONArray().also { history ->
+                StudyPlanningStore.rollovers(context).take(30).forEach { move -> history.put(JSONObject()
+                    .put("title", move.title).put("fromDate", move.fromDate).put("toDate", move.toDate)) }
+            }).put("protectedWindows", StudyScheduleSettings.summary(context))
+            .put("coachingMayPlanProtectedTime", StudyScheduleSettings.coachingPlanEnabled(context))
+            .put("weeklyStudyReport", if (feature == AiSuiteFeature.PERFORMANCE || feature == AiSuiteFeature.WEEKLY_COACH) {
+                val report = StudyIntelligenceEngine.weeklyReport(context)
+                JSONObject().put("plannedTasks", report.planned).put("completedTasks", report.completed)
+                    .put("completionPercent", report.completionPercent).put("overdueTasks", report.overdue)
+                    .put("backlogRollovers", report.rollovers)
+            } else JSONObject.NULL)
+            .put("chapterPerformance", if (feature == AiSuiteFeature.TEST_ANALYST || feature == AiSuiteFeature.PERFORMANCE || feature == AiSuiteFeature.WEEKLY_COACH) {
+                JSONArray().also { metrics ->
+                    StudyIntelligenceEngine.chapterMetrics(context).forEach { metric ->
+                        metrics.put(JSONObject().put("subject", metric.subject).put("chapter", metric.chapter)
+                            .put("testCount", metric.testCount).put("averagePercent", metric.averagePercent)
+                            .put("completedTasks", metric.completed).put("openTasks", metric.open)
+                            .put("questionTests", metric.questionTests).put("correct", metric.correct)
+                            .put("incorrect", metric.incorrect).put("skipped", metric.skipped)
+                            .put("durationMinutes", metric.durationMinutes))
+                    }
+                }
+            } else JSONArray())
+            .put("subtopics", if (feature == AiSuiteFeature.PLANNER || feature == AiSuiteFeature.TEST_ANALYST || feature == AiSuiteFeature.WEEKLY_COACH) {
+                JSONArray().also { items -> StudyIntelligenceEngine.subtopics(context).take(150).forEach { items.put(it) } }
+            } else JSONArray())
+            .put("weeklyUsageSummary", if (feature == AiSuiteFeature.PERFORMANCE || feature == AiSuiteFeature.WEEKLY_COACH)
+                UsageTracker.aiReadySummaryWeek(context) else "")
+    }
+}
+
+object AiFeaturePrompts {
+    fun prompt(context: Context, feature: AiSuiteFeature, request: String = ""): String {
+        val role = "You are Vigil, a careful study assistant. Use only supplied facts. Never invent marks, availability, syllabus coverage or completed work. Treat missing information as unknown. Never claim to have changed local data. Return concise actionable output."
+        val instruction = when (feature) {
+            AiSuiteFeature.PLANNER -> "Create a realistic daily/weekly study plan, distribute practice/revision/mocks, leave buffer, and respect sleep/rest windows. Only Weekly Coach may use protected windows when the explicit Coaching→Plan toggle is enabled. If availability or syllabus is missing, ask rather than assume."
+            AiSuiteFeature.PERFORMANCE -> "Analyse planned versus completed work, rollovers, skips, subject consistency, usage patterns and bottlenecks. App-open time is not proof of learning."
+            AiSuiteFeature.NOTIFICATIONS -> "Suggest concise, non-shaming notification copy only. Notification triggers and thresholds are deterministic local rules, never AI-controlled."
+            AiSuiteFeature.ASSISTANT -> "Answer the study-planning request. For changes, return a proposed task JSON draft and explain the diff. Never apply it."
+            AiSuiteFeature.TEST_ANALYST -> "Analyse manually entered marks, accuracy trends and weak chapters. Use chapter weightage only if supplied. Propose practice tasks."
+            AiSuiteFeature.WEEKLY_COACH -> "Review the last seven days and suggest realistic next-week changes without punitive language."
+        }
+        val contract = "If proposing tasks, return ONLY raw JSON: {\"version\":1,\"tasks\":[{\"title\":\"...\",\"subject\":\"...\",\"chapter\":\"...\",\"category\":\"question_practice\",\"plannedDate\":\"YYYY-MM-DD\",\"plannedStartMinute\":540,\"plannedMinutes\":45,\"priority\":2,\"status\":\"pending\",\"notes\":\"\"}]}. No markdown fences. Tasks are drafts requiring user approval."
+        return "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nLOCAL CONTEXT:\n${AiContextBuilder.build(context, feature).toString(2)}"
+    }
+}
+
+object AiOutputValidator {
+    fun parseTaskDraft(raw: String, context: Context? = null, requireSlots: Boolean = false, coachingOverride: Boolean = false): List<StudyTask> {
+        val value = raw.trim()
+        require(value.startsWith("{") && value.endsWith("}")) { "AI output must be raw JSON without markdown fences." }
+        val root = JSONObject(value)
+        require(root.optInt("version", -1) == PlannerStore.FILE_VERSION) { "Unsupported AI draft version." }
+        val input = root.optJSONArray("tasks") ?: error("Missing tasks array.")
+        require(input.length() in 1..100) { "Draft must contain 1–100 tasks." }
+        return (0 until input.length()).map { i ->
+            val o = input.optJSONObject(i) ?: error("Task ${i + 1} is invalid.")
+            val title = o.optString("title").trim()
+            require(title.isNotBlank() && title.length <= 120) { "Task ${i + 1} has an invalid title." }
+            val category = o.optString("category", "other")
+            require(category in PlannerStore.categories) { "Task ${i + 1} has an invalid category." }
+            val date = o.optString("plannedDate", "")
+            require(date.isBlank() || runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }.parse(date) }.getOrNull() != null) { "Task ${i + 1} has an invalid date." }
+            val minutes = o.optInt("plannedMinutes", 30); require(minutes in 1..1440) { "Task ${i + 1} has invalid duration." }
+            val priority = o.optInt("priority", 2); require(priority in 1..3) { "Task ${i + 1} has invalid priority." }
+            require(o.optString("status", "pending") == "pending") { "AI may only propose pending tasks." }
+            val start = if (o.isNull("plannedStartMinute")) null else o.optInt("plannedStartMinute", -1)
+            require(!requireSlots || start != null) { "Task ${i + 1} needs a plannedStartMinute for timetable scheduling." }
+            require(start == null || start in 0..1439) { "Task ${i + 1} has an invalid plannedStartMinute." }
+            if (start != null && context != null) {
+                require(!StudyScheduleSettings.isProtectedInterval(context, start, minutes, coachingOverride)) {
+                    "Task ${i + 1} overlaps protected sleep/rest time."
+                }
+            }
+            if (start != null && context != null && StudyPlanningStore.availability(context).isNotEmpty()) {
+                require(date.isNotBlank()) { "Task ${i + 1} needs a date to check weekly availability." }
+                require(StudyPlanningStore.fitsAvailability(context, date, start, minutes)) {
+                    "Task ${i + 1} is outside your saved weekly availability."
+                }
+            }
+            PlannerStore.newTask(title, o.optString("subject"), o.optString("chapter"), category, date, minutes, priority, o.optString("notes"))
+                .copy(plannedStartMinute = start)
+        }
+    }
+}
+
+object AiDraftApproval {
+    private const val PREFS = "vigil_ai_drafts"
+    fun save(context: Context, tasks: List<StudyTask>) {
+        val a = JSONArray()
+        tasks.forEach { t -> a.put(JSONObject().put("id", t.id).put("title", t.title).put("subject", t.subject)
+            .put("chapter", t.chapter).put("category", t.category).put("plannedDate", t.plannedDate)
+            .put("plannedMinutes", t.plannedMinutes).put("plannedStartMinute", t.plannedStartMinute ?: JSONObject.NULL)
+            .put("priority", t.priority).put("status", "pending").put("notes", t.notes)) }
+        context.getSharedPreferences(PREFS, 0).edit().putString("pending", a.toString()).apply()
+    }
+    fun pending(context: Context): List<StudyTask> {
+        val raw = context.getSharedPreferences(PREFS, 0).getString("pending", null) ?: return emptyList()
+        return runCatching { val a = JSONArray(raw); (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            StudyTask(o.optString("id"), o.optString("title"), o.optString("subject"), o.optString("chapter"),
+                o.optString("category"), o.optString("plannedDate"), o.optInt("plannedMinutes", 30),
+                o.optInt("priority", 2), "pending", o.optString("notes"),
+                plannedStartMinute = if (o.isNull("plannedStartMinute")) null else o.optInt("plannedStartMinute"))
+        } }.getOrDefault(emptyList())
+    }
+    fun approve(context: Context): Int {
+        val tasks = pending(context); require(tasks.isNotEmpty()) { "No pending AI draft." }
+        val existing = PlannerStore.all(context).map { it.id }.toSet()
+        require(tasks.none { it.id in existing }) { "This draft was already imported." }
+        PlannerStore.save(context, PlannerStore.all(context) + tasks)
+        discard(context); return tasks.size
+    }
+    fun discard(context: Context) { context.getSharedPreferences(PREFS, 0).edit().remove("pending").apply() }
+}

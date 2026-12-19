@@ -1,44 +1,93 @@
-# Vigil AI integration and planner backlog schema
+# Vigil planner data — simple format guide
 
-This document is the contract for any AI assistant that prepares a planner import file for Vigil. The app validates the JSON locally before adding records. An AI integration must never assume that a generated task was saved until the user imports and confirms it.
+Vigil saves study work as a list of tasks. A task is one small piece of work, not necessarily an entire chapter.
 
-## File format
+## How to represent your syllabus
 
-The root must be a JSON object with a `version` integer and a `tasks` array:
+Use **Study Setup** for the chapter catalogue and progress. Use Planner tasks for individual activities within each chapter.
+
+Example:
+- Physics · Laws of Motion · Finish lectures
+- Physics · Laws of Motion · Solve module questions
+- Physics · Laws of Motion · Revise mistakes
+
+Use the task status to show what is really happening:
+- `pending`: not started / still to do.
+- `in_progress`: started but not finished.
+- `completed`: finished by you.
+
+A collection of pending or in-progress tasks is your current backlog. Vigil does not infer syllabus progress from YouTube history.
+
+## JSON format
+
+Use this format to import or export planner tasks:
 
 ```json
 {
   "version": 1,
   "tasks": [
     {
-      "title": "Complete Chemical Bonding DPP",
+      "title": "Finish Chemical Bonding PYQs",
       "subject": "Chemistry",
       "chapter": "Chemical Bonding",
       "category": "question_practice",
-      "plannedDate": "2026-12-16",
+      "plannedDate": "2026-12-18",
+      "plannedStartMinute": 540,
       "plannedMinutes": 45,
-      "priority": 2,
+      "priority": 3,
       "status": "pending",
-      "notes": "Attempt independently, then review mistakes."
+      "notes": "Review incorrect questions"
     }
   ]
 }
 ```
 
-## Allowed fields
+## Field meanings
 
-- `title` (required string, 1–120 characters)
-- `subject` (optional string, up to 60 characters)
-- `chapter` (optional string, up to 100 characters)
-- `category` (required enum): `lecture`, `notes`, `question_practice`, `short_notes`, `revision`, `test`, `analysis`, `assignment`, `other`
-- `plannedDate` (optional ISO date: `YYYY-MM-DD`)
-- `plannedMinutes` (optional integer, 1–1440)
-- `priority` (optional integer, 1–3; 3 is highest)
-- `status` (optional enum): `pending`, `in_progress`, `completed`
-- `notes` (optional string, up to 1000 characters)
+| Field | Meaning |
+|---|---|
+| `version` | Must be the number 1 |
+| `tasks` | A list of 1–500 tasks for normal planner import |
+| `title` | Required task name, 1–120 characters |
+| `subject` | Optional subject, up to 60 characters |
+| `chapter` | Optional chapter/topic, up to 100 characters |
+| `category` | One of the categories below |
+| `plannedDate` | Optional date in YYYY-MM-DD format |
+| `plannedStartMinute` | Optional local time as minutes after midnight; 540 means 09:00. Must be 0–1439 |
+| `plannedMinutes` | Optional task duration, 1–1440 minutes |
+| `priority` | 1 (normal), 2 (higher), 3 (highest) |
+| `status` | `pending`, `in_progress` or `completed` |
+| `notes` | Optional note, up to 1,000 characters |
 
-Unknown fields should be ignored by compatible importers. Invalid tasks must be rejected with a clear error; never silently reinterpret a category or date. The app assigns its own local ID and creation timestamp.
+Categories:
+`lecture`, `notes`, `question_practice`, `short_notes`, `revision`, `test`, `analysis`, `assignment`, `other`.
 
-## AI integration boundary
+Normal planner JSON import adds validated tasks to the planner. AI-generated task drafts use a separate flow: they must be locally validated and then explicitly approved by the user before they are added.
 
-AI-generated plans are suggestions. The user must review and import them. Do not fabricate completion, test marks, study time, or usage records. Do not include private app-usage history in an AI request unless the user explicitly chooses to share a selected summary. Stage 2 stores planner data locally and does not call an AI provider.
+## Test marks
+
+A task can also store `testScore` and `testMaximum`. These are entered manually in the app's Record test result action. They are saved with the task, but are not part of the normal JSON import example above.
+
+## AI timetable rules
+
+- AI timetable proposals must include `plannedStartMinute`.
+- Sleep and rest windows are checked locally for the whole task duration.
+- Sleep may cross midnight.
+- Up to 12 separate, non-overlapping rest slots are supported.
+- Coaching → Plan allows only Weekly Coach proposals to use protected time when the setting is ON.
+- Old version 1 JSON files without `plannedStartMinute` remain valid.
+
+## What is not represented yet
+
+The planner task JSON remains task-only. Separate Study Setup records now store user-entered chapter progress, optional weightage, exams, weekly availability and backlog rollover history. These records are saved locally and can be included in AI context, but are not part of planner JSON import/export. Vigil does not import an official syllabus or infer free hours.
+
+## Additional structured records
+
+The planner task JSON v1 format remains task-only for backwards compatibility. Newer Study Setup records are stored separately on the device:
+
+- Syllabus chapters: subject, chapter, progress status and optional user-entered weightage.
+- Exams: title, date and note.
+- Weekly availability: day number (1 Monday through 7 Sunday), start minute, end minute and label.
+- Rollover history: task title and previous/new planned dates.
+
+The app's AI context can include these records. They are not yet included in planner JSON import/export.

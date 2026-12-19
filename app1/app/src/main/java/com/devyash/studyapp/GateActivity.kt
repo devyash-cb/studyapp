@@ -1,118 +1,245 @@
 package com.devyash.studyapp
 
 import android.Manifest
-import android.content.pm.PackageManager
-import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.speech.*
-import android.view.Gravity
-import android.widget.*
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONObject
 import java.util.Locale
+import java.util.Date
+import java.text.DateFormat
+import kotlin.math.ceil
 
-class GateActivity:Activity(){
- data class Option(val label:String,val penalty:Int)
- data class Layer(val type:String,val text:String,val options:List<Option>)
- private var layers= emptyList<Layer>()
- private var index=0
- private var pauseSeconds=10
- private var timer:CountDownTimer?=null
- private var recognizer:SpeechRecognizer?=null
- private lateinit var root:LinearLayout
- private lateinit var progress:TextView
- private lateinit var prompt:TextView
- private lateinit var status:TextView
- private lateinit var wait:TextView
- private lateinit var next:Button
- private lateinit var typed:EditText
- private lateinit var optionsBox:LinearLayout
- private var speechVerified=false
- private var selected=false
- private val targetPackage by lazy{intent.getStringExtra("target_package").orEmpty()}
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);UsageTracker.closeSiteSession(this);window.statusBarColor=0xFF0B1020.toInt();window.navigationBarColor=0xFF0B1020.toInt();when(intent.getIntExtra("tier",1)){1->tierOne();2->tierTwo();else->tierThree()}}
- private fun base(head:String,sub:String):LinearLayout{
-  val box=LinearLayout(this).apply{orientation=1;gravity=Gravity.CENTER;setPadding(22,24,22,24);setBackgroundColor(0xFF0B1020.toInt())}
-  box.addView(TextView(this).apply{text=head;textSize=25f;gravity=Gravity.CENTER;setTextColor(-1)})
-  box.addView(TextView(this).apply{text=sub;textSize=14f;gravity=Gravity.CENTER;setTextColor(0xFFB8C1D9.toInt());setPadding(0,12,0,18)})
-  return box
- }
- private fun tierOne(){
-  root=base("Quick accountability","Name your purpose, then use this app for up to 10 minutes. The gate returns when that session ends.")
-  listOf("I need to complete one specific task.","I am checking something necessary.","I am bored or avoiding my planned work.").forEach{label->root.addView(Button(this).apply{text=label;setOnClickListener{grant(10);finish()}})}
-  root.addView(Button(this).apply{text="Return to study";setOnClickListener{finish()}})
-  setContentView(ScrollView(this).apply{addView(root)})
- }
- private fun tierThree(){
-  root=base("This app is in Tier 3","It remains blocked until your selected lock date. Open Vigil to review your settings.")
-  root.addView(Button(this).apply{text="Return to home";setOnClickListener{startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));finish()}})
-  setContentView(root)
- }
- private fun tierTwo(){
-  layers=loadLayers()
-  root=base("30-layer focus check","Read each statement or question aloud. Match at least 70%, then complete its short reflection pause.")
-  progress=TextView(this).apply{textSize=14f;setTextColor(0xFF80CBC4.toInt());gravity=Gravity.CENTER}
-  prompt=TextView(this).apply{textSize=19f;setTextColor(-1);gravity=Gravity.CENTER;setPadding(0,20,0,20)}
-  status=TextView(this).apply{textSize=14f;setTextColor(0xFFB8C1D9.toInt());gravity=Gravity.CENTER}
-  typed=EditText(this).apply{hint="Speech fallback: type the displayed text";setTextColor(-1);setHintTextColor(0xFF9AA4B2.toInt())}
-  wait=TextView(this).apply{textSize=16f;setTextColor(0xFFFFCC80.toInt());gravity=Gravity.CENTER}
-  next=Button(this).apply{text="Next layer";isEnabled=false;setOnClickListener{if(index<layers.lastIndex){index++;renderLayer()}else{grant(10);Toast.makeText(this@GateActivity,"Gate completed. Ten-minute access granted.",Toast.LENGTH_LONG).show();finish()}}}
-  optionsBox=LinearLayout(this).apply{orientation=1}
-  root.addView(progress);root.addView(prompt)
-  root.addView(Button(this).apply{text="Read aloud";setOnClickListener{listenToPrompt()}})
-  root.addView(typed)
-  root.addView(Button(this).apply{text="Check typed text";setOnClickListener{verify(typed.text.toString())}})
-  root.addView(status);root.addView(optionsBox);root.addView(wait);root.addView(next)
-  setContentView(ScrollView(this).apply{addView(root)})
-  renderLayer()
- }
- private fun loadLayers():List<Layer>{
-  return try{
-   val j=JSONObject(assets.open("gate_layers.json").bufferedReader().use{it.readText()})
-   val a=j.getJSONArray("layers")
-   (0 until a.length()).map{i->val o=a.getJSONObject(i);val opts=o.optJSONArray("options");val list=if(opts==null) emptyList() else (0 until opts.length()).map{k->val x=opts.getJSONObject(k);Option(x.getString("label"),x.optInt("addSeconds",0))};Layer(o.getString("type"),o.getString("text"),list)}
-  }catch(_:Exception){listOf(Layer("statement","I can choose one useful task and return to it now.", emptyList()))}
- }
- private fun renderLayer(){
-  timer?.cancel();speechVerified=false;selected=false;next.isEnabled=false;wait.text="";status.text="Read the text aloud (70% word match required).";typed.setText("")
-  val l=layers[index];progress.text="Layer ${index+1} / ${layers.size}  •  Pause ${pauseSeconds}s";prompt.text=l.text;optionsBox.removeAllViews()
-  if(l.type=="question"&&l.options.isNotEmpty()){
-   optionsBox.addView(TextView(this).apply{text="Choose the answer closest to the truth:";setTextColor(0xFFFFCC80.toInt());textSize=14f})
-   l.options.forEach{o->optionsBox.addView(Button(this).apply{text=o.label;setOnClickListener{if(!speechVerified){status.text="Read the question aloud first.";return@setOnClickListener};if(selected)return@setOnClickListener;selected=true;pauseSeconds=(pauseSeconds+o.penalty).coerceAtMost(60);optionsBox.childrenEnabled(false);startPause()}})}
-  }
- }
- private fun LinearLayout.childrenEnabled(enabled:Boolean){for(i in 0 until childCount)getChildAt(i).isEnabled=enabled}
- private fun listenToPrompt(){
-  if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),41);return}
-  if(!SpeechRecognizer.isRecognitionAvailable(this)){status.text="Speech recognition unavailable. Use the text fallback.";return}
-  recognizer?.destroy();recognizer=SpeechRecognizer.createSpeechRecognizer(this)
-  recognizer?.setRecognitionListener(object:RecognitionListener{
-   override fun onResults(b:Bundle?){verify(b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())}
-   override fun onError(e:Int){status.text="Speech check unavailable. Try again or use the text fallback."}
-   override fun onReadyForSpeech(p:Bundle?){status.text="Listening…"}
-   override fun onBeginningOfSpeech(){};override fun onRmsChanged(v:Float){};override fun onBufferReceived(b:ByteArray?){};override fun onEndOfSpeech(){};override fun onPartialResults(b:Bundle?){};override fun onEvent(e:Int,b:Bundle?){}
-  })
-  recognizer?.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,Locale.getDefault().toLanguageTag()))
- }
- private fun verify(spoken:String){
-  val target=layers[index].text.lowercase().split(Regex("\\W+")).filter{it.isNotBlank()}
-  val words=spoken.lowercase().split(Regex("\\W+")).filter{it.isNotBlank()}.toMutableList()
-  var matched=0;target.forEach{w->val at=words.indexOf(w);if(at>=0){matched++;words.removeAt(at)}}
-  val pct=if(target.isEmpty())0 else matched*100/target.size
-  status.text="Match: $pct% (70% required)"
-  if(pct>=70&&!speechVerified){speechVerified=true;if(layers[index].type=="statement")startPause() else status.text="Question read. Now select your honest answer."}
- }
- private fun startPause(){
-  timer?.cancel();next.isEnabled=false
-  var seconds=pauseSeconds
-  timer=object:CountDownTimer(seconds*1000L,1000){override fun onTick(ms:Long){seconds=(ms/1000).toInt();wait.text="Reflection pause: ${seconds}s"};override fun onFinish(){wait.text="Pause complete.";next.isEnabled=true}}.start()
- }
- private fun grant(minutes:Int){
-  val key=if(targetPackage.isBlank())"grant_until" else "grant_until_$targetPackage"
-  getSharedPreferences("sessions",0).edit().putLong(key,System.currentTimeMillis()+minutes*60_000L).apply()
- }
- override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==41&&grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED)listenToPrompt()}
- override fun onStop(){super.onStop();timer?.cancel();recognizer?.cancel()}
- override fun onDestroy(){timer?.cancel();recognizer?.destroy();super.onDestroy()}
+class GateActivity : SingleWindowActivity() {
+    private var tier = 1
+    private var cooldownMode = false
+    private var layers = emptyList<GateUiLayer>()
+    private var layerIndex by mutableIntStateOf(0)
+    private var pauseSeconds by mutableIntStateOf(10)
+    private var pauseLabel by mutableStateOf("")
+    private var status by mutableStateOf("Read the text aloud (70% word match required).")
+    private var typed by mutableStateOf("")
+    private var speechVerified by mutableStateOf(false)
+    private var canContinue by mutableStateOf(false)
+    private var selected by mutableStateOf(false)
+    private var timer: CountDownTimer? = null
+    private var recognizer: SpeechRecognizer? = null
+    private val targetPackage by lazy { intent.getStringExtra("target_package").orEmpty() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        UsageTracker.closeSiteSession(this)
+        tier = intent.getIntExtra("tier", 1)
+        cooldownMode = intent.getBooleanExtra("cooldown_mode", false)
+        layers = loadLayers()
+        applySystemBars()
+        setContent {
+            val dark = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
+            VigilAtelierTheme(dark) {
+                if (cooldownMode && tier in 1..2) {
+                    CooldownScreen(targetPackage, tier) {
+                        packageManager.getLaunchIntentForPackage(targetPackage)?.let { launch ->
+                            startActivity(launch)
+                        }
+                        finish()
+                    }
+                } else {
+                    val lock = AppPolicy.end(this)
+                    val days = if (lock > 0L) ceil((lock - System.currentTimeMillis()).coerceAtLeast(0L) / 86400000.0).toInt() else null
+                    GateScreen(
+                        tier = tier,
+                        targetDate = lock,
+                        targetText = if (lock > 0L) DateFormat.getDateInstance(DateFormat.LONG).format(Date(lock)) else "Not configured",
+                        daysRemaining = days,
+                        layer = layers.getOrNull(layerIndex),
+                        layerIndex = layerIndex,
+                        layerCount = layers.size,
+                        pauseSeconds = pauseSeconds,
+                        pauseLabel = pauseLabel,
+                        status = status,
+                        typed = typed,
+                        speechVerified = speechVerified,
+                        canContinue = canContinue,
+                        onChoice = ::choose,
+                        onTypedChange = { typed = it },
+                        onVerify = { verify(typed) },
+                        onListen = ::listenToPrompt,
+                        onNext = ::nextLayer,
+                        onReturn = ::returnToStudy
+                    )
+                }
+            }
+        }
+        resetLayer()
+        if (!intent.getStringExtra("window_mode_block").isNullOrBlank()) {
+            Toast.makeText(this, "Split-screen and picture-in-picture are blocked for this app.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun applySystemBars() {
+        val dark = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
+        window.statusBarColor = android.graphics.Color.parseColor(if (dark) "#13100D" else "#F4EFE6")
+        window.navigationBarColor = android.graphics.Color.parseColor(if (dark) "#13100D" else "#F4EFE6")
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (dark) 0 else
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+    }
+
+    private fun returnToStudy() {
+        if (tier == 3) startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        finish()
+    }
+
+    private fun choose(penalty: Int) {
+        if (tier == 1) {
+            grant(10)
+            finish()
+            return
+        }
+        if (tier != 2 || !speechVerified || selected || layers.getOrNull(layerIndex)?.type != "question") return
+        selected = true
+        pauseSeconds = (pauseSeconds + penalty).coerceAtMost(60)
+        startPause()
+    }
+
+    private fun nextLayer() {
+        if (tier != 2 || !canContinue) return
+        if (layerIndex < layers.lastIndex) {
+            layerIndex++
+            resetLayer()
+        } else {
+            grant(10)
+            Toast.makeText(this, "Gate completed. Ten-minute access granted.", Toast.LENGTH_LONG).show()
+            finish()
+        }
+    }
+
+    private fun resetLayer() {
+        timer?.cancel()
+        speechVerified = false
+        selected = false
+        canContinue = false
+        pauseLabel = ""
+        typed = ""
+        status = "Read the text aloud (70% word match required)."
+    }
+
+    private fun loadLayers(): List<GateUiLayer> {
+        return try {
+            val json = JSONObject(assets.open("gate_layers.json").bufferedReader().use { it.readText() })
+            val array = json.getJSONArray("layers")
+            (0 until array.length()).map { i ->
+                val item = array.getJSONObject(i)
+                val options = item.optJSONArray("options")
+                val choices = if (options == null) emptyList() else (0 until options.length()).map { j ->
+                    val option = options.getJSONObject(j)
+                    GateUiOption(option.getString("label"), option.optInt("addSeconds", 0))
+                }
+                GateUiLayer(item.getString("type"), item.getString("text"), choices)
+            }
+        } catch (_: Exception) {
+            listOf(GateUiLayer("statement", "I can choose one useful task and return to it now.", emptyList()))
+        }
+    }
+
+    private fun verify(spoken: String) {
+        val target = layers.getOrNull(layerIndex)?.text.orEmpty()
+            .lowercase().split(Regex("\\W+")).filter { it.isNotBlank() }
+        val words = spoken.lowercase().split(Regex("\\W+")).filter { it.isNotBlank() }.toMutableList()
+        var matched = 0
+        target.forEach { word ->
+            val at = words.indexOf(word)
+            if (at >= 0) { matched++; words.removeAt(at) }
+        }
+        val percent = if (target.isEmpty()) 0 else matched * 100 / target.size
+        status = "Match: $percent% (70% required)"
+        if (percent >= 70 && !speechVerified) {
+            speechVerified = true
+            if (layers.getOrNull(layerIndex)?.type == "statement") startPause()
+            else status = "Question read. Now select your honest answer."
+        }
+    }
+
+    private fun startPause() {
+        timer?.cancel()
+        canContinue = false
+        var seconds = pauseSeconds
+        timer = object : CountDownTimer(seconds * 1000L, 1000L) {
+            override fun onTick(millisUntilFinished: Long) {
+                seconds = (millisUntilFinished / 1000L).toInt()
+                pauseLabel = "Reflection pause: ${seconds}s"
+            }
+            override fun onFinish() {
+                pauseLabel = "Pause complete."
+                canContinue = true
+            }
+        }.start()
+    }
+
+    private fun listenToPrompt() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41)
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status = "Speech recognition unavailable. Use the text fallback."
+            return
+        }
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onResults(results: Bundle?) {
+                verify(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())
+            }
+            override fun onError(error: Int) { status = "Speech check unavailable. Try again or use the text fallback." }
+            override fun onReadyForSpeech(params: Bundle?) { status = "Listening…" }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        recognizer?.startListening(
+            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+        )
+    }
+
+    private fun grant(minutes: Int) {
+        if (targetPackage.isNotBlank() && tier in 1..2) {
+            TierSessionManager.markGateCompleted(this, targetPackage, tier)
+            return
+        }
+        val key = if (targetPackage.isBlank()) "grant_until" else "grant_until_$targetPackage"
+        getSharedPreferences("sessions", 0).edit()
+            .putLong(key, System.currentTimeMillis() + minutes * 60_000L).apply()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 41 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) listenToPrompt()
+    }
+
+    override fun onStop() {
+        timer?.cancel()
+        recognizer?.cancel()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        timer?.cancel()
+        recognizer?.destroy()
+        super.onDestroy()
+    }
 }

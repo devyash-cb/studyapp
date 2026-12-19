@@ -1,0 +1,1996 @@
+package com.devyash.studyapp
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.viewinterop.AndroidView
+import android.os.SystemClock
+import kotlinx.coroutines.delay
+import android.webkit.WebView
+import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.ceil
+
+private data class AtelierPalette(
+    val bg: Color, val surface: Color, val surface2: Color, val elevated: Color,
+    val ink: Color, val ink2: Color, val muted: Color, val border: Color,
+    val borderStrong: Color, val accent: Color, val accentLip: Color,
+    val accentSoft: Color, val sage: Color, val sageSoft: Color,
+    val ochre: Color, val ochreSoft: Color, val amber: Color,
+    val crimson: Color, val crimsonSoft: Color, val dock: Color,
+    val dockBorder: Color, val dockMuted: Color
+)
+
+private val Paper = AtelierPalette(
+    bg = Color(0xFFF4EFE6), surface = Color(0xFFFFFDF9), surface2 = Color(0xFFEAE3D5),
+    elevated = Color(0xFFFFFFFF), ink = Color(0xFF1A1612), ink2 = Color(0xFF4B433A),
+    muted = Color(0xFF7A7064), border = Color(0xFFDDD4C5), borderStrong = Color(0xFFC5B9A5),
+    accent = Color(0xFFC4452B), accentLip = Color(0xFF8E2E1A), accentSoft = Color(0xFFF9E6E1),
+    sage = Color(0xFF2A6448), sageSoft = Color(0xFFE3EFE8), ochre = Color(0xFFB07414),
+    ochreSoft = Color(0xFFF8EED8), amber = Color(0xFFB85A1C), crimson = Color(0xFF9E2A2B),
+    crimsonSoft = Color(0xFFF6E2E2), dock = Color(0xFF1A1612), dockBorder = Color(0xFF2C251E),
+    dockMuted = Color(0xFF9B9082)
+)
+
+private val Espresso = AtelierPalette(
+    bg = Color(0xFF13100D), surface = Color(0xFF1D1814), surface2 = Color(0xFF27201A),
+    elevated = Color(0xFF2E261F), ink = Color(0xFFF3EDE2), ink2 = Color(0xFFC9BFAE),
+    muted = Color(0xFF918575), border = Color(0xFF322A22), borderStrong = Color(0xFF493D31),
+    accent = Color(0xFFE46B50), accentLip = Color(0xFF9F3D27), accentSoft = Color(0xFF341F1A),
+    sage = Color(0xFF58A881), sageSoft = Color(0xFF1A2E24), ochre = Color(0xFFE0A33E),
+    ochreSoft = Color(0xFF312615), amber = Color(0xFFE08444), crimson = Color(0xFFDC5B5C),
+    crimsonSoft = Color(0xFF331B1B), dock = Color(0xFF261F19), dockBorder = Color(0xFF42372C),
+    dockMuted = Color(0xFF8E8273)
+)
+
+private val LocalAtelier = staticCompositionLocalOf { Paper }
+
+@Composable
+fun VigilAtelierTheme(dark: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalAtelier provides if (dark) Espresso else Paper) {
+        content()
+    }
+}
+
+private val Editorial = FontFamily.Serif
+private val Interface = FontFamily.SansSerif
+private val Technical = FontFamily.Monospace
+
+@Composable
+private fun AText(
+    value: String,
+    modifier: Modifier = Modifier,
+    size: Int = 13,
+    color: Color = LocalAtelier.current.ink2,
+    weight: FontWeight = FontWeight.Normal,
+    family: FontFamily = Interface,
+    align: TextAlign = TextAlign.Start,
+    maxLines: Int = Int.MAX_VALUE,
+    tracking: Float = 0f
+) {
+    BasicText(
+        text = value,
+        modifier = modifier,
+        style = TextStyle(
+            color = color, fontSize = size.sp, fontWeight = weight,
+            fontFamily = family, textAlign = align, letterSpacing = tracking.sp,
+            lineHeight = (size * 1.42f).sp
+        ),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+private fun AtelierCard(
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val c = LocalAtelier.current
+    Column(
+        modifier = modifier.fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .shadow(1.dp, RoundedCornerShape(if (compact) 16.dp else 22.dp))
+            .background(c.surface, RoundedCornerShape(if (compact) 16.dp else 22.dp))
+            .border(1.dp, c.border, RoundedCornerShape(if (compact) 16.dp else 22.dp))
+            .padding(horizontal = if (compact) 13.dp else 16.dp, vertical = if (compact) 12.dp else 16.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun AtelierButton(
+    title: String,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    accent: Boolean = false,
+    compact: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val c = LocalAtelier.current
+    val fill = (when { accent -> c.accent; primary -> c.ink; else -> c.surface }).copy(alpha = if (enabled) 1f else .45f)
+    val lip = when { accent -> c.accentLip; primary -> Color.Black; else -> c.border }
+    val text = when { accent -> Color(0xFFFFFDF9); primary -> c.bg; else -> c.ink }
+    Column(
+        modifier = modifier.padding(bottom = 3.dp)
+            .shadow(1.dp, RoundedCornerShape(if (compact) 10.dp else 12.dp))
+            .background(lip, RoundedCornerShape(if (compact) 10.dp else 12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp)
+                .background(fill, RoundedCornerShape(if (compact) 10.dp else 12.dp))
+                .border(1.dp, lip, RoundedCornerShape(if (compact) 10.dp else 12.dp))
+                .padding(horizontal = if (compact) 11.dp else 15.dp, vertical = if (compact) 8.dp else 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            AText(title, size = if (compact) 11 else 12, color = text, weight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun AtelierStamp(title: String, tone: String = "neutral") {
+    val c = LocalAtelier.current
+    val bg = when (tone) { "accent" -> c.accentSoft; "sage" -> c.sageSoft; "ochre" -> c.ochreSoft; "crimson" -> c.crimsonSoft; else -> c.surface2 }
+    val fg = when (tone) { "accent" -> c.accent; "sage" -> c.sage; "ochre" -> c.ochre; "crimson" -> c.crimson; else -> c.ink2 }
+    Box(
+        modifier = Modifier.background(bg, RoundedCornerShape(6.dp))
+            .border(1.dp, fg.copy(alpha = .25f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 4.dp)
+    ) { AText(title.uppercase(), size = 9, color = fg, weight = FontWeight.Bold, family = Technical, tracking = .5f) }
+}
+
+@Composable
+private fun SectionTitle(title: String, subtitle: String = "") {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 9.dp)) {
+        AText(title.uppercase(), size = 10, color = LocalAtelier.current.muted, weight = FontWeight.Bold, family = Technical, tracking = .8f)
+        if (subtitle.isNotBlank()) AText(subtitle, size = 11, color = LocalAtelier.current.muted)
+    }
+}
+
+@Composable
+private fun MetricCard(title: String, value: String, note: String, color: Color, modifier: Modifier = Modifier) {
+    val c = LocalAtelier.current
+    Column(
+        modifier.padding(end = 5.dp, bottom = 7.dp)
+            .background(c.surface, RoundedCornerShape(16.dp))
+            .border(1.dp, c.border, RoundedCornerShape(16.dp)).padding(12.dp)
+    ) {
+        AText(title.uppercase(), size = 9, color = c.muted, family = Technical, weight = FontWeight.SemiBold)
+        AText(value, size = 23, color = color, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+        AText(note, size = 9, color = c.muted)
+    }
+}
+
+@Composable
+private fun AtelierField(
+    value: String,
+    onValue: (String) -> Unit,
+    hint: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    keyboard: KeyboardType = KeyboardType.Text
+) {
+    val c = LocalAtelier.current
+    Row(
+        modifier.fillMaxWidth().background(c.surface2, RoundedCornerShape(12.dp))
+            .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 11.dp)
+    ) {
+        BasicTextField(
+            value = value, onValueChange = onValue, singleLine = singleLine,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            textStyle = TextStyle(color = c.ink, fontSize = 13.sp, fontFamily = Interface),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) AText(hint, size = 12, color = c.muted)
+                    inner()
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AtelierDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val c = LocalAtelier.current
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxWidth(.92f).heightIn(max = 650.dp)
+                .shadow(18.dp, RoundedCornerShape(24.dp))
+                .background(c.bg, RoundedCornerShape(24.dp))
+                .border(1.dp, c.borderStrong, RoundedCornerShape(24.dp))
+                .padding(18.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                AText(title, modifier = Modifier.weight(1f), size = 22, color = c.ink, weight = FontWeight.SemiBold, family = Editorial)
+                AText("×", size = 25, color = c.muted, modifier = Modifier.clickable { onDismiss() }.padding(4.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = content)
+        }
+    }
+}
+
+@Composable
+fun VigilAtelierApp(
+    activity: MainActivity,
+    page: String,
+    darkTheme: Boolean,
+    revision: Int,
+    onNavigate: (String) -> Unit,
+    onToggleTheme: () -> Unit
+) {
+    val c = LocalAtelier.current
+    var hubOpen by remember { mutableStateOf(false) }
+    var taskDialog by remember { mutableStateOf(false) }
+    var marksTask by remember { mutableStateOf<StudyTask?>(null) }
+    var deleteTask by remember { mutableStateOf<StudyTask?>(null) }
+    var dateDialog by remember { mutableStateOf(false) }
+    var siteDialog by remember { mutableStateOf(false) }
+    var tierDialog by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Column(Modifier.padding(start = 19.dp, end = 19.dp, top = 10.dp, bottom = 7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(31.dp).clip(RoundedCornerShape(9.dp)).background(c.ink), contentAlignment = Alignment.Center) {
+                    AText("V", size = 18, color = c.bg, family = Editorial, weight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f)) {
+                    AText("VIGIL", size = 12, color = c.ink, weight = FontWeight.Bold, tracking = 1.2f)
+                    AText("ATELIER  /  LOCAL FOCUS", size = 8, color = c.muted, family = Technical, tracking = .6f)
+                }
+                Box(
+                    Modifier.size(39.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
+                        .border(1.dp, c.borderStrong, RoundedCornerShape(12.dp))
+                        .clickable { hubOpen = true }, contentAlignment = Alignment.Center
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        repeat(2) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                repeat(2) { Box(Modifier.size(5.dp).clip(CircleShape).background(c.accent)) }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(11.dp))
+            AText(
+                when (page) { "Dashboard" -> "Today"; "Planner" -> "Planner"; "Focus" -> "Focus"; "Reports" -> "Reports"; "AI Studio" -> "AI Studio"; "Study Setup" -> "Study Setup"; "Study Intelligence" -> "Study Intelligence"; "Settings" -> "Settings"; else -> "Controls" },
+                size = 30, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, tracking = -.6f
+            )
+            AText(
+                when (page) {
+                    "Dashboard" -> "Your study desk, kept deliberately clear."
+                    "Planner" -> "A considered plan for the work ahead."
+                    "Focus" -> "Protect your attention, one block at a time."
+                    "Reports" -> "A local record of how the day unfolded."
+                    "AI Studio" -> "Prepare context. You decide what leaves the device."
+                    "Study Setup" -> "Track chapters, exams, availability, test trends and reminders."
+                    "Study Intelligence" -> "Review weekly progress, chapter performance and timetable drafts."
+                    "Settings" -> "Configure your profile, providers and study environment."
+                    else -> "Shape the boundaries around your study time."
+                }, size = 11, color = c.muted
+            )
+        }
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp)
+            ) {
+                when (page) {
+                    "Dashboard" -> DashboardScreen(activity)
+                    "Planner" -> PlannerScreen(
+                        activity,
+                        onAdd = { taskDialog = true },
+                        onImport = { activity.importPlannerJson() },
+                        onMarks = { marksTask = it },
+                        onDelete = { deleteTask = it }
+                    )
+                    "Focus" -> FocusScreen(activity)
+                    "Reports" -> ReportsScreen(activity)
+                    "AI Studio" -> AiStudioScreen(activity)
+                    "Study Setup" -> StudyPlanningPlusScreen(activity)
+                    "Study Intelligence" -> StudyIntelligenceScreen(activity)
+                    else -> ControlsScreen(
+                        activity,
+                        onDate = { dateDialog = true },
+                        onTiers = { tierDialog = true },
+                        onSite = { siteDialog = true },
+                        onTheme = onToggleTheme
+                    )
+                }
+            }
+        }
+
+        BottomNavigation(page = page, onNavigate = onNavigate, onHub = { hubOpen = true }, onOrb = {
+            when (page) {
+                "Dashboard" -> activity.openBrowser()
+                "Planner" -> taskDialog = true
+                "Focus" -> activity.showNotice("Use the timer controls on this screen.")
+                "Reports" -> activity.copyText("Vigil usage summary", UsageTracker.aiReadySummaryToday(activity))
+                "AI Studio" -> onNavigate("Dashboard")
+                else -> onNavigate("Dashboard")
+            }
+        })
+    }
+
+    if (hubOpen) HubSheet(
+        darkTheme = darkTheme,
+        onClose = { hubOpen = false },
+        onTheme = onToggleTheme,
+        onNavigate = { target -> hubOpen = false; onNavigate(target) },
+        onBrowser = { hubOpen = false; activity.openBrowser() }
+    )
+    if (taskDialog) TaskEditorDialog(
+        onDismiss = { taskDialog = false },
+        onSave = { activity.addTask(it); taskDialog = false }
+    )
+    marksTask?.let { task ->
+        MarksDialog(task, onDismiss = { marksTask = null }, onSave = { score, maximum, correct, incorrect, skipped, duration ->
+            activity.updateTask(task.copy(testScore = score, testMaximum = maximum, correctAnswers = correct, incorrectAnswers = incorrect, skippedQuestions = skipped, testDurationMinutes = duration))
+            marksTask = null
+        })
+    }
+    deleteTask?.let { task ->
+        ConfirmDialog(
+            title = "Delete this task?",
+            message = "This removes “${task.title}” from your local planner.",
+            confirm = "Delete",
+            onDismiss = { deleteTask = null },
+            onConfirm = { activity.removeTask(task.id); deleteTask = null }
+        )
+    }
+    if (dateDialog) LockDateDialog(
+        current = AppPolicy.end(activity),
+        onDismiss = { dateDialog = false },
+        onSave = { activity.setLockDate(it); dateDialog = false }
+    )
+    if (siteDialog) SiteDialog(
+        onDismiss = { siteDialog = false },
+        onSave = { domain, name -> activity.addBlockedSite(domain, name); siteDialog = false }
+    )
+    if (tierDialog) TierDialog(
+        activity = activity,
+        onDismiss = { tierDialog = false }
+    )
+}
+
+@Composable
+private fun BottomNavigation(page: String, onNavigate: (String) -> Unit, onHub: () -> Unit, onOrb: () -> Unit) {
+    val c = LocalAtelier.current
+    val items = listOf("Dashboard" to "Desk", "Planner" to "Plan", "Focus" to "Focus", "Reports" to "Log")
+    Row(
+        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 17.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            Modifier.weight(1f).height(61.dp).shadow(12.dp, CircleShape)
+                .background(c.dock, CircleShape).border(1.dp, c.dockBorder, CircleShape).padding(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEachIndexed { index, item ->
+                val active = page == item.first
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
+                        .background(if (active) c.surface2 else Color.Transparent)
+                        .clickable { onNavigate(item.first) }.padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    AText(listOf("⌂", "▦", "◉", "▤")[index], size = 17, color = if (active) c.accent else c.dockMuted, weight = FontWeight.SemiBold)
+                    AText(item.second, size = 9, color = if (active) c.ink else c.dockMuted, weight = if (active) FontWeight.Bold else FontWeight.Medium)
+                }
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.size(60.dp).shadow(9.dp, RoundedCornerShape(20.dp))
+                .background(c.accentLip, RoundedCornerShape(20.dp)).clickable { onOrb() }.padding(bottom = 3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(Modifier.fillMaxSize().background(c.accent, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+                AText("+", size = 31, color = Color(0xFFFFFDF9), weight = FontWeight.Light)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HubSheet(
+    darkTheme: Boolean,
+    onClose: () -> Unit,
+    onTheme: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onBrowser: () -> Unit
+) {
+    val c = LocalAtelier.current
+    AtelierDialog("Utility hub", onClose) {
+        AText("A small collection of secondary workspaces.", size = 12, color = c.muted)
+        Spacer(Modifier.height(12.dp))
+        HubRow("AI Studio", "Provider-backed requests with mandatory prompt review") { onNavigate("AI Studio") }
+        HubRow("Study Setup", "Syllabus, exams, availability and test trends") { onNavigate("Study Setup") }
+        HubRow("Study Intelligence", "Weekly report, chapter analytics, adaptive timetable and backup") { onNavigate("Study Intelligence") }
+        HubRow("Settings & controls", "Profile, AI providers, theme, tiers and restrictions") { onNavigate("Settings") }
+        HubRow("Study Browser", "Open the approved study web space") { onBrowser() }
+        HubRow(if (darkTheme) "Switch to Paper" else "Switch to Espresso", "Change the Atelier palette", onTheme)
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Close hub", primary = true, onClick = onClose)
+    }
+}
+
+@Composable
+private fun HubRow(title: String, detail: String, onClick: () -> Unit) {
+    val c = LocalAtelier.current
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).background(c.surface, RoundedCornerShape(14.dp))
+            .border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable { onClick() }.padding(13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            AText(title, size = 14, color = c.ink, weight = FontWeight.SemiBold)
+            AText(detail, size = 10, color = c.muted)
+        }
+        AText("›", size = 22, color = c.accent)
+    }
+}
+
+@Composable
+private fun DashboardScreen(activity: MainActivity) {
+    val c = LocalAtelier.current
+    val lock = AppPolicy.end(activity)
+    val tracking = activity.trackingEnabled()
+    val days = if (lock > 0L) ceil((lock - System.currentTimeMillis()).coerceAtLeast(0L) / 86400000.0).toInt() else null
+    val target = if (lock > 0L) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(lock)) else "Not configured"
+
+    if (!tracking) AtelierNotice("Accessibility service is off", "Enable SiteGuardService to record local app and website activity.", "Setup", "crimson") { activity.openAccessibilitySettings() }
+    val pause = activity.getSharedPreferences("boot", 0).getBoolean("emergency_pause", false)
+    if (pause) AtelierNotice("Emergency pause active", "Monitoring was paused after repeated restarts. Review Controls when ready.", "Review", "ochre") { activity.navigateTo("Settings") }
+
+    AtelierCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AtelierStamp(if (AppPolicy.active(activity)) "Exam lock · Active" else "Exam lock · Inactive", if (AppPolicy.active(activity)) "accent" else "neutral")
+            Spacer(Modifier.weight(1f))
+            AText("TARGET  /  ${target.uppercase()}", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(11.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            AText(days?.toString() ?: "—", size = 50, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, tracking = -1.5f)
+            AText(if (days == null) "days left" else if (days == 1) "day left" else "days left", modifier = Modifier.padding(start = 8.dp, bottom = 7.dp), size = 16, color = c.ink2, family = Editorial)
+        }
+        AText(if (lock == 0L) "Set a target date to activate the exam lock." else "A steady boundary for your preparation.", size = 11, color = c.muted)
+        Spacer(Modifier.height(13.dp))
+        Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+            drawRoundRect(c.surface2, cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
+
+        }
+        Spacer(Modifier.height(13.dp))
+        Canvas(Modifier.fillMaxWidth().height(13.dp)) {
+            val path = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
+            drawLine(c.borderStrong, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.dp.toPx(), pathEffect = path)
+        }
+        Row {
+            Column(Modifier.weight(1f)) {
+                AText("FOCUS GUARD", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                AText(if (AppPolicy.active(activity)) "Active" else "Standby", size = 12, color = c.sage, weight = FontWeight.SemiBold)
+            }
+            Column(Modifier.weight(1f)) {
+                AText("ACCESSIBILITY", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                AText(if (tracking) "On · Local" else "Needs setup", size = 12, color = if (tracking) c.sage else c.crimson, weight = FontWeight.SemiBold)
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Review lock date", accent = true) { activity.navigateTo("Settings") }
+    }
+
+    SectionTitle("TODAY AT A GLANCE")
+    Row(Modifier.fillMaxWidth()) {
+        MetricCard("Tracked time", formatDuration(UsageTracker.todayAppDuration(activity)), "App usage", c.accent, Modifier.weight(1f))
+        MetricCard("App launches", UsageTracker.todayLaunches(activity).toString(), "Opened today", c.ochre, Modifier.weight(1f))
+    }
+    Row(Modifier.fillMaxWidth()) {
+        MetricCard("Site sessions", UsageTracker.todaySiteVisits(activity).toString(), "Visited today", c.sage, Modifier.weight(1f))
+        MetricCard("Apps tracked", UsageTracker.topAppsToday(activity, 50).size.toString(), "Used today", c.accent, Modifier.weight(1f))
+    }
+
+    SectionTitle("QUICK ACCESS")
+    Row(Modifier.fillMaxWidth()) {
+        QuickTile("Study Browser", "Approved study websites", Modifier.weight(1f)) { activity.openBrowser() }
+        Spacer(Modifier.width(9.dp))
+        QuickTile("App tiers", "Free · Tier 1 · Tier 2 · Tier 3", Modifier.weight(1f)) { activity.navigateTo("Settings") }
+    }
+
+    SectionTitle("TOP APPS TODAY")
+    val topApps = UsageTracker.topAppsToday(activity, 5)
+    if (topApps.isEmpty()) EmptyCard("No app sessions recorded yet", "Enable Accessibility to begin recording visible app activity.")
+    else topApps.forEachIndexed { index, item ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AText((index + 1).toString().padStart(2, '0'), size = 10, color = c.muted, family = Technical)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    AText("Opened ${item.label}", size = 13, color = c.ink, weight = FontWeight.SemiBold)
+                    AText("${item.launches} recorded sessions", size = 10, color = c.muted)
+                }
+                AText(formatDuration(item.durationMs), size = 12, color = c.accent, family = Technical, weight = FontWeight.Bold)
+            }
+        }
+    }
+
+    SectionTitle("RECENT ACTIVITY")
+    val recent = UsageTracker.recentToday(activity, 6)
+    if (recent.isEmpty()) EmptyCard("Nothing recorded today", "Your app and website sessions will appear here.")
+    else recent.forEach { item ->
+        TimelineEntry(item.title, formatDuration(item.durationMs), DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.startedAt)), item.kind)
+    }
+}
+
+@Composable
+private fun AtelierNotice(title: String, body: String, action: String, tone: String, onClick: () -> Unit) {
+    val c = LocalAtelier.current
+    val bg = when (tone) { "crimson" -> c.crimsonSoft; "sage" -> c.sageSoft; else -> c.ochreSoft }
+    val fg = when (tone) { "crimson" -> c.crimson; "sage" -> c.sage; else -> c.ochre }
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 11.dp).background(bg, RoundedCornerShape(16.dp))
+            .border(1.dp, fg.copy(alpha = .28f), RoundedCornerShape(16.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            AText(title, size = 12, color = c.ink, weight = FontWeight.Bold)
+            AText(body, size = 10, color = c.ink2)
+        }
+        Spacer(Modifier.width(8.dp))
+        AText(action, size = 10, color = fg, weight = FontWeight.Bold, modifier = Modifier.clickable { onClick() }.padding(5.dp))
+    }
+}
+
+@Composable
+private fun QuickTile(title: String, detail: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = LocalAtelier.current
+    Column(modifier.padding(bottom = 9.dp).background(c.surface, RoundedCornerShape(16.dp))
+        .border(1.dp, c.border, RoundedCornerShape(16.dp)).clickable { onClick() }.padding(13.dp)) {
+        AText(title, size = 13, color = c.ink, weight = FontWeight.SemiBold)
+        AText(detail, size = 10, color = c.muted)
+    }
+}
+
+@Composable
+private fun EmptyCard(title: String, detail: String) {
+    val c = LocalAtelier.current
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).border(1.dp, c.borderStrong, RoundedCornerShape(18.dp))
+        .padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        AText(title, size = 14, color = c.ink, weight = FontWeight.SemiBold, align = TextAlign.Center)
+        AText(detail, size = 11, color = c.muted, align = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun TimelineEntry(title: String, duration: String, time: String, kind: String) {
+    val c = LocalAtelier.current
+    Row(Modifier.fillMaxWidth().padding(bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(if (kind == "site") c.ochre else c.accent))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            AText(title, size = 12, color = c.ink, weight = FontWeight.SemiBold)
+            AText(time, size = 9, color = c.muted, family = Technical)
+        }
+        AText(duration, size = 11, color = c.ink2, family = Technical, weight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun PlannerScreen(
+    activity: MainActivity,
+    onAdd: () -> Unit,
+    onImport: () -> Unit,
+    onMarks: (StudyTask) -> Unit,
+    onDelete: (StudyTask) -> Unit
+) {
+    val c = LocalAtelier.current
+    val tasks = PlannerStore.all(activity)
+    val pending = tasks.count { it.status != "completed" }
+    val completed = tasks.count { it.status == "completed" }
+    val total = tasks.size.coerceAtLeast(1)
+    val completedFraction = completed.toFloat() / total
+    val remainingMinutes = tasks.filter { it.status != "completed" }.sumOf { it.plannedMinutes }
+
+    AtelierCard {
+        AtelierStamp("Your study plan", "accent")
+        AText("Make progress visible.", size = 24, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+        AText("A local backlog for lectures, notes, practice, revision and tests.", size = 11, color = c.muted)
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth()) {
+            MetricCard("Pending", pending.toString(), "To work on", c.ochre, Modifier.weight(1f))
+            MetricCard("Completed", completed.toString(), "Marked by you", c.sage, Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape).background(c.surface2)) {
+            if (completed > 0) Box(Modifier.weight(completedFraction.coerceAtLeast(.01f)).fillMaxHeight().background(c.sage))
+            if (pending > 0) Box(Modifier.weight((1f - completedFraction).coerceAtLeast(.01f)).fillMaxHeight().background(c.ochre))
+        }
+        Spacer(Modifier.height(6.dp))
+        AText("$remainingMinutes planned minutes remaining", size = 10, color = c.muted, family = Technical)
+        Spacer(Modifier.height(12.dp))
+        AtelierButton("＋  Create a task", accent = true, onClick = onAdd)
+        Spacer(Modifier.height(7.dp))
+        Row(Modifier.fillMaxWidth()) {
+            AtelierButton("Import JSON", modifier = Modifier.weight(1f), onClick = onImport)
+            Spacer(Modifier.width(8.dp))
+            AtelierButton("Copy / export", modifier = Modifier.weight(1f), onClick = { activity.copyText("Vigil planner JSON", PlannerStore.exportJson(activity)) })
+        }
+    }
+
+    ScheduleProtectionCard(activity)
+    SectionTitle("BACKLOG", "Tasks stay on this device until you choose to export them.")
+    if (tasks.isEmpty()) {
+        EmptyCard("Your planner is ready", "Start with one concrete task. Organise it by subject, chapter and activity.")
+        AtelierButton("Add your first task", accent = true, onClick = onAdd)
+    } else {
+        val labels = mapOf(
+            "lecture" to "Lectures", "notes" to "Notes", "question_practice" to "Question practice",
+            "short_notes" to "Short notes", "revision" to "Revision", "test" to "Tests",
+            "analysis" to "Test analysis", "assignment" to "Assignments", "other" to "Other"
+        )
+        tasks.groupBy { it.category }.forEach { (category, grouped) ->
+            SectionTitle(labels[category] ?: category.replace('_', ' ').uppercase(), "${grouped.size} task${if (grouped.size == 1) "" else "s"}")
+            grouped.forEach { task ->
+                TaskCard(task, onStatus = {
+                    val next = when (task.status) { "pending" -> "in_progress"; "in_progress" -> "completed"; else -> "pending" }
+                    activity.updateTask(task.copy(status = next))
+                }, onMarks = { onMarks(task) }, onDelete = { onDelete(task) })
+            }
+        }
+    }
+    SectionTitle("PLANNER DATA")
+    AtelierCard(compact = true) {
+        AText("Version 1 JSON contract", size = 14, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Imports are validated before they are added. Completion and test marks remain user-controlled.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AText("{ version: 1, tasks: [ title, category, plannedDate, plannedMinutes, priority, status ] }", size = 10, color = c.ink2, family = Technical)
+    }
+}
+
+
+@Composable
+private fun CoachingScheduleCard(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var days by remember { mutableStateOf(StudyScheduleSettings.coachingDays(activity).sorted().joinToString(",")) }
+    var start by remember { mutableStateOf(RestSlot.format(StudyScheduleSettings.coachingStart(activity))) }
+    var end by remember { mutableStateOf(RestSlot.format(StudyScheduleSettings.coachingEnd(activity))) }
+    var error by remember { mutableStateOf("") }
+    fun minute(value: String): Int? {
+        val parts = value.trim().split(":")
+        if (parts.size != 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].toIntOrNull() ?: return null
+        return if (hour in 0..23 && minute in 0..59) hour * 60 + minute else null
+    }
+    AtelierCard {
+        AtelierStamp("Coaching timetable", "ochre")
+        AText("Set your coaching hours", size = 20, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Days use 1–7 (Monday–Sunday), separated by commas. When Coaching → Plan is ON in Planner, these sessions appear as fixed blocks in the adaptive timetable and study tasks will not overlap them.", size = 10, color = c.muted)
+        Spacer(Modifier.height(10.dp))
+        AtelierField(days, { days = it.filter { ch -> ch.isDigit() || ch == ',' }.take(20) }, "Days e.g. 1,3,5", Modifier.fillMaxWidth())
+        Spacer(Modifier.height(7.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierField(start, { start = it }, "Start HH:mm", Modifier.weight(1f))
+            AtelierField(end, { end = it }, "End HH:mm", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Save coaching hours", accent = true, onClick = {
+            val selectedDays = days.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
+            val a = minute(start); val b = minute(end)
+            if (selectedDays.isEmpty() || selectedDays.any { it !in 1..7 }) error = "Enter coaching days from 1 to 7."
+            else if (a == null || b == null || a >= b) error = "Enter a valid HH:mm start and later end time."
+            else runCatching { StudyScheduleSettings.setCoachingSchedule(activity, selectedDays, a, b) }
+                .onSuccess { error = ""; activity.refreshUi(); activity.showNotice("Coaching hours saved.") }
+                .onFailure { error = it.message ?: "Could not save coaching hours." }
+        })
+        if (StudyScheduleSettings.hasCoachingSchedule(activity)) {
+            AText("Saved · ${StudyScheduleSettings.coachingDays(activity).sorted().joinToString(", ")} · ${RestSlot.format(StudyScheduleSettings.coachingStart(activity))}–${RestSlot.format(StudyScheduleSettings.coachingEnd(activity))}", size = 10, color = c.sage, family = Technical)
+        } else {
+            AText("No coaching hours saved yet.", size = 10, color = c.muted)
+        }
+        if (error.isNotBlank()) AText(error, size = 10, color = c.crimson)
+    }
+}
+
+@Composable
+private fun ScheduleProtectionCard(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var sleepStart by remember { mutableStateOf(RestSlot.format(StudyScheduleSettings.sleepStart(activity))) }
+    var sleepEnd by remember { mutableStateOf(RestSlot.format(StudyScheduleSettings.sleepEnd(activity))) }
+    var restStart by remember { mutableStateOf("13:00") }
+    var restEnd by remember { mutableStateOf("13:30") }
+    var coachingPlan by remember { mutableStateOf(StudyScheduleSettings.coachingPlanEnabled(activity)) }
+    var error by remember { mutableStateOf("") }
+    val rests = StudyScheduleSettings.restSlots(activity)
+    fun minute(value: String): Int? {
+        val p = value.trim().split(":")
+        if (p.size != 2) return null
+        val h = p[0].toIntOrNull() ?: return null
+        val m = p[1].toIntOrNull() ?: return null
+        return if (h in 0..23 && m in 0..59) h * 60 + m else null
+    }
+    AtelierCard {
+        AtelierStamp("Protected time", "ochre")
+        AText("Sleep & recovery", size = 21, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("AI planning avoids these windows. Sleep may cross midnight; rest slots are separate intervals.", size = 11, color = c.muted)
+        Spacer(Modifier.height(9.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierField(sleepStart, { sleepStart = it }, "Sleep starts", Modifier.weight(1f))
+            AtelierField(sleepEnd, { sleepEnd = it }, "Sleep ends", Modifier.weight(1f))
+        }
+        AtelierButton("Save sleep window", accent = true, onClick = {
+            val a = minute(sleepStart); val b = minute(sleepEnd)
+            if (a == null || b == null || a == b) error = "Use two different HH:mm times."
+            else runCatching { StudyScheduleSettings.setSleep(activity, a, b) }
+                .onSuccess { error = ""; activity.refreshUi() }
+                .onFailure { error = it.message ?: "Could not save." }
+        })
+        Spacer(Modifier.height(8.dp))
+        AText("REST SLOTS · ${rests.size}/12", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        rests.forEach { slot ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AText(slot.label(), modifier = Modifier.weight(1f), size = 12, color = c.ink, family = Technical)
+                AtelierButton("Remove", compact = true, onClick = { StudyScheduleSettings.removeRestSlot(activity, slot.id); activity.refreshUi() })
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierField(restStart, { restStart = it }, "Rest start", Modifier.weight(1f))
+            AtelierField(restEnd, { restEnd = it }, "Rest end", Modifier.weight(1f))
+        }
+        AtelierButton("＋ Add rest slot", onClick = {
+            val a = minute(restStart); val b = minute(restEnd)
+            if (a == null || b == null) error = "Use HH:mm for both times."
+            else runCatching { StudyScheduleSettings.addRestSlot(activity, a, b) }
+                .onSuccess { error = ""; activity.refreshUi() }
+                .onFailure { error = it.message ?: "Could not add slot." }
+        })
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("Coaching → Plan", size = 13, color = c.ink, weight = FontWeight.SemiBold)
+                AText("Include your saved coaching sessions as fixed blocks in adaptive timetable drafts.", size = 10, color = c.muted)
+            }
+            AtelierButton(if (coachingPlan) "ON" else "OFF", compact = true, onClick = {
+                coachingPlan = !coachingPlan
+                StudyScheduleSettings.setCoachingPlanEnabled(activity, coachingPlan)
+                activity.refreshUi()
+            })
+        }
+        if (error.isNotBlank()) AText(error, size = 10, color = c.crimson)
+        AText("This setting applies to coaching only; other AI modules still respect sleep and rest.", size = 9, color = c.muted)
+    }
+}
+
+@Composable
+private fun TaskCard(task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit, onDelete: () -> Unit) {
+    val c = LocalAtelier.current
+    AtelierCard(compact = true) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(22.dp).clip(CircleShape)
+                    .background(if (task.status == "completed") c.sage else Color.Transparent)
+                    .border(2.dp, if (task.status == "completed") c.sage else if (task.status == "in_progress") c.ochre else c.borderStrong, CircleShape)
+                    .clickable { onStatus() }, contentAlignment = Alignment.Center
+            ) { if (task.status == "completed") AText("✓", size = 12, color = Color.White, weight = FontWeight.Bold) }
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                AText(task.title, size = 14, color = c.ink, weight = FontWeight.SemiBold)
+                val context = listOf(task.subject, task.chapter).filter { it.isNotBlank() }.joinToString(" · ")
+                if (context.isNotBlank()) AText(context, size = 10, color = c.muted)
+            }
+            AtelierStamp(when (task.status) { "completed" -> "Done"; "in_progress" -> "In progress"; else -> "Pending" }, when (task.status) { "completed" -> "sage"; "in_progress" -> "ochre"; else -> "neutral" })
+        }
+        Spacer(Modifier.height(7.dp))
+        AText("${task.plannedDate.ifBlank { "No date" }}   ·   ${task.plannedStartMinute?.let { RestSlot.format(it) + " · " } ?: ""}${task.plannedMinutes} min   ·   Priority ${task.priority}", size = 9, color = c.muted, family = Technical)
+        if (task.category == "test" && task.testScore != null && task.testMaximum != null) {
+            val percent = if (task.testMaximum > 0) task.testScore / task.testMaximum * 100.0 else 0.0
+            AText("SCORE  /  ${task.testScore}/${task.testMaximum}  ·  ${"%.1f".format(Locale.getDefault(), percent)}%", size = 11, color = c.sage, family = Technical, weight = FontWeight.Bold)
+            if(task.correctAnswers!=null&&task.incorrectAnswers!=null&&task.skippedQuestions!=null){
+                val attempted=task.correctAnswers+task.incorrectAnswers
+                val accuracy=if(attempted==0)0.0 else task.correctAnswers*100.0/attempted
+                AText("ACCURACY ${"%.1f".format(Locale.getDefault(),accuracy)}% · ${task.correctAnswers} correct · ${task.incorrectAnswers} incorrect · ${task.skippedQuestions} skipped",size=9,color=c.muted,family=Technical)
+                task.testDurationMinutes?.let{duration->
+                    val total=task.correctAnswers+task.incorrectAnswers+task.skippedQuestions
+                    if(total>0)AText("TIME ${"%.1f".format(Locale.getDefault(),duration*60.0/total)} sec/question",size=9,color=c.muted,family=Technical)
+                }
+            }
+        }
+        if (task.notes.isNotBlank()) AText(task.notes, size = 10, color = c.ink2, modifier = Modifier.padding(top = 5.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierButton(when (task.status) { "pending" -> "Start"; "in_progress" -> "Mark done"; else -> "Reopen" }, compact = true, modifier = Modifier.weight(1f), onClick = onStatus)
+            if (task.category == "test") AtelierButton("Marks", compact = true, modifier = Modifier.weight(1f), onClick = onMarks)
+            AtelierButton("Delete", compact = true, modifier = Modifier.weight(1f), onClick = onDelete)
+        }
+    }
+}
+
+@Composable
+private fun FocusScreen(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var phase by remember { mutableStateOf(FocusTimerStore.mode(activity)) }
+    var running by remember { mutableStateOf(FocusTimerStore.isRunning(activity)) }
+    var remaining by remember {
+        mutableLongStateOf(
+            if (FocusTimerStore.isRunning(activity) || FocusTimerStore.isPaused(activity))
+                FocusTimerStore.remainingMs(activity)
+            else FocusTimerStore.durationMinutes(activity, phase) * 60_000L
+        )
+    }
+    var focusMinutes by remember { mutableStateOf(FocusTimerStore.durationMinutes(activity, "focus").toString()) }
+    var shortMinutes by remember { mutableStateOf(FocusTimerStore.durationMinutes(activity, "short_break").toString()) }
+    var longMinutes by remember { mutableStateOf(FocusTimerStore.durationMinutes(activity, "long_break").toString()) }
+
+    LaunchedEffect(running, phase) {
+        while (running) {
+            remaining = FocusTimerStore.remainingMs(activity)
+            if (remaining <= 0L) {
+                phase = FocusTimerStore.completePhase(activity)
+                remaining = FocusTimerStore.remainingMs(activity)
+            }
+            delay(1000L)
+        }
+    }
+
+    val totalSeconds = (remaining / 1000L).coerceAtLeast(0L)
+    val clock = "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
+    val phaseTitle = when (phase) {
+        "short_break" -> "SHORT BREAK"
+        "long_break" -> "LONG BREAK"
+        else -> "FOCUS BLOCK"
+    }
+    val phaseDuration = FocusTimerStore.durationMinutes(activity, phase) * 60_000L
+    val progress = if (phaseDuration <= 0L) 0f else
+        (1f - remaining.toFloat() / phaseDuration.toFloat()).coerceIn(0f, 1f)
+
+    AtelierCard {
+        AtelierStamp(if (running) "Pomodoro running" else if (FocusTimerStore.isPaused(activity)) "Paused" else "Focus session", "accent")
+        AText("Make the next block count.", size = 23, color = c.ink, family = Editorial,
+            weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+        AText("Focus sessions automatically alternate with short breaks. Every fourth completed focus block starts a long break.",
+            size = 11, color = c.muted)
+        Spacer(Modifier.height(20.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(218.dp)) {
+                drawArc(c.surface2, -90f, 360f, false, style = Stroke(11.dp.toPx(), cap = StrokeCap.Round))
+                drawArc(c.accent, -90f, progress * 360f, false, style = Stroke(11.dp.toPx(), cap = StrokeCap.Round))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                AText(clock, size = 43, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                AText(phaseTitle, size = 9, color = c.muted, family = Technical, tracking = 1f)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (running) {
+                AtelierButton("Pause", modifier = Modifier.weight(1f), onClick = {
+                    FocusTimerStore.pause(activity)
+                    running = false
+                    remaining = FocusTimerStore.remainingMs(activity)
+                })
+            } else if (FocusTimerStore.isPaused(activity)) {
+                AtelierButton("Resume", modifier = Modifier.weight(1f), accent = true, onClick = {
+                    FocusTimerStore.resume(activity)
+                    running = true
+                })
+            } else {
+                AtelierButton(if (phase == "focus") "Start focus" else "Start break",
+                    modifier = Modifier.weight(1f), accent = true, onClick = {
+                        FocusTimerStore.start(activity, phase)
+                        running = true
+                        remaining = FocusTimerStore.remainingMs(activity)
+                    })
+            }
+            AtelierButton("Reset", modifier = Modifier.weight(1f), onClick = {
+                FocusTimerStore.stop(activity)
+                phase = "focus"
+                running = false
+                remaining = FocusTimerStore.durationMinutes(activity, "focus") * 60_000L
+            })
+        }
+        AText("Completed focus blocks: ${FocusTimerStore.sessions(activity)}",
+            size = 10, color = c.muted, modifier = Modifier.padding(top = 10.dp))
+    }
+
+    SectionTitle("POMODORO SETTINGS", "Defaults: 25 minutes focus · 5 minutes short break · 15 minutes long break.")
+    AtelierCard {
+        AText("Cycle durations", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(Modifier.weight(1f)) {
+                AText("FOCUS (MIN)", size = 8, color = c.muted, family = Technical)
+                AtelierField(focusMinutes, { focusMinutes = it.filter(Char::isDigit).take(3) }, "25", keyboard = KeyboardType.Number)
+            }
+            Column(Modifier.weight(1f)) {
+                AText("SHORT BREAK", size = 8, color = c.muted, family = Technical)
+                AtelierField(shortMinutes, { shortMinutes = it.filter(Char::isDigit).take(2) }, "5", keyboard = KeyboardType.Number)
+            }
+            Column(Modifier.weight(1f)) {
+                AText("LONG BREAK", size = 8, color = c.muted, family = Technical)
+                AtelierField(longMinutes, { longMinutes = it.filter(Char::isDigit).take(2) }, "15", keyboard = KeyboardType.Number)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Save Pomodoro cycle", accent = true, onClick = {
+            val focus = focusMinutes.toIntOrNull()
+            val short = shortMinutes.toIntOrNull()
+            val long = longMinutes.toIntOrNull()
+            if (focus == null || short == null || long == null || focus !in 1..180 || short !in 1..60 || long !in 1..90) {
+                activity.showNotice("Use focus 1–180 min, short break 1–60 min and long break 1–90 min.")
+            } else {
+                FocusTimerStore.setDurations(activity, focus, short, long)
+                activity.showNotice("Pomodoro cycle saved.")
+            }
+        })
+    }
+    CoachingScheduleCard(activity)
+
+    AtelierCard {
+        AText("App & website restrictions", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Tier gates, proportional recovery breaks and the restricted study browser are enabled through Accessibility.",
+            size = 11, color = c.muted)
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Open study browser", accent = true, onClick = { activity.openBrowser() })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Manage installed app tiers", onClick = { activity.navigateTo("Settings") })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Accessibility settings", onClick = { activity.openAccessibilitySettings() })
+    }
+}
+
+@Composable
+private fun ReportsScreen(activity: MainActivity) {
+    val c = LocalAtelier.current
+    AtelierCard {
+        AtelierStamp("Usage overview", "accent")
+        AText("Your activity, recorded on this device.", size = 21, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+        AText("Sessions are stored locally. Nothing is sent to an AI service in this version.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Copy today's summary", primary = true, onClick = { activity.copyText("Vigil usage summary", UsageTracker.aiReadySummaryToday(activity)) })
+    }
+    SectionTitle("TODAY")
+    Row(Modifier.fillMaxWidth()) {
+        MetricCard("App usage", formatDuration(UsageTracker.todayAppDuration(activity)), "Total tracked time", c.accent)
+        MetricCard("App launches", UsageTracker.todayLaunches(activity).toString(), "Recorded sessions", c.ochre)
+    }
+    Row(Modifier.fillMaxWidth()) {
+        MetricCard("Website sessions", UsageTracker.todaySiteVisits(activity).toString(), "Recorded visits", c.sage)
+        MetricCard("Apps used", UsageTracker.topAppsToday(activity, 50).size.toString(), "Unique apps", c.accent)
+    }
+    SectionTitle("APP USAGE", "Browser totals include home-page and website time. Website rows below are a breakdown, not extra time.")
+    val totals = UsageTracker.topAppsToday(activity, 20)
+    val browserBreakdown = UsageTracker.browserBreakdownToday(activity)
+    if (totals.isEmpty()) EmptyCard("No completed app sessions today", "Usage totals will appear after tracked sessions are closed.")
+    else totals.forEach { item ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(item.label, size = 13, color = c.ink, weight = FontWeight.SemiBold)
+                    AText("${item.launches} sessions · combined app usage", size = 9, color = c.muted)
+                }
+                AText(formatDuration(item.durationMs), size = 12, color = c.accent, family = Technical, weight = FontWeight.Bold)
+            }
+            browserBreakdown[item.label].orEmpty().forEach { site ->
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AText("↳ ${site.label}", modifier = Modifier.weight(1f), size = 10, color = c.muted)
+                    AText(formatDuration(site.durationMs), size = 10, color = c.ink2, family = Technical)
+                }
+            }
+        }
+    }
+    SectionTitle("RECENT APP SESSIONS", "Website time is already nested under each browser above.")
+    val recent = UsageTracker.recentToday(activity, 20).filter { it.kind == "app" }
+    if (recent.isEmpty()) EmptyCard("No app sessions recorded yet", "Your local app session ledger is currently empty.")
+    else recent.forEach { item ->
+        TimelineEntry(item.title, formatDuration(item.durationMs), DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.startedAt)), item.kind)
+    }
+    val weekly = StudyIntelligenceEngine.weeklyReport(activity)
+    SectionTitle("WEEKLY STUDY REPORT", "Derived from planner records, not app-open time.")
+    AtelierCard {
+        AText(weekly.completed.toString() + " / " + weekly.planned + " planned tasks completed", size = 15, color = c.ink, weight = FontWeight.SemiBold)
+        AText(String.format(Locale.getDefault(), "%.1f%% completion · %d overdue · %d rollovers", weekly.completionPercent, weekly.overdue, weekly.rollovers), size = 10, color = c.muted)
+        weekly.subjectMinutes.forEach { (subject, minutes) -> AText(subject + " · " + minutes + " completed planned minutes", size = 10, color = c.ink2) }
+    }
+    SectionTitle("AI SUMMARY PREVIEW", "Only sessions lasting 3 minutes or longer are included.")
+    AtelierCard {
+        AText(UsageTracker.aiReadySummaryToday(activity), size = 10, color = c.ink2, family = Technical)
+    }
+}
+
+@Composable
+private fun AiStudioScreen(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var aiResult by remember { mutableStateOf("") }
+    var aiStatus by remember { mutableStateOf("") }
+    var aiTitle by remember { mutableStateOf("") }
+    var aiBusy by remember { mutableStateOf(false) }
+    var pendingPrompt by remember { mutableStateOf("") }
+    var pendingWorkload by remember { mutableStateOf<AiWorkload?>(null) }
+    var pendingTitle by remember { mutableStateOf("") }
+    fun generateWithProvider(title: String, workload: AiWorkload, prompt: String) {
+        if (aiBusy) return
+        pendingTitle = title
+        pendingWorkload = workload
+        pendingPrompt = prompt
+    }
+    fun sendReviewedPrompt() {
+        val title = pendingTitle
+        val workload = pendingWorkload ?: return
+        val prompt = pendingPrompt
+        pendingPrompt = ""
+        pendingWorkload = null
+        aiBusy = true
+        aiTitle = title
+        aiStatus = "Sending the reviewed prompt to your configured provider…"
+        aiResult = ""
+        Thread {
+            val result = runCatching { AiRequestExecutor.generate(activity, workload, prompt) }
+            activity.runOnUiThread {
+                aiBusy = false
+                result.onSuccess {
+                    aiResult = it
+                    if (it.trim().startsWith("{") && it.contains("tasks")) {
+                        runCatching { AiOutputValidator.parseTaskDraft(it, activity, title.contains("Planner") || title.contains("Weekly Coach"), title.contains("Weekly Coach")) }
+                            .onSuccess { draft -> AiDraftApproval.save(activity, draft); aiStatus = "Validated draft ready. Nothing imported; review and approve below." }
+                            .onFailure { aiStatus = "Rejected by local validation: ${it.message}" }
+                    } else aiStatus = "Generated successfully. Review before use; no planner changes were made."
+                    activity.refreshUi()
+                }.onFailure { aiStatus = it.message ?: "The provider request failed." }
+            }
+        }.start()
+    }
+    var assistantRequest by remember { mutableStateOf("") }
+    AtelierCard {
+        AtelierStamp("VIGIL AI SUITE", "accent")
+        AText("Six focused tools. One approval gate.", size = 22, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Each request receives relevant local context. Suggested tasks stay drafts until you approve them.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierField(assistantRequest, { assistantRequest = it }, "Ask the Study Assistant", singleLine = false)
+        Spacer(Modifier.height(7.dp))
+        val features = listOf(
+            AiSuiteFeature.PLANNER to "AI Study Planner",
+            AiSuiteFeature.PERFORMANCE to "AI Performance Analyst",
+            AiSuiteFeature.NOTIFICATIONS to "Smart Focus Notifications",
+            AiSuiteFeature.ASSISTANT to "AI Study Assistant",
+            AiSuiteFeature.TEST_ANALYST to "AI Test Analyst",
+            AiSuiteFeature.WEEKLY_COACH to "AI Weekly Coach"
+        )
+        features.forEach { (feature, title) ->
+            AtelierButton("Generate · $title", primary = feature == AiSuiteFeature.PLANNER, onClick = {
+                val workload = when (feature) {
+                    AiSuiteFeature.NOTIFICATIONS -> AiWorkload.NOTIFICATION
+                    AiSuiteFeature.PERFORMANCE -> AiWorkload.SUMMARY
+                    AiSuiteFeature.WEEKLY_COACH -> AiWorkload.WEEKLY_COACH
+                    else -> AiWorkload.PLANNING
+                }
+                generateWithProvider(title, workload, AiFeaturePrompts.prompt(activity, feature, assistantRequest))
+            })
+            Spacer(Modifier.height(5.dp))
+        }
+        val draftTasks = AiDraftApproval.pending(activity)
+        if (draftTasks.isNotEmpty()) {
+            AText("DRAFT · ${draftTasks.size} proposed tasks", size = 14, color = c.ochre, weight = FontWeight.Bold)
+            draftTasks.take(8).forEach { task ->
+                AText("• ${task.plannedDate.ifBlank { "Unscheduled" }} · ${task.title} · ${task.plannedMinutes}m", size = 10, color = c.ink2)
+            }
+            if (draftTasks.size > 8) AText("+ ${draftTasks.size - 8} more", size = 10, color = c.muted)
+            AtelierButton("Approve & import", accent = true, onClick = {
+                runCatching { AiDraftApproval.approve(activity) }
+                    .onSuccess { activity.refreshUi(); activity.showNotice("Approved and imported $it tasks.") }
+                    .onFailure { activity.showNotice(it.message ?: "Draft could not be imported.") }
+            })
+            AtelierButton("Discard draft", onClick = { AiDraftApproval.discard(activity); activity.refreshUi() })
+        }
+    }
+    AtelierNotice("Manual + explicit AI", "Nothing is sent automatically. Generate actions send the displayed planner and/or qualifying usage summary to your configured provider; copy actions stay on the clipboard.", "Privacy", "ochre") {
+        activity.showNotice("Only a Generate action sends the selected prompt to the configured provider. No background upload is active.")
+    }
+    AtelierCard {
+        AText("Planner context prompt", size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Creates a structured prompt from your current backlog. It does not include app-usage history.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            listOf("title", "subject", "category", "plannedDate", "plannedMinutes", "status").forEach { AtelierStamp(it) }
+        }
+        Spacer(Modifier.height(10.dp))
+        PaperSlip("Suggest a realistic study plan using my backlog and return version 1 planner JSON:\n" +
+            PlannerStore.all(activity).take(5).joinToString("\n") { "• ${it.title} | ${it.subject} | ${it.category} | ${it.plannedDate} | ${it.plannedMinutes}m | ${it.status}" })
+        Spacer(Modifier.height(10.dp))
+        AtelierButton("Copy planner prompt", primary = true, onClick = {
+            activity.copyText("Vigil planner prompt", AiIntegrationShell.plannerPrompt(PlannerStore.all(activity)))
+        })
+    }
+    AtelierCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AText("Daily usage prompt", modifier = Modifier.weight(1f), size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+            AtelierStamp("≥ 3 min only")
+        }
+        AText("A local preview of qualifying sessions. Review it before copying.", size = 11, color = c.muted)
+        Spacer(Modifier.height(9.dp))
+        PaperSlip(UsageTracker.aiReadySummaryToday(activity))
+        Spacer(Modifier.height(10.dp))
+        AtelierButton("Copy usage prompt", primary = true, onClick = {
+            activity.copyText("Vigil usage prompt", AiIntegrationShell.localUsagePrompt(UsageTracker.aiReadySummaryToday(activity)))
+        })
+    }
+    val coachTasks = PlannerStore.all(activity)
+    val weeklyUsage = UsageTracker.aiReadySummaryWeek(activity)
+    AtelierCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AText("AI Weekly Coach", modifier = Modifier.weight(1f), size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+            AtelierStamp("TYPE 1 · DEEP")
+        }
+        AText("Reviews the last seven days, app-switching patterns, planned versus recorded activity and next week's realistic improvements.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        PaperSlip(AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Copy weekly coach brief", onClick = {
+            activity.copyText("Vigil weekly coach brief", AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
+        })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton(if (aiBusy) "Generating…" else "Generate weekly review · Type 1", primary = true, onClick = {
+            generateWithProvider("AI Weekly Coach", AiWorkload.WEEKLY_COACH,
+                AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
+        })
+    }
+    AtelierCard {
+        AText("Revision priorities + follow-up practice", size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Ranks revision needs from entered test marks and planner records, then creates a realistic follow-up practice sequence.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierStamp("TYPE 1 · DEEP REASONING")
+        Spacer(Modifier.height(8.dp))
+        AText("REVISION PRIORITIES · PROMPT PREVIEW", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        PaperSlip(AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
+        Spacer(Modifier.height(8.dp))
+        AText("FOLLOW-UP PRACTICE · PROMPT PREVIEW", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        PaperSlip(AiIntegrationShell.followUpPracticePrompt(coachTasks))
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Copy revision-priority brief", onClick = {
+            activity.copyText("Vigil revision priorities", AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
+        })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Generate revision priorities · Type 1", primary = true, onClick = {
+            generateWithProvider("Revision priorities", AiWorkload.REVISION_PRIORITIES,
+                AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
+        })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Copy follow-up practice plan", onClick = {
+            activity.copyText("Vigil follow-up practice plan", AiIntegrationShell.followUpPracticePrompt(coachTasks))
+        })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Generate follow-up practice · Type 1", onClick = {
+            generateWithProvider("Follow-up practice", AiWorkload.FOLLOW_UP_PRACTICE,
+                AiIntegrationShell.followUpPracticePrompt(coachTasks))
+        })
+    }
+    if (aiStatus.isNotBlank()) {
+        AtelierCard {
+            AText("AI RESULT · $aiTitle", size = 14, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            AText(aiStatus, size = 10, color = if (aiResult.isBlank()) c.ochre else c.sage)
+            if (aiResult.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                PaperSlip(aiResult)
+                Spacer(Modifier.height(8.dp))
+                AtelierButton("Copy generated result", primary = true, onClick = {
+                    activity.copyText("Vigil · $aiTitle", aiResult)
+                })
+            }
+        }
+    }
+    if (pendingPrompt.isNotBlank()) AtelierDialog("Review data before sending", onDismiss = { pendingPrompt = ""; pendingWorkload = null }) {
+        AText("This is the exact prompt and local context that will be sent to the configured provider. Check it before continuing.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        PaperSlip(pendingPrompt)
+        Spacer(Modifier.height(10.dp))
+        AtelierButton("Send reviewed prompt", primary = true, accent = true, onClick = { sendReviewedPrompt() })
+        Spacer(Modifier.height(6.dp))
+        AtelierButton("Cancel", onClick = { pendingPrompt = ""; pendingWorkload = null })
+    }
+    AtelierCard(compact = true) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AText("Planner JSON schema", modifier = Modifier.weight(1f), size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+            AtelierStamp("v1")
+        }
+        PaperSlip("{ \"version\": 1, \"tasks\": [\n  { \"title\": \"1–120 chars\",\n    \"category\": \"lecture|notes|question_practice|short_notes|revision|test|analysis|assignment|other\",\n    \"plannedDate\": \"YYYY-MM-DD\",\n    \"plannedMinutes\": 1..1440, \"priority\": 1..3,\n    \"status\": \"pending|in_progress|completed\" }\n]}")
+    }
+    AtelierCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AText("VigilAiProvider · Future slot", modifier = Modifier.weight(1f), size = 14, color = c.ink, family = Technical, weight = FontWeight.SemiBold)
+            AtelierStamp("Not configured")
+        }
+        AText("Reserved for an optional opt-in provider, data-review preview and explicit approval pipeline.", size = 11, color = c.muted)
+    }
+}
+
+@Composable
+private fun PaperSlip(value: String) {
+    val c = LocalAtelier.current
+    Box(Modifier.fillMaxWidth().background(c.surface2, RoundedCornerShape(12.dp))
+        .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(12.dp)) {
+        AText(value, size = 9, color = c.ink2, family = Technical)
+    }
+}
+
+@Composable
+private fun ControlsScreen(
+    activity: MainActivity,
+    onDate: () -> Unit,
+    onTiers: () -> Unit,
+    onSite: () -> Unit,
+    onTheme: () -> Unit
+) {
+    val c = LocalAtelier.current
+    val revision = activity.uiRevision
+    val end = AppPolicy.end(activity)
+    AtelierCard {
+        AtelierStamp("Focus configuration", "accent")
+        AText("Your restrictions stay in place.", size = 20, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+        AText("JEE lock date: ${if (end == 0L) "Not set" else DateFormat.getDateInstance(DateFormat.LONG).format(Date(end))}", size = 11, color = c.muted)
+        Spacer(Modifier.height(10.dp))
+        AtelierButton("Set / extend lock date", accent = true, onClick = onDate)
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Enable app + website blocking", onClick = { activity.openAccessibilitySettings() })
+    }
+    SectionTitle("YOUTUBE CONTENT FILTER", "Selective filtering runs inside YouTube; the app remains Tier 3 as a backup gate.")
+    var allowedChannels by remember(activity.settingsRevision) {
+        mutableStateOf((YouTubeContentPolicy.defaultAllowedChannels() + YouTubeContentPolicy.customAllowedChannels(activity)).distinct().joinToString(", "))
+    }
+    var blockedChannels by remember(activity.settingsRevision) {
+        mutableStateOf((YouTubeContentPolicy.defaultBlockedChannels() + YouTubeContentPolicy.customBlockedChannels(activity)).distinct().joinToString(", "))
+    }
+    AtelierCard {
+        AText("Education channel allowlist", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Seeded PW ecosystem channels are allowed. Add names separated by commas.", size = 10, color = c.muted)
+        AtelierField(allowedChannels, { allowedChannels = it }, "Physics Wallah, JEE Wallah, NEET Wallah…", singleLine = false)
+        Spacer(Modifier.height(8.dp))
+        AText("Gaming / entertainment disallowlist", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("A blocked channel wins over an allow entry. Add names separated by commas.", size = 10, color = c.muted)
+        AtelierField(blockedChannels, { blockedChannels = it }, "Total Gaming, Techno Gamerz…", singleLine = false)
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Save YouTube channel rules", primary = true, onClick = {
+            YouTubeContentPolicy.setCustomAllowedChannels(activity, allowedChannels.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
+            YouTubeContentPolicy.setCustomBlockedChannels(activity, blockedChannels.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
+            activity.showNotice("YouTube channel rules saved.")
+        })
+        Spacer(Modifier.height(8.dp))
+        AText("Shorts are always blocked when identifiable. Title checks run on feeds and search results. A blocked result may cover the entire screen; ambiguous titles are not automatically blocked.", size = 10, color = c.muted)
+    }
+    SectionTitle("APP TIERS", "Only installed launcher-visible apps are shown.")
+    val descriptions = listOf(
+        "Essential apps remain available.",
+        "Quick accountability gate; each app has its own session.",
+        "Thirty-layer gate with voice or typed verification.",
+        "Blocked until the configured lock date."
+    )
+    for (tier in 0..3) {
+        val apps = activity.visibleTierApps().filter { it.tier == tier }
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AText(listOf("FREE TIER", "TIER 1", "TIER 2", "TIER 3")[tier], modifier = Modifier.weight(1f), size = 11, color = c.accent, family = Technical, weight = FontWeight.Bold)
+                AtelierStamp("${apps.size} apps")
+            }
+            AText(descriptions[tier], size = 10, color = c.muted)
+            if (apps.isNotEmpty()) AText(apps.take(8).joinToString("  ·  ") { it.label } + if (apps.size > 8) "  +${apps.size - 8} more" else "", size = 10, color = c.ink2, modifier = Modifier.padding(top = 7.dp))
+        }
+        if (tier == 1 || tier == 2) {
+            val selectedDuration = TierSessionManager.durationMinutes(activity, tier)
+            AtelierCard(compact = true) {
+                AText("ACCESS WINDOW", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    listOf(5, 10, 30, 60).forEach { minutes ->
+                        val selected = selectedDuration == minutes
+                        Box(
+                            Modifier.weight(1f)
+                                .background(if (selected) c.accentSoft else c.surface2, RoundedCornerShape(9.dp))
+                                .border(1.dp, if (selected) c.accent else c.border, RoundedCornerShape(9.dp))
+                                .clickable {
+                                    TierSessionManager.setDurationMinutes(activity, tier, minutes)
+                                    activity.refreshUi()
+                                }.padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AText(if (minutes == 60) "1 hr" else "$minutes min", size = 9,
+                                color = if (selected) c.accent else c.ink2, weight = FontWeight.Bold)
+                        }
+                    }
+                }
+                AText("After closing the app, access replenishes at 4× speed. A full refill takes a break equal to 25% of the selected window.",
+                    size = 9, color = c.muted, modifier = Modifier.padding(top = 7.dp))
+            }
+        }
+        if (tier == 3) {
+            AtelierCard(compact = true) {
+                AText("RECENTS LIMITATION", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
+                AText("Android does not provide a supported public API for Vigil to remove another app's task from Recents. Tier 3 therefore blocks re-entry instead of silently dismissing another app's task.",
+                    size = 9, color = c.muted, modifier = Modifier.padding(top = 5.dp))
+            }
+        }
+    }
+    AtelierButton("＋  Add / move installed apps", accent = true, onClick = onTiers)
+    SectionTitle("CUSTOM BLOCKED SITES")
+    val sites = SitePolicy.customEntries(activity)
+    if (sites.isEmpty()) EmptyCard("No custom blocked sites", "Add a domain to extend the existing restriction list.")
+    else sites.forEach { (domain, display) ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(domain, size = 12, color = c.ink, weight = FontWeight.SemiBold)
+                    if (display.isNotBlank()) AText(display, size = 10, color = c.muted)
+                }
+                AText("Remove", size = 10, color = c.accent, weight = FontWeight.Bold,
+                    modifier = Modifier.clickable { activity.removeBlockedSite(domain) }.padding(7.dp))
+            }
+        }
+    }
+    AtelierButton("＋  Add a distracting website", onClick = onSite)
+    SectionTitle("WINDOWING LIMITS")
+    AtelierCard {
+        AText("No PiP or split-screen for Vigil", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Vigil activities declare non-resizable and non-PiP behavior, and close if Android forces them into multi-window. Android does not let an ordinary app globally disable PiP or split-screen for every other app; that requires device-owner / kiosk provisioning.",
+            size = 10, color = c.muted)
+    }
+
+    SectionTitle("EMERGENCY RECOVERY")
+    AtelierCard {
+        AText("Resume monitoring", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Use this only after the emergency pause condition has been cleared.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Resume monitoring", onClick = { activity.resumeMonitoring() })
+    }
+
+    SectionTitle("PROFILE & PERSONAL SETTINGS")
+    var profileName by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.profileName(activity)) }
+    AtelierCard {
+        AText("Your profile", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AtelierField(profileName, { profileName = it }, "Your name")
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Save profile", accent = true, onClick = {
+            VigilSettingsStore.setProfileName(activity, profileName)
+            activity.showNotice("Profile saved on this device.")
+        })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Change theme · ${if (activity.darkTheme) "Espresso" else "Paper"}", onClick = onTheme)
+    }
+
+    SectionTitle("AI PROVIDERS", "Three independent cost tiers. Keys are encrypted with Android Keystore and never included in settings exports.")
+    ProviderSettingsCard(activity, 1, "TYPE 1 · ADVANCED", "Expensive models for planning, complex reasoning and high-effort decisions.", "https://platform.openai.com/api-keys", "OpenAI API keys")
+    ProviderSettingsCard(activity, 2, "TYPE 2 · BALANCED", "Lower-cost models for short tasks, summaries and routine assistance.", "https://aistudio.google.com/app/apikey", "Google AI Studio keys")
+    ProviderSettingsCard(activity, 3, "TYPE 3 · ECONOMICAL", "Lowest-cost models for notifications, labels and small generation tasks. Use an 80–120B-class model when your provider offers one; Groq has a free tier, but model availability and limits change.", "https://console.groq.com/keys", "Groq API keys")
+    AtelierCard {
+        AText("API key setup", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Open the provider link, sign in, create an API key, copy it and paste it into the matching field above. Keep keys private. Do not share them in messages or screenshots. Add a model ID supported by that provider. Each type can store up to 10 independent provider configurations. Every entry has its own provider name, endpoint, model ID and encrypted API key. The routing helper can advance to the next complete provider after a confirmed quota/rate-limit response; live provider requests are not yet connected, so automatic network fallback is not active in this build.",
+            size = 10, color = c.muted)
+    }
+
+    SectionTitle("STRUCTURED DATA")
+    AtelierCard {
+        AText("Backlog & planner", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Import your planner/backlog using the documented version 1 JSON schema.", size = 10, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Import planner / backlog JSON", accent = true, onClick = { activity.importPlannerJson() })
+    }
+    AtelierCard {
+        AText("Settings JSON", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Import or export your profile, provider endpoints, model IDs, tier assignments, access windows, Pomodoro cycle and theme. API keys are deliberately excluded. See VIGIL_SETTINGS_SCHEMA.md.", size = 10, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierButton("Import", modifier = Modifier.weight(1f), onClick = { activity.importSettingsJson() })
+            AtelierButton("Copy export", modifier = Modifier.weight(1f), onClick = {
+                activity.copyText("Vigil settings JSON", VigilSettingsStore.exportJson(activity))
+            })
+        }
+    }
+}
+
+@Composable
+private fun TaskEditorDialog(onDismiss: () -> Unit, onSave: (StudyTask) -> Unit) {
+    val c = LocalAtelier.current
+    var title by remember { mutableStateOf("") }
+    var subject by remember { mutableStateOf("") }
+    var chapter by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("question_practice") }
+    var date by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())) }
+    var minutes by remember { mutableStateOf("45") }
+    var priority by remember { mutableStateOf("2") }
+    var notes by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    AtelierDialog("New study task", onDismiss) {
+        AText("A task should be specific enough to begin.", size = 11, color = c.muted)
+        Spacer(Modifier.height(10.dp))
+        AtelierField(title, { title = it; error = "" }, "Task title")
+        Spacer(Modifier.height(7.dp))
+        AtelierField(subject, { subject = it }, "Subject (optional)")
+        Spacer(Modifier.height(7.dp))
+        AtelierField(chapter, { chapter = it }, "Chapter / topic (optional)")
+        Spacer(Modifier.height(10.dp))
+        AText("CATEGORY", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        Column {
+            PlannerStore.categories.chunked(3).forEach { chunk ->
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 5.dp)) {
+                    chunk.forEach { value ->
+                        val selected = category == value
+                        Box(Modifier.weight(1f).background(if (selected) c.accentSoft else c.surface2, RoundedCornerShape(9.dp))
+                            .border(1.dp, if (selected) c.accent else c.border, RoundedCornerShape(9.dp))
+                            .clickable { category = value }.padding(vertical = 8.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                            AText(value.replace('_', ' '), size = 9, color = if (selected) c.accent else c.ink2, weight = if (selected) FontWeight.Bold else FontWeight.Normal, align = TextAlign.Center)
+                        }
+                    }
+                    repeat(3 - chunk.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        AtelierField(date, { date = it }, "Planned date · YYYY-MM-DD")
+        Spacer(Modifier.height(7.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierField(minutes, { minutes = it }, "Minutes", Modifier.weight(1f), keyboard = KeyboardType.Number)
+            AtelierField(priority, { priority = it }, "Priority 1–3", Modifier.weight(1f), keyboard = KeyboardType.Number)
+        }
+        Spacer(Modifier.height(7.dp))
+        AtelierField(notes, { notes = it }, "Notes (optional)", singleLine = false)
+        if (error.isNotBlank()) AText(error, size = 10, color = c.crimson, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(12.dp))
+        AtelierButton("Save task", accent = true, onClick = {
+            val mins = minutes.toIntOrNull()
+            val prio = priority.toIntOrNull()
+            val validDate = date.isBlank() || runCatching {
+                SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }.parse(date)
+            }.getOrNull() != null
+            when {
+                title.isBlank() -> error = "Enter a task title."
+                mins == null || mins !in 1..1440 -> error = "Minutes must be between 1 and 1440."
+                prio == null || prio !in 1..3 -> error = "Priority must be 1, 2 or 3."
+                !validDate -> error = "Use YYYY-MM-DD for the planned date."
+                else -> onSave(PlannerStore.newTask(title, subject, chapter, category, date, mins, prio, notes))
+            }
+        })
+        Spacer(Modifier.height(6.dp))
+        AtelierButton("Cancel", onClick = onDismiss)
+    }
+}
+
+@Composable
+private fun MarksDialog(
+    task: StudyTask,
+    onDismiss: () -> Unit,
+    onSave: (Double, Double, Int?, Int?, Int?, Int?) -> Unit
+) {
+    val c = LocalAtelier.current
+    var score by remember { mutableStateOf(task.testScore?.toString() ?: "") }
+    var maximum by remember { mutableStateOf(task.testMaximum?.toString() ?: "") }
+    var correct by remember { mutableStateOf(task.correctAnswers?.toString() ?: "") }
+    var incorrect by remember { mutableStateOf(task.incorrectAnswers?.toString() ?: "") }
+    var skipped by remember { mutableStateOf(task.skippedQuestions?.toString() ?: "") }
+    var duration by remember { mutableStateOf(task.testDurationMinutes?.toString() ?: "") }
+    var error by remember { mutableStateOf("") }
+    AtelierDialog("Record test result", onDismiss) {
+        AText(task.title, size = 12, color = c.muted)
+        Spacer(Modifier.height(10.dp))
+        AtelierField(score, { score = it }, "Marks obtained", keyboard = KeyboardType.Decimal)
+        Spacer(Modifier.height(7.dp))
+        AtelierField(maximum, { maximum = it }, "Maximum marks", keyboard = KeyboardType.Decimal)
+        Spacer(Modifier.height(10.dp))
+        AText("QUESTION BREAKDOWN · OPTIONAL", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AtelierField(correct, { correct = it }, "Correct", Modifier.weight(1f), keyboard = KeyboardType.Number)
+            AtelierField(incorrect, { incorrect = it }, "Incorrect", Modifier.weight(1f), keyboard = KeyboardType.Number)
+            AtelierField(skipped, { skipped = it }, "Skipped", Modifier.weight(1f), keyboard = KeyboardType.Number)
+        }
+        AtelierField(duration, { duration = it }, "Test duration in minutes (optional)", keyboard = KeyboardType.Number)
+        AText("Enter all three question counts together. Duration enables time-per-question analysis.", size = 9, color = c.muted)
+        if (error.isNotBlank()) AText(error, size = 10, color = c.crimson)
+        Spacer(Modifier.height(12.dp))
+        AtelierButton("Save marks", accent = true, onClick = {
+            val got = score.toDoubleOrNull()
+            val total = maximum.toDoubleOrNull()
+            val counts = listOf(correct, incorrect, skipped)
+            val supplied = counts.any { it.isNotBlank() }
+            val parsedCounts = counts.map { if (it.isBlank()) null else it.toIntOrNull() }
+            val mins = if (duration.isBlank()) null else duration.toIntOrNull()
+            when {
+                got == null || total == null || total <= 0 || got < 0 || got > total -> error = "Enter valid marks; obtained marks cannot exceed the maximum."
+                supplied && parsedCounts.any { it == null || it < 0 } -> error = "Enter valid non-negative correct, incorrect and skipped counts."
+                duration.isNotBlank() && (mins == null || mins !in 1..1440) -> error = "Duration must be between 1 and 1440 minutes."
+                else -> onSave(got, total, parsedCounts[0], parsedCounts[1], parsedCounts[2], mins)
+            }
+        })
+    }
+}
+
+@Composable
+private fun ConfirmDialog(title: String, message: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val c = LocalAtelier.current
+    AtelierDialog(title, onDismiss) {
+        AText(message, size = 12, color = c.muted)
+        Spacer(Modifier.height(14.dp))
+        AtelierButton(confirm, accent = true, onClick = onConfirm)
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Cancel", onClick = onDismiss)
+    }
+}
+
+@Composable
+private fun LockDateDialog(current: Long, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
+    val c = LocalAtelier.current
+    val minimum = remember { minimumLockDate(current) }
+    var value by remember {
+        mutableStateOf(if (current > 0) SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(current)) else SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(minimum)))
+    }
+    var error by remember { mutableStateOf("") }
+    AtelierDialog("Set / extend lock date", onDismiss) {
+        AText("Choose a date. The existing lock can only be extended, never shortened.", size = 11, color = c.muted)
+        Spacer(Modifier.height(10.dp))
+        AtelierField(value, { value = it; error = "" }, "YYYY-MM-DD")
+        if (error.isNotBlank()) AText(error, size = 10, color = c.crimson, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(12.dp))
+        AtelierButton("Save lock date", accent = true, onClick = {
+            val parsed = runCatching {
+                SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }.parse(value)?.time
+            }.getOrNull()
+            if (parsed == null) error = "Enter a valid date in YYYY-MM-DD format."
+            else {
+                val dayEnd = Calendar.getInstance().apply {
+                    timeInMillis = parsed
+                    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
+                }.timeInMillis
+                if (dayEnd < minimum || (current > 0 && dayEnd < current)) error = "The lock date can only be extended."
+                else onSave(dayEnd)
+            }
+        })
+    }
+}
+
+private fun minimumLockDate(current: Long): Long {
+    val now = Calendar.getInstance()
+    val min = Calendar.getInstance().apply {
+        set(Calendar.MONTH, Calendar.JANUARY)
+        set(Calendar.DAY_OF_MONTH, 22)
+        if (now.get(Calendar.MONTH) > Calendar.JANUARY ||
+            (now.get(Calendar.MONTH) == Calendar.JANUARY && now.get(Calendar.DAY_OF_MONTH) > 22)
+        ) add(Calendar.YEAR, 1)
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }
+    return maxOf(min.timeInMillis, current)
+}
+
+@Composable
+private fun SiteDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    val c = LocalAtelier.current
+    var domain by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    AtelierDialog("Add blocked website", onDismiss) {
+        AText("Built-in blocked sites and approved study sites cannot be changed here.", size = 11, color = c.muted)
+        Spacer(Modifier.height(10.dp))
+        AtelierField(domain, { domain = it; error = "" }, "example.com")
+        Spacer(Modifier.height(7.dp))
+        AtelierField(name, { name = it }, "Display name (optional)")
+        if (error.isNotBlank()) AText(error, size = 10, color = c.crimson)
+        Spacer(Modifier.height(12.dp))
+        AtelierButton("Add website", accent = true, onClick = {
+            val clean = domain.trim().lowercase(Locale.ROOT).removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/')
+            if (clean.isBlank() || !clean.contains('.')) error = "Enter a valid domain such as example.com."
+            else onSave(clean, name.trim())
+        })
+    }
+}
+
+@Composable
+private fun TierDialog(activity: MainActivity, onDismiss: () -> Unit) {
+    val c = LocalAtelier.current
+    val revision = activity.uiRevision
+    var query by remember { mutableStateOf("") }
+    val apps = activity.installedApps()
+    AtelierDialog("Manage app tiers", onDismiss) {
+        AText("Choose a tier for each installed launchable app.", size = 11, color = c.muted)
+        Spacer(Modifier.height(9.dp))
+        AtelierField(query, { query = it }, "Search installed apps")
+        Spacer(Modifier.height(8.dp))
+        apps.filter { it.label.contains(query, true) || it.pkg.contains(query, true) }.forEach { entry ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                AText(entry.label, size = 12, color = c.ink, weight = FontWeight.SemiBold)
+                AText(entry.pkg, size = 8, color = c.muted, family = Technical, maxLines = 1)
+                Spacer(Modifier.height(5.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("Free", "T1", "T2", "T3").forEachIndexed { tier, label ->
+                        val selected = entry.tier == tier
+                        Box(Modifier.weight(1f).background(if (selected) c.accentSoft else c.surface2, RoundedCornerShape(8.dp))
+                            .border(1.dp, if (selected) c.accent else c.border, RoundedCornerShape(8.dp))
+                            .clickable { activity.setAppTier(entry.copy(tier = tier)) }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                            AText(label, size = 9, color = if (selected) c.accent else c.ink2, weight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Done", primary = true, onClick = onDismiss)
+    }
+}
+
+
+@Composable
+fun StudyBrowserScreen(
+    web: WebView,
+    initialUrl: String,
+    onUrlChange: (String) -> Unit,
+    onNavigate: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    val c = LocalAtelier.current
+    var address by remember { mutableStateOf(initialUrl) }
+    LaunchedEffect(initialUrl) { address = initialUrl }
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AText("‹", size = 27, color = c.accent, modifier = Modifier.clickable { onBack() }.padding(end = 12.dp))
+                Column(Modifier.weight(1f)) {
+                    AText("STUDY SPACE", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold, tracking = 1f)
+                    AText("Browser", size = 25, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                }
+                AtelierStamp("13 study domains", "sage")
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    AtelierField(address, { address = it }, "Study website address")
+                }
+                Spacer(Modifier.width(8.dp))
+                AtelierButton("Go", accent = true, modifier = Modifier.width(64.dp), onClick = { onNavigate(address) })
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    "MathonGo" to "https://www.mathongo.com",
+                    "Quizrr" to "https://quizrr.in",
+                    "PW" to "https://www.pw.live",
+                    "Allen" to "https://www.allen.in",
+                    "Unacademy" to "https://unacademy.com"
+                ).forEach { (name, url) ->
+                    Box(Modifier.background(c.surface, RoundedCornerShape(999.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(999.dp))
+                        .clickable { address = url; onNavigate(url) }.padding(horizontal = 11.dp, vertical = 8.dp)) {
+                        AText(name, size = 10, color = c.ink2, weight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(9.dp))
+            AtelierCard(compact = true) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AtelierStamp("Approved study websites", "sage")
+                    Spacer(Modifier.width(8.dp))
+                    AText("Distracting domains and non-study destinations remain restricted.", size = 9, color = c.muted)
+                }
+            }
+        }
+        AndroidView(factory = { web }, modifier = Modifier.weight(1f).fillMaxWidth())
+    }
+}
+
+@Composable
+fun BlockedSiteScreen(domain: String, onBrowser: () -> Unit, onClose: () -> Unit) {
+    val c = LocalAtelier.current
+    Column(
+        Modifier.fillMaxSize().background(c.bg).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(Modifier.size(74.dp).background(c.accentSoft, CircleShape).border(1.dp, c.accent.copy(alpha = .3f), CircleShape), contentAlignment = Alignment.Center) {
+            AText("×", size = 42, color = c.accent, family = Editorial)
+        }
+        Spacer(Modifier.height(22.dp))
+        AtelierStamp("Vigil restriction", "accent")
+        AText("This site is blocked.", size = 29, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, align = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+        AText(if (domain.isBlank()) "This destination is on your distraction blocklist." else "$domain is on your distraction blocklist.", size = 12, color = c.muted, align = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(24.dp))
+        AtelierCard {
+            AText("Return to your study space", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+            AText("The restriction is part of the focus rules configured on this device.", size = 11, color = c.muted)
+            Spacer(Modifier.height(12.dp))
+            AtelierButton("Open Vigil browser", accent = true, onClick = onBrowser)
+            Spacer(Modifier.height(7.dp))
+            AtelierButton("Close", onClick = onClose)
+        }
+    }
+}
+
+data class GateUiOption(val label: String, val penalty: Int)
+data class GateUiLayer(val type: String, val text: String, val options: List<GateUiOption>)
+
+@Composable
+fun GateScreen(
+    tier: Int,
+    targetDate: Long,
+    targetText: String,
+    daysRemaining: Int?,
+    layer: GateUiLayer?,
+    layerIndex: Int,
+    layerCount: Int,
+    pauseSeconds: Int,
+    pauseLabel: String,
+    status: String,
+    typed: String,
+    speechVerified: Boolean,
+    canContinue: Boolean,
+    onChoice: (Int) -> Unit,
+    onTypedChange: (String) -> Unit,
+    onVerify: () -> Unit,
+    onListen: () -> Unit,
+    onNext: () -> Unit,
+    onReturn: () -> Unit
+) {
+    val c = LocalAtelier.current
+    Column(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).background(c.ink, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+                AText("V", size = 18, color = c.bg, family = Editorial, weight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(9.dp))
+            AText("VIGIL  /  FOCUS GATE", size = 10, color = c.muted, family = Technical, weight = FontWeight.Bold, tracking = 1f)
+        }
+        Spacer(Modifier.height(25.dp))
+        when (tier) {
+            1 -> {
+                AtelierStamp("Tier 1 · Quick pause", "ochre")
+                AText("Name your purpose.", size = 31, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                AText("Choose the reason you are opening this app. Access lasts up to 10 minutes.", size = 12, color = c.muted)
+                Spacer(Modifier.height(18.dp))
+                listOf(
+                    "I need to complete one specific task." to "A clear task, then back to study.",
+                    "I am checking something necessary." to "A short, intentional visit.",
+                    "I am bored or avoiding my planned work." to "Pause and return to the next planned task."
+                ).forEachIndexed { index, item ->
+                    AtelierCard(modifier = Modifier.clickable { onChoice(index) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(30.dp).background(c.surface2, CircleShape), contentAlignment = Alignment.Center) {
+                                AText((index + 1).toString(), size = 12, color = c.accent, family = Technical, weight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                AText(item.first, size = 13, color = c.ink, weight = FontWeight.SemiBold)
+                                AText(item.second, size = 10, color = c.muted)
+                            }
+                            AText("›", size = 21, color = c.accent)
+                        }
+                    }
+                }
+                AtelierButton("Return to study", onClick = onReturn)
+            }
+            3 -> {
+                AtelierStamp("Tier 3 · Locked", "crimson")
+                AText("Not yet.", size = 40, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                AText("This app remains blocked until your selected lock date.", size = 12, color = c.muted)
+                Spacer(Modifier.height(24.dp))
+                AtelierCard {
+                    AText("LOCK DATE", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                    AText(targetText, size = 23, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                    AText(daysRemaining?.let { "$it days remaining" } ?: "No lock date configured", size = 11, color = c.accent)
+                }
+                AtelierButton("Return to home", accent = true, onClick = onReturn)
+            }
+            else -> {
+                AtelierStamp("Tier 2 · 30-layer focus check", "ochre")
+                AText("A moment of intention.", size = 29, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                AText("Read the statement or question aloud. A 70% word match is required before the reflection pause.", size = 11, color = c.muted)
+                Spacer(Modifier.height(18.dp))
+                AtelierCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AText("LAYER ${layerIndex + 1} / $layerCount", modifier = Modifier.weight(1f), size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold)
+                        AText("PAUSE ${pauseSeconds}s", size = 9, color = c.muted, family = Technical)
+                    }
+                    Spacer(Modifier.height(9.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        repeat(layerCount.coerceAtMost(30)) { i ->
+                            Box(Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(2.dp)).background(if (i <= layerIndex) c.accent else c.surface2))
+                        }
+                    }
+                    AText(layer?.text.orEmpty(), size = 19, color = c.ink, family = Editorial, weight = FontWeight.Medium, modifier = Modifier.padding(vertical = 22.dp))
+                    AtelierButton("Read aloud", accent = true, onClick = onListen)
+                    Spacer(Modifier.height(7.dp))
+                    AtelierField(typed, onTypedChange, "Speech fallback · type the displayed text", singleLine = false)
+                    Spacer(Modifier.height(7.dp))
+                    AtelierButton("Check typed text", onClick = onVerify)
+                    Spacer(Modifier.height(9.dp))
+                    AText(status, size = 11, color = if (speechVerified) c.sage else c.muted)
+                    if (layer?.type == "question" && layer.options.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        AText("Choose the answer closest to the truth:", size = 11, color = c.ink2, weight = FontWeight.SemiBold)
+                        layer.options.forEach { option ->
+                            Spacer(Modifier.height(6.dp))
+                            AtelierButton(option.label, compact = true, onClick = { onChoice(option.penalty) })
+                        }
+                    }
+                    if (pauseLabel.isNotBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        AtelierStamp(pauseLabel, if (canContinue) "sage" else "ochre")
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    AtelierButton("Next layer", accent = true, enabled = canContinue, onClick = onNext)
+                    if (!canContinue) AText("Complete the voice/text check and reflection pause to continue.", size = 9, color = c.muted, modifier = Modifier.padding(top = 6.dp))
+                }
+                AtelierButton("Return to study", onClick = onReturn)
+            }
+        }
+    }
+}
+
+
+@Composable
+fun CooldownScreen(targetPackage: String, tier: Int, onReturn: () -> Unit) {
+    val c = LocalAtelier.current
+    val context = LocalContext.current
+    var remaining by remember(targetPackage) {
+        mutableLongStateOf(TierSessionManager.remainingMs(
+            context, targetPackage, tier, SystemClock.elapsedRealtime()
+        ))
+    }
+    LaunchedEffect(targetPackage) {
+        while (true) {
+            remaining = TierSessionManager.remainingMs(
+                context, targetPackage, tier, SystemClock.elapsedRealtime()
+            )
+            delay(1000L)
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing).padding(22.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        AtelierCard {
+            AtelierStamp("Required recovery break", "ochre")
+            AText("Let your attention recover.", size = 25, color = c.ink,
+                family = Editorial, weight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 12.dp))
+            AText(
+                "This app's allowance is replenishing while it stays closed. Every second away restores four seconds of access. You can return as soon as some time is available.",
+                size = 12, color = c.muted, modifier = Modifier.padding(top = 8.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+            AText("AVAILABLE ACCESS", size = 9, color = c.muted,
+                family = Technical, weight = FontWeight.Bold)
+            AText(formatDuration(remaining), size = 34, color = c.accent,
+                family = Editorial, weight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            AtelierButton("Return to app", accent = true, enabled = remaining > 0L) {
+                onReturn()
+            }
+            AText("Selected allowance: ${TierSessionManager.durationMinutes(context, tier)} minutes · 25% recovery ratio",
+                size = 9, color = c.muted, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+
+@Composable
+private fun ProviderSettingsCard(
+    activity: MainActivity,
+    type: Int,
+    heading: String,
+    detail: String,
+    keyUrl: String,
+    keyHint: String
+) {
+    val c = LocalAtelier.current
+    var accounts by remember(type, activity.settingsRevision) {
+        mutableStateOf(VigilSettingsStore.providerAccounts(activity, type).ifEmpty {
+            listOf(ProviderAccount(endpoint = VigilSettingsStore.defaultEndpoint(type)))
+        })
+    }
+    AtelierCard(compact = true) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AText(heading, size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            AText("KEY GUIDE", size = 8, color = c.accent, weight = FontWeight.Bold,
+                modifier = Modifier.clickable { activity.openExternal(keyUrl) }.padding(5.dp))
+        }
+        AText(detail, size = 10, color = c.muted, modifier = Modifier.padding(bottom = 8.dp))
+        AText("UP TO 10 INDEPENDENT PROVIDERS · EACH HAS ITS OWN MODEL + KEY", size = 8, color = c.muted, family = Technical)
+        accounts.forEachIndexed { index, account ->
+            Spacer(Modifier.height(10.dp))
+            AtelierCard(compact = true) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AText("PROVIDER ${index + 1}", size = 9, color = c.accent, family = Technical, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if (accounts.size > 1) {
+                        AText("REMOVE", size = 8, color = c.muted, modifier = Modifier.clickable {
+                            accounts = accounts.toMutableList().also { it.removeAt(index) }
+                        }.padding(5.dp))
+                    }
+                }
+                AText("Provider name", size = 9, color = c.muted, family = Technical)
+                AtelierField(account.name, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(name = value) } }, "e.g. OpenAI, Gemini, Groq")
+                Spacer(Modifier.height(5.dp))
+                AText("API endpoint", size = 9, color = c.muted, family = Technical)
+                AtelierField(account.endpoint, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(endpoint = value) } }, "https://provider.example/v1")
+                Spacer(Modifier.height(5.dp))
+                AText("Model ID · individual for this provider", size = 9, color = c.muted, family = Technical)
+                AtelierField(account.model, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(model = value) } }, "Enter this provider's model ID")
+                Spacer(Modifier.height(5.dp))
+                AText("API key", size = 9, color = c.muted, family = Technical)
+                AtelierSecretField(account.apiKey, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(apiKey = value) } }, "Paste this provider's API key")
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Add another provider (${accounts.size}/10)", enabled = accounts.size < 10, onClick = {
+            if (accounts.size < 10) accounts = accounts + ProviderAccount(endpoint = "https://")
+        })
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Save Type $type providers", accent = true, onClick = {
+            val saved = accounts.take(10)
+            val invalid = saved.indexOfFirst { it.apiKey.isNotBlank() && (it.endpoint.isBlank() || it.model.isBlank()) }
+            if (invalid >= 0) {
+                activity.showNotice("Complete the endpoint and model ID for Provider ${invalid + 1}.")
+            } else {
+                VigilSettingsStore.setProviderAccounts(activity, type, saved)
+                val active = saved.count { it.apiKey.isNotBlank() && it.model.isNotBlank() && it.endpoint.isNotBlank() }
+                activity.showNotice("Saved $active configured provider(s) for Type $type. API keys are encrypted on this device.")
+            }
+        })
+    }
+}
+
+@Composable
+private fun AtelierSecretField(value: String, onValue: (String) -> Unit, hint: String, singleLine: Boolean = true) {
+    val c = LocalAtelier.current
+    Row(
+        Modifier.fillMaxWidth().background(c.surface2, RoundedCornerShape(12.dp))
+            .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 11.dp)
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValue,
+            singleLine = singleLine,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            textStyle = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = Technical),
+            modifier = Modifier.fillMaxWidth().then(if (singleLine) Modifier else Modifier.heightIn(min = 58.dp, max = 132.dp)),
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) AText(hint, size = 11, color = c.muted)
+                    inner()
+                }
+            }
+        )
+    }
+}
