@@ -123,13 +123,12 @@ object VigilSettingsStore {
                 .put("model", account.model.trim().take(120))
                 .put("key", if (account.apiKey.isBlank()) "" else encryptProviderKey(account.apiKey.trim())))
         }
-        context.getSharedPreferences(PREFS, 0).edit()
+        val editor = context.getSharedPreferences(PREFS, 0).edit()
             .putString("provider_accounts_$type", packed.toString())
             .remove("provider_keys_$type")
             .remove("provider_key_$type")
-            .apply {
-                if (type == 2) putBoolean("legacy_type3_migrated", true)
-            }
+        if (type == 2) editor.putBoolean("legacy_type3_migrated", true)
+        editor.apply()
     }
 
     fun providerKey(context: Context, type: Int): String =
@@ -145,12 +144,11 @@ object VigilSettingsStore {
         val cleaned = keys.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(10)
         val packed = JSONArray()
         cleaned.forEach { key -> packed.put(encryptProviderKey(key)) }
-        context.getSharedPreferences(PREFS, 0).edit()
+        val editor = context.getSharedPreferences(PREFS, 0).edit()
             .putString("provider_keys_$type", packed.toString())
             .remove("provider_key_$type")
-            .apply {
-                if (type == 2) putBoolean("legacy_type3_migrated", true)
-            }
+        if (type == 2) editor.putBoolean("legacy_type3_migrated", true)
+        editor.apply()
     }
 
     private fun encryptProviderKey(key: String): String {
