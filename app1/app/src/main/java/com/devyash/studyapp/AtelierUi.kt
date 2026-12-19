@@ -1617,14 +1617,11 @@ private fun ControlsScreen(
     )
     val apps = activity.visibleTierApps().filterNot { it.pkg in essentialPackages }
     SectionTitle("APP TIERS", "Installed non-essential apps, grouped by their access level.")
-    AtelierCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                AText("Manage app access", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-                AText("Move apps between Free and Tiers 1–3. YouTube remains fixed in Tier 3.", size = 10, color = c.muted)
-            }
-            AtelierButton("Manage Tiers", primary = true, compact = true, onClick = onTiers)
-        }
+    AtelierCard(compact = true) {
+        AText("Manage app access", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Move apps between Free and Tiers 1–3. YouTube remains fixed in Tier 3.", size = 10, color = c.muted)
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Manage app tiers", modifier = Modifier.fillMaxWidth(), primary = true, onClick = onTiers)
     }
     val tierNames = listOf("FREE", "TIER 1", "TIER 2", "TIER 3")
     val tierNotes = listOf(
@@ -2463,17 +2460,13 @@ private fun BacklogHub(activity: MainActivity) {
     val items = StudyBacklogStore.all(activity)
     val openCount = items.count { !it.done }
     SectionTitle("SIX-TYPE BACKLOG", "${openCount} open · ${items.count { it.done }} completed")
-    AtelierCard {
-        AText("Capture unfinished academic work", size = 18, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+    AtelierCard(compact = true) {
+        AText("Capture unfinished academic work", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         AText("Keep deferred tasks, missed lectures, notes, practice, test doubts and chapter-level gaps separate.", size = 10, color = c.muted)
+        Spacer(Modifier.height(7.dp))
+        AText("${items.size} items tracked · Saved locally on this device", size = 9, color = c.muted)
         Spacer(Modifier.height(9.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                AText("${items.size} items tracked", size = 12, color = c.ink, weight = FontWeight.SemiBold)
-                AText("Saved locally on this device", size = 9, color = c.muted)
-            }
-            AtelierButton("＋ Capture unfinished task", modifier = Modifier.fillMaxWidth(), accent = true, onClick = { addOpen = true })
-        }
+        AtelierButton("＋ Capture unfinished task", modifier = Modifier.fillMaxWidth(), accent = true, onClick = { addOpen = true })
     }
     StudyBacklogStore.types.forEach { (key, label) ->
         val group = items.filter { it.type == key }
