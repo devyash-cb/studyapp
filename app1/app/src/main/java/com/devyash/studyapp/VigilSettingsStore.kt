@@ -244,6 +244,10 @@ object VigilSettingsStore {
             .put("tierWindows", tierWindows)
             .put("focusTimer", focusTimer)
             .put("appTiers", appTiers)
+            .put("frictionGate", JSONObject()
+                .put("layers", frictionLayers(context))
+                .put("pauseSeconds", frictionPauseSeconds(context)))
+            .put("dayConcludeMinute", dayConcludeMinute(context))
             .put("theme", context.getSharedPreferences("vigil_appearance", 0)
                 .getString("theme", if (context.getSharedPreferences("vigil_appearance", 0).getBoolean("espresso", false)) "obsidian" else "paper"))
             .toString(2)
@@ -318,6 +322,14 @@ object VigilSettingsStore {
                 "Invalid Pomodoro durations."
             }
             FocusTimerStore.setDurations(context, focus, short, long)
+        }
+        root.optJSONObject("frictionGate")?.let { gate ->
+            val layers = gate.optInt("layers", frictionLayers(context))
+            val pause = gate.optInt("pauseSeconds", frictionPauseSeconds(context))
+            setFrictionGate(context, layers, pause)
+        }
+        if (root.has("dayConcludeMinute")) {
+            setDayConcludeMinute(context, root.optInt("dayConcludeMinute", dayConcludeMinute(context)))
         }
         val theme = root.optString("theme")
         if (theme in setOf("obsidian", "paper", "nordic", "matcha", "eink", "espresso")) {
