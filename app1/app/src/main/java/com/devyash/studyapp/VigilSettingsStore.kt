@@ -67,8 +67,7 @@ object VigilSettingsStore {
         return decryptProviderKey(legacy).takeIf { it.isNotBlank() }?.let(::listOf) ?: emptyList()
     }
 
-    fun providerAccounts(context: Context, type: Int): List<ProviderAccount> {
-        if (type !in 1..3) return emptyList()
+    private fun readProviderAccounts(context: Context, type: Int): List<ProviderAccount> {
         val prefs = context.getSharedPreferences(PREFS, 0)
         val packed = prefs.getString("provider_accounts_$type", null)
         if (packed != null) {
@@ -97,8 +96,19 @@ object VigilSettingsStore {
         }
     }
 
+    fun providerAccounts(context: Context, type: Int): List<ProviderAccount> {
+        if (type !in 1..2) return emptyList()
+        val primary = readProviderAccounts(context, type)
+        if (type != 2 || primary.size >= 10) return primary.take(10)
+
+        // Type 3 was the old economical/notification tier. Keep its encrypted entries
+        // intact and expose them as Low-tier fallback slots without deleting user data.
+        val legacyLow = readProviderAccounts(context, 3)
+        return (primary + legacyLow).take(10)
+    }
+
     fun setProviderAccounts(context: Context, type: Int, accounts: List<ProviderAccount>) {
-        if (type !in 1..3) return
+        if (type !in 1..2) return
         val cleaned = accounts.take(10).filter {
             it.name.isNotBlank() || it.endpoint.isNotBlank() || it.model.isNotBlank() || it.apiKey.isNotBlank()
         }
@@ -171,15 +181,15 @@ object VigilSettingsStore {
     }
 
     fun defaultEndpoint(type: Int): String = when (type) {
-        1 -> "https://api.openai.com/v1"
-        2 -> "https://generativelanguage.googleapis.com/v1beta"
-        else -> "https://api.groq.com/openai/v1"
+        1 -> "https://provider.example/v1"
+        2 -> "https://provider.example/v1"
+        else -> "https://provider.example/v1"
     }
 
     /** Export excludes API keys by design. */
     fun exportJson(context: Context): String {
         val providers = JSONArray()
-        for (type in 1..3) {
+        for (type in 1..2) {
             val accounts = JSONArray()
             providerAccounts(context, type).forEach { account ->
                 accounts.put(JSONObject()
@@ -218,29 +228,38 @@ object VigilSettingsStore {
         profile?.optString("name")?.takeIf { it.isNotBlank() }?.let { setProfileName(context, it) }
         val providers = root.optJSONArray("providers")
         if (providers != null) {
+            // Accept legacy three-tier exports. Old Type 3 entries become Low-tier
+            // fallbacks, while the combined active Low tier remains capped at 10.
             require(providers.length() <= 3) { "The providers array is invalid." }
+            val imported = mutableMapOf(1 to mutableListOf<ProviderAccount>(), 2 to mutableListOf<ProviderAccount>())
             for (i in 0 until providers.length()) {
                 val item = providers.getJSONObject(i)
-                val type = item.optInt("type")
-                require(type in 1..3) { "Provider type must be 1, 2 or 3." }
+                val oldType = item.optInt("type")
+                require(oldType in 1..3) { "Provider type must be 1, 2 or legacy 3." }
+                val targetType = if (oldType == 3) 2 else oldType
                 val accounts = item.optJSONArray("accounts")
                 if (accounts != null) {
-                    require(accounts.length() <= 10) { "Each provider type can contain at most 10 provider entries." }
-                    val imported = (0 until accounts.length()).map { index ->
+                    for (index in 0 until accounts.length()) {
+                        if (imported.getValue(targetType).size >= 10) break
                         val account = accounts.getJSONObject(index)
-                        ProviderAccount(
+                        imported.getValue(targetType).add(ProviderAccount(
                             name = account.optString("name"),
                             endpoint = account.optString("endpoint"),
                             model = account.optString("model"),
                             apiKey = ""
-                        )
+                        ))
                     }
-                    setProviderAccounts(context, type, imported)
-                } else {
-                    setProviderEndpoint(context, type, item.optString("endpoint", defaultEndpoint(type)))
-                    setProviderModel(context, type, item.optString("model"))
+                } else if (imported.getValue(targetType).size < 10) {
+                    imported.getValue(targetType).add(ProviderAccount(
+                        name = item.optString("name", "Imported provider"),
+                        endpoint = item.optString("endpoint", defaultEndpoint(targetType)),
+                        model = item.optString("model"),
+                        apiKey = ""
+                    ))
                 }
             }
+            setProviderAccounts(context, 1, imported.getValue(1))
+            setProviderAccounts(context, 2, imported.getValue(2))
         }
         val appTiers = root.optJSONArray("appTiers")
         if (appTiers != null) {
