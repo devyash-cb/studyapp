@@ -222,7 +222,8 @@ object VigilSettingsStore {
             .put("tierWindows", tierWindows)
             .put("focusTimer", focusTimer)
             .put("appTiers", appTiers)
-            .put("theme", if (context.getSharedPreferences("vigil_appearance", 0).getBoolean("espresso", false)) "espresso" else "paper")
+            .put("theme", context.getSharedPreferences("vigil_appearance", 0)
+                .getString("theme", if (context.getSharedPreferences("vigil_appearance", 0).getBoolean("espresso", false)) "obsidian" else "paper"))
             .toString(2)
     }
 
@@ -297,9 +298,11 @@ object VigilSettingsStore {
             FocusTimerStore.setDurations(context, focus, short, long)
         }
         val theme = root.optString("theme")
-        if (theme == "paper" || theme == "espresso") {
+        if (theme in setOf("obsidian", "paper", "nordic", "matcha", "eink", "espresso")) {
+            val normalized = if (theme == "espresso") "obsidian" else theme
             context.getSharedPreferences("vigil_appearance", 0).edit()
-                .putBoolean("espresso", theme == "espresso").apply()
+                .putString("theme", normalized)
+                .putBoolean("espresso", normalized == "obsidian" || normalized == "matcha").apply()
         }
     }
 }
