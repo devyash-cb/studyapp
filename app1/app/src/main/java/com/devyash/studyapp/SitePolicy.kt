@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 object SitePolicy {
     val builtInBlocked = listOf(
-        "youtube.com", "youtu.be", "instagram.com", "tiktok.com", "facebook.com",
+        "youtube.com", "youtu.be", "youtube-nocookie.com", "instagram.com", "tiktok.com", "facebook.com",
         "x.com", "twitter.com", "reddit.com", "snapchat.com", "twitch.tv",
         "pinterest.com", "netflix.com", "primevideo.com", "hotstar.com"
     )
