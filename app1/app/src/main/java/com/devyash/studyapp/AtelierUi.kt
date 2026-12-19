@@ -3,6 +3,7 @@ package com.devyash.studyapp
 import android.content.Intent
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -42,6 +44,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import android.os.SystemClock
 import kotlinx.coroutines.delay
 import android.webkit.WebView
+import androidx.core.graphics.drawable.toBitmap
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -373,7 +376,7 @@ fun VigilAtelierApp(
                         onSite = { siteDialog = true },
                         onTheme = onToggleTheme
                     )
-                    "Settings" -> SettingsScreen(activity)
+                    "Settings" -> SettingsScreen(activity, onDate = { dateDialog = true })
                     else -> DashboardScreen(activity)
                 }
             }
@@ -1507,170 +1510,129 @@ private fun ControlsScreen(
     onTheme: () -> Unit
 ) {
     val c = LocalAtelier.current
-    val revision = activity.uiRevision
-    val end = AppPolicy.end(activity)
+    val essentialPackages = setOf(
+        "com.android.phone", "com.google.android.dialer", "com.android.server.telecom",
+        "com.android.messaging", "com.google.android.apps.messaging", "com.android.camera2",
+        "com.android.camera", "com.google.android.GoogleCamera", "com.android.deskclock",
+        "com.google.android.deskclock", "com.android.contacts", "com.google.android.contacts",
+        "com.android.settings", "com.google.android.calculator", "com.devyash.studyapp"
+    )
+    val apps = activity.visibleTierApps().filterNot { it.pkg in essentialPackages }
+    SectionTitle("APP TIERS", "Installed non-essential apps, grouped by their access level.")
     AtelierCard {
-        AtelierStamp("Focus configuration", "accent")
-        AText("Your restrictions stay in place.", size = 20, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-        AText("JEE lock date: ${if (end == 0L) "Not set" else DateFormat.getDateInstance(DateFormat.LONG).format(Date(end))}", size = 11, color = c.muted)
-        Spacer(Modifier.height(10.dp))
-        AtelierButton("Set / extend lock date", accent = true, onClick = onDate)
-        Spacer(Modifier.height(7.dp))
-        AtelierButton("Enable app + website blocking", onClick = { activity.openAccessibilitySettings() })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("Manage app access", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                AText("Move apps between Free and Tiers 1–3. YouTube remains fixed in Tier 3.", size = 10, color = c.muted)
+            }
+            AtelierButton("Manage Tiers", primary = true, compact = true, onClick = onTiers)
+        }
     }
-    SectionTitle("YOUTUBE CONTENT FILTER", "Selective filtering runs inside YouTube; the app remains Tier 3 as a backup gate.")
-    var allowedChannels by remember(activity.settingsRevision) {
-        mutableStateOf((YouTubeContentPolicy.defaultAllowedChannels() + YouTubeContentPolicy.customAllowedChannels(activity)).distinct().joinToString(", "))
-    }
-    var blockedChannels by remember(activity.settingsRevision) {
-        mutableStateOf((YouTubeContentPolicy.defaultBlockedChannels() + YouTubeContentPolicy.customBlockedChannels(activity)).distinct().joinToString(", "))
-    }
-    AtelierCard {
-        AText("Education channel allowlist", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Seeded PW ecosystem channels are allowed. Add names separated by commas.", size = 10, color = c.muted)
-        AtelierField(allowedChannels, { allowedChannels = it }, "Physics Wallah, JEE Wallah, NEET Wallah…", singleLine = false)
-        Spacer(Modifier.height(8.dp))
-        AText("Gaming / entertainment disallowlist", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("A blocked channel wins over an allow entry. Add names separated by commas.", size = 10, color = c.muted)
-        AtelierField(blockedChannels, { blockedChannels = it }, "Total Gaming, Techno Gamerz…", singleLine = false)
-        Spacer(Modifier.height(9.dp))
-        AtelierButton("Save YouTube channel rules", primary = true, onClick = {
-            YouTubeContentPolicy.setCustomAllowedChannels(activity, allowedChannels.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
-            YouTubeContentPolicy.setCustomBlockedChannels(activity, blockedChannels.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
-            activity.showNotice("YouTube channel rules saved.")
-        })
-        Spacer(Modifier.height(8.dp))
-        AText("Shorts are always blocked when identifiable. Title checks run on feeds and search results. A blocked result may cover the entire screen; ambiguous titles are not automatically blocked.", size = 10, color = c.muted)
-    }
-    SectionTitle("APP TIERS", "Only installed launcher-visible apps are shown.")
-    val descriptions = listOf(
-        "Essential apps remain available.",
-        "Quick accountability gate; each app has its own session.",
-        "Thirty-layer gate with voice or typed verification.",
+    val tierNames = listOf("FREE", "TIER 1", "TIER 2", "TIER 3")
+    val tierNotes = listOf(
+        "Available without a friction gate.",
+        "Short reflection gate before a temporary pass.",
+        "Extended multi-step gate before a temporary pass.",
         "Blocked until the configured lock date."
     )
     for (tier in 0..3) {
-        val apps = activity.visibleTierApps().filter { it.tier == tier }
-        AtelierCard(compact = true) {
+        val tierApps = apps.filter { it.tier == tier }
+        AtelierCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AText(listOf("FREE TIER", "TIER 1", "TIER 2", "TIER 3")[tier], modifier = Modifier.weight(1f), size = 11, color = c.accent, family = Technical, weight = FontWeight.Bold)
-                AtelierStamp("${apps.size} apps")
+                AText(tierNames[tier], modifier = Modifier.weight(1f), size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold, tracking = .7f)
+                AtelierStamp("\${tierApps.size} apps")
             }
-            AText(descriptions[tier], size = 10, color = c.muted)
-            if (apps.isNotEmpty()) AText(apps.take(8).joinToString("  ·  ") { it.label } + if (apps.size > 8) "  +${apps.size - 8} more" else "", size = 10, color = c.ink2, modifier = Modifier.padding(top = 7.dp))
-        }
-        if (tier == 1 || tier == 2) {
-            val selectedDuration = TierSessionManager.durationMinutes(activity, tier)
-            AtelierCard(compact = true) {
-                AText("ACCESS WINDOW", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    listOf(5, 10, 30, 60).forEach { minutes ->
-                        val selected = selectedDuration == minutes
-                        Box(
-                            Modifier.weight(1f)
-                                .background(if (selected) c.accentSoft else c.surface2, RoundedCornerShape(9.dp))
-                                .border(1.dp, if (selected) c.accent else c.border, RoundedCornerShape(9.dp))
-                                .clickable {
-                                    TierSessionManager.setDurationMinutes(activity, tier, minutes)
-                                    activity.refreshUi()
-                                }.padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AText(if (minutes == 60) "1 hr" else "$minutes min", size = 9,
-                                color = if (selected) c.accent else c.ink2, weight = FontWeight.Bold)
+            AText(tierNotes[tier], size = 10, color = c.muted)
+            if (tierApps.isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                AText("No apps in this tier.", size = 10, color = c.muted)
+            } else {
+                Spacer(Modifier.height(9.dp))
+                tierApps.chunked(4).forEach { group ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        group.forEach { app ->
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
+                                    .background(c.surface2).padding(vertical = 9.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                VigilAppIcon(app.pkg, app.label)
+                                Spacer(Modifier.height(5.dp))
+                                AText(app.label, size = 8, color = c.ink2, maxLines = 2, align = TextAlign.Center)
+                                if (app.pkg == "com.google.android.youtube") {
+                                    AText("LOCKED", size = 7, color = c.crimson, family = Technical, weight = FontWeight.Bold)
+                                }
+                            }
                         }
+                        repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
                     }
+                    Spacer(Modifier.height(7.dp))
                 }
-                AText("After closing the app, access replenishes at 4× speed. A full refill takes a break equal to 25% of the selected window.",
-                    size = 9, color = c.muted, modifier = Modifier.padding(top = 7.dp))
             }
         }
-        if (tier == 3) {
-            AtelierCard(compact = true) {
-                AText("RECENTS LIMITATION", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
-                AText("Android does not provide a supported public API for Vigil to remove another app's task from Recents. Tier 3 therefore blocks re-entry instead of silently dismissing another app's task.",
-                    size = 9, color = c.muted, modifier = Modifier.padding(top = 5.dp))
-            }
-        }
-    }
-    AtelierButton("＋  Add / move installed apps", accent = true, onClick = onTiers)
-    SectionTitle("CUSTOM BLOCKED SITES")
-    val sites = SitePolicy.customEntries(activity)
-    if (sites.isEmpty()) EmptyCard("No custom blocked sites", "Add a domain to extend the existing restriction list.")
-    else sites.forEach { (domain, display) ->
-        AtelierCard(compact = true) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AText(domain, size = 12, color = c.ink, weight = FontWeight.SemiBold)
-                    if (display.isNotBlank()) AText(display, size = 10, color = c.muted)
-                }
-                AText("Remove", size = 10, color = c.accent, weight = FontWeight.Bold,
-                    modifier = Modifier.clickable { activity.removeBlockedSite(domain) }.padding(7.dp))
-            }
-        }
-    }
-    AtelierButton("＋  Add a distracting website", onClick = onSite)
-    SectionTitle("WINDOWING LIMITS")
-    AtelierCard {
-        AText("No PiP or split-screen for Vigil", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Vigil activities declare non-resizable and non-PiP behavior, and close if Android forces them into multi-window. Android does not let an ordinary app globally disable PiP or split-screen for every other app; that requires device-owner / kiosk provisioning.",
-            size = 10, color = c.muted)
     }
 
-    SectionTitle("EMERGENCY RECOVERY")
+    SectionTitle("WEBSITE BLOCKER", "Built-in distraction domains stay blocked; custom domains can be managed below.")
     AtelierCard {
-        AText("Resume monitoring", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Use this only after the emergency pause condition has been cleared.", size = 11, color = c.muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AText("Protected domains", modifier = Modifier.weight(1f), size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+            AtelierStamp("\${SitePolicy.builtInBlocked.size + SitePolicy.customEntries(activity).size} blocked", "ochre")
+        }
+        SitePolicy.builtInBlocked.forEach { domain ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                AText(domain, modifier = Modifier.weight(1f), size = 10, color = c.ink2)
+                AText("FIXED", size = 7, color = c.crimson, family = Technical, weight = FontWeight.Bold)
+            }
+        }
+        if (SitePolicy.customEntries(activity).isNotEmpty()) {
+            Spacer(Modifier.height(7.dp))
+            AText("YOUR BLOCKED SITES", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+            SitePolicy.customEntries(activity).forEach { (domain, display) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText(domain, size = 10, color = c.ink)
+                        if (display.isNotBlank()) AText(display, size = 8, color = c.muted)
+                    }
+                    AText("Remove", size = 9, color = c.accent, weight = FontWeight.Bold,
+                        modifier = Modifier.clickable { activity.removeBlockedSite(domain) }.padding(6.dp))
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
-        AtelierButton("Resume monitoring", onClick = { activity.resumeMonitoring() })
+        AtelierButton("＋  Add blocked website", primary = true, onClick = onSite)
     }
 
-    SectionTitle("PROFILE & PERSONAL SETTINGS")
-    var profileName by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.profileName(activity)) }
+    Spacer(Modifier.height(4.dp))
     AtelierCard {
-        AText("Your profile", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AtelierField(profileName, { profileName = it }, "Your name")
-        Spacer(Modifier.height(8.dp))
-        AtelierButton("Save profile", accent = true, onClick = {
-            VigilSettingsStore.setProfileName(activity, profileName)
-            activity.showNotice("Profile saved on this device.")
+        AText("Educational video browser", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Open the study browser with the educational-video restrictions enabled.", size = 10, color = c.muted)
+        Spacer(Modifier.height(10.dp))
+        AtelierButton("Open YT Browser · Educational Videos Only", modifier = Modifier.fillMaxWidth(), primary = true, onClick = {
+            activity.openBrowser()
         })
-        Spacer(Modifier.height(7.dp))
-        AtelierButton("Change theme · ${if (activity.darkTheme) "Espresso" else "Paper"}", onClick = onTheme)
     }
+}
 
-    SectionTitle("AI PROVIDERS", "Two workload tiers. Each tier supports up to 10 independent provider configurations.")
-    ProviderSettingsCard(activity, 1, "HIGH-CAPABILITY AI", "Complex planning, test-paper analysis, deep performance reviews and multi-constraint reasoning.", "", "High-tier provider key")
-    ProviderSettingsCard(activity, 2, "LOW-COST AI", "Short study questions, summaries, routine performance checks and notification wording.", "", "Low-tier provider key")
-    AtelierCard {
-        AText("AI task routing", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("HIGH: AI Study Planner, full AI Performance Analyst, AI Test Analyst, Weekly Coach, revision priorities, follow-up practice, deep Study Assistant and complex reasoning. LOW: quick Study Assistant replies, Smart Focus Notifications, short tasks, daily summaries and chat summaries. A request never silently falls from High to Low.", size = 10, color = c.muted)
-        Spacer(Modifier.height(7.dp))
-        AText("Each tier can store up to 10 provider entries. Every entry has its own HTTPS endpoint, model ID and encrypted API key. Failover moves to the next entry only after a confirmed quota/rate-limit response. Use only providers whose terms permit this app and its intended age group. API keys are excluded from settings exports.", size = 10, color = c.muted)
+@Composable
+private fun VigilAppIcon(packageName: String, label: String) {
+    val c = LocalAtelier.current
+    val context = LocalContext.current
+    val icon = remember(packageName) {
+        runCatching {
+            context.packageManager.getApplicationIcon(packageName).toBitmap(52, 52).asImageBitmap()
+        }.getOrNull()
     }
-
-    SectionTitle("STRUCTURED DATA")
-    AtelierCard {
-        AText("Backlog & planner", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Import your planner/backlog using the documented version 1 JSON schema.", size = 10, color = c.muted)
-        Spacer(Modifier.height(8.dp))
-        AtelierButton("Import planner / backlog JSON", accent = true, onClick = { activity.importPlannerJson() })
-    }
-    AtelierCard {
-        AText("Settings JSON", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Import or export your profile, provider endpoints, model IDs, tier assignments, access windows, Pomodoro cycle and theme. API keys are deliberately excluded. See VIGIL_SETTINGS_SCHEMA.md.", size = 10, color = c.muted)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            AtelierButton("Import", modifier = Modifier.weight(1f), onClick = { activity.importSettingsJson() })
-            AtelierButton("Copy export", modifier = Modifier.weight(1f), onClick = {
-                activity.copyText("Vigil settings JSON", VigilSettingsStore.exportJson(activity))
-            })
+    if (icon != null) {
+        Image(bitmap = icon, contentDescription = "\${label} app icon", modifier = Modifier.size(31.dp))
+    } else {
+        Box(Modifier.size(31.dp).clip(RoundedCornerShape(9.dp)).background(c.surface), contentAlignment = Alignment.Center) {
+            AText(label.take(1).uppercase(), size = 12, color = c.accent, weight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
-private fun SettingsScreen(activity: MainActivity) {
+private fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
     val c = LocalAtelier.current
     var profileName by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.profileName(activity)) }
     var gateLayers by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.frictionLayers(activity).toString()) }
@@ -1687,6 +1649,15 @@ private fun SettingsScreen(activity: MainActivity) {
             VigilSettingsStore.setProfileName(activity, profileName)
             activity.showNotice("Profile name saved.")
         })
+    }
+
+    SectionTitle("FOCUS LOCK")
+    AtelierCard {
+        val lockEnd = AppPolicy.end(activity)
+        AText("Exam lock date", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText(if (lockEnd == 0L) "No end date configured." else "Currently set to \${DateFormat.getDateInstance(DateFormat.LONG).format(Date(lockEnd))}.", size = 10, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Set / extend lock date", primary = true, onClick = onDate)
     }
 
     SectionTitle("FRICTION GATE DEFAULTS", "These values configure the layered pause before a temporary pass.")
@@ -1764,6 +1735,8 @@ private fun SettingsScreen(activity: MainActivity) {
     ProviderSettingsCard(activity, 1, "HIGH-CAPABILITY AI", "Complex planning, test analysis and deep performance reviews.", "", "High-tier provider key")
     ProviderSettingsCard(activity, 2, "LOW-COST AI", "Short study questions, summaries and routine reports.", "", "Low-tier provider key")
 
+    YouTubeRulesSettings(activity)
+
     SectionTitle("BACKUP & RESTORE")
     AtelierCard {
         AText("Settings JSON", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
@@ -1777,6 +1750,33 @@ private fun SettingsScreen(activity: MainActivity) {
         }
         Spacer(Modifier.height(8.dp))
         AtelierButton("Import planner / backlog JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.importPlannerJson() })
+    }
+}
+
+@Composable
+private fun YouTubeRulesSettings(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var allowedChannels by remember(activity.settingsRevision) {
+        mutableStateOf((YouTubeContentPolicy.defaultAllowedChannels() + YouTubeContentPolicy.customAllowedChannels(activity)).distinct().joinToString(", "))
+    }
+    var blockedChannels by remember(activity.settingsRevision) {
+        mutableStateOf((YouTubeContentPolicy.defaultBlockedChannels() + YouTubeContentPolicy.customBlockedChannels(activity)).distinct().joinToString(", "))
+    }
+    SectionTitle("YOUTUBE CONTENT FILTER", "Channel rules apply to feeds and search results. Tier 3 remains the backup restriction.")
+    AtelierCard {
+        AText("Education channel allowlist", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Seeded PW ecosystem channels are allowed. Add channel names separated by commas.", size = 10, color = c.muted)
+        AtelierField(allowedChannels, { allowedChannels = it }, "Physics Wallah, JEE Wallah, NEET Wallah…", singleLine = false)
+        Spacer(Modifier.height(9.dp))
+        AText("Gaming / entertainment disallowlist", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("A blocked channel wins over an allow entry.", size = 10, color = c.muted)
+        AtelierField(blockedChannels, { blockedChannels = it }, "Channel names separated by commas…", singleLine = false)
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Save YouTube channel rules", primary = true, onClick = {
+            YouTubeContentPolicy.setCustomAllowedChannels(activity, allowedChannels.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
+            YouTubeContentPolicy.setCustomBlockedChannels(activity, blockedChannels.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
+            activity.showNotice("YouTube channel rules saved.")
+        })
     }
 }
 
