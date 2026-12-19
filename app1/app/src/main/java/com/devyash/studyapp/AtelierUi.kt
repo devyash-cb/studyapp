@@ -735,6 +735,13 @@ private fun PlannerScreen(
 ) {
     val c = LocalAtelier.current
     val tasks = PlannerStore.all(activity)
+    val today = StudyPlanningStore.today()
+    var horizon by remember { mutableStateOf("Today") }
+    val visibleTasks = when (horizon) {
+        "Past" -> tasks.filter { it.plannedDate.isNotBlank() && it.plannedDate < today }
+        "Future" -> tasks.filter { it.plannedDate.isNotBlank() && it.plannedDate > today }
+        else -> tasks.filter { it.plannedDate.isBlank() || it.plannedDate == today }
+    }
     val pending = tasks.count { it.status != "completed" }
     val completed = tasks.count { it.status == "completed" }
     val total = tasks.size.coerceAtLeast(1)
@@ -767,8 +774,16 @@ private fun PlannerScreen(
     }
 
     ScheduleProtectionCard(activity)
-    SectionTitle("BACKLOG", "Tasks stay on this device until you choose to export them.")
-    if (tasks.isEmpty()) {
+    SectionTitle("TASK HORIZON", "Past work is preserved; move unfinished items forward instead of deleting history.")
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+        listOf("Past", "Today", "Future").forEach { tab ->
+            AtelierButton(tab, modifier = Modifier.weight(1f), compact = true,
+                accent = horizon == tab, onClick = { horizon = tab })
+        }
+    }
+    SectionTitle(when (horizon) { "Past" -> "PAST TASKS"; "Future" -> "UPCOMING TASKS"; else -> "TODAY'S TASKS" },
+        "${visibleTasks.size} tasks in this date range")
+    if (visibleTasks.isEmpty()) {
         EmptyCard("Your planner is ready", "Start with one concrete task. Organise it by subject, chapter and activity.")
         AtelierButton("Add your first task", accent = true, onClick = onAdd)
     } else {
@@ -777,13 +792,26 @@ private fun PlannerScreen(
             "short_notes" to "Short notes", "revision" to "Revision", "test" to "Tests",
             "analysis" to "Test analysis", "assignment" to "Assignments", "other" to "Other"
         )
-        tasks.groupBy { it.category }.forEach { (category, grouped) ->
+        visibleTasks.groupBy { it.category }.forEach { (category, grouped) ->
             SectionTitle(labels[category] ?: category.replace('_', ' ').uppercase(), "${grouped.size} task${if (grouped.size == 1) "" else "s"}")
             grouped.forEach { task ->
                 TaskCard(task, onStatus = {
-                    val next = when (task.status) { "pending" -> "in_progress"; "in_progress" -> "completed"; else -> "pending" }
-                    activity.updateTask(task.copy(status = next))
-                }, onMarks = { onMarks(task) }, onDelete = { onDelete(task) })
+                    if (horizon == "Past") {
+                        activity.showNotice("Past task history is read-only. Move unfinished work to Today first.")
+                    } else {
+                        val next = when (task.status) { "pending" -> "in_progress"; "in_progress" -> "completed"; else -> "pending" }
+                        activity.updateTask(task.copy(status = next))
+                    }
+                }, onMarks = { onMarks(task) }, onDelete = {
+                    if (horizon == "Past") activity.showNotice("Past tasks cannot be deleted.")
+                    else onDelete(task)
+                })
+                if (horizon != "Today" && task.status != "completed") {
+                    AtelierButton("→ Move to Today", compact = true, onClick = {
+                        activity.updateTask(task.copy(plannedDate = today))
+                        activity.showNotice("Task moved to Today.")
+                    })
+                }
             }
         }
     }
