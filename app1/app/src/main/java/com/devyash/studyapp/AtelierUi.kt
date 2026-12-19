@@ -366,7 +366,7 @@ fun VigilAtelierApp(
                     )
                     "Focus" -> FocusScreen(activity)
                     "Reports" -> ReportsScreen(activity)
-                    "AI Studio" -> AiStudioScreen(activity)
+                    "AI Studio" -> AiCoachScreen(activity)
                     "Study Setup" -> StudyPlanningPlusScreen(activity)
                     "Study Intelligence" -> StudyIntelligenceScreen(activity)
                     "Shield" -> ControlsScreen(
@@ -2374,7 +2374,7 @@ private fun BacklogHub(activity: MainActivity) {
                 AText("${items.size} items tracked", size = 12, color = c.ink, weight = FontWeight.SemiBold)
                 AText("Saved locally on this device", size = 9, color = c.muted)
             }
-            AtelierButton("＋ Add item", compact = true, accent = true, onClick = { addOpen = true })
+            AtelierButton("＋ Capture unfinished task", modifier = Modifier.fillMaxWidth(), accent = true, onClick = { addOpen = true })
         }
     }
     StudyBacklogStore.types.forEach { (key, label) ->
@@ -2467,3 +2467,145 @@ private fun ThemeOption(name: String, key: String, selected: Boolean, modifier: 
         }
     }
 }
+
+@Composable
+private fun AiCoachScreen(activity: MainActivity) {
+    val c=LocalAtelier.current
+    var tab by remember { mutableStateOf("Coach") }
+    var request by remember { mutableStateOf("") }
+    var prompt by remember { mutableStateOf("") }
+    var response by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var workload by remember { mutableStateOf<AiWorkload?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val tasks=PlannerStore.all(activity).filter { it.status!="completed" }
+    val drafts=AiDraftApproval.pending(activity)
+    val reports=AiReportHistory.recent(activity,5)
+    fun prepare(t:String,w:AiWorkload,p:String) { title=t;workload=w;prompt=p }
+    fun send() {
+        val w=workload ?: return
+        val exact=prompt
+        busy=true;status="Sending reviewed request…";response="";prompt=""
+        Thread {
+            val result=runCatching { AiRequestExecutor.generate(activity,w,exact) }
+            activity.runOnUiThread {
+                busy=false
+                result.onSuccess { body ->
+                    response=body
+                    AiReportHistory.save(activity,title,body)
+                    if(body.trim().startsWith("{") && body.contains("\"tasks\"")) {
+                        runCatching { AiOutputValidator.parseTaskDraft(body,activity,true,false) }
+                            .onSuccess { AiDraftApproval.save(activity,it);status="Validated task draft ready for approval." }
+                            .onFailure { status="Draft validation failed: "+(it.message ?: "Invalid output") }
+                    } else status="Response saved locally. Review before acting."
+                    activity.refreshUi()
+                }.onFailure { status=it.message ?: "Request failed." }
+            }
+        }.start()
+    }
+    SectionTitle("VIGIL INTELLIGENCE","A study workspace with a human approval gate.")
+    AtelierCard {
+        AtelierStamp("AI COACH · REVIEW FIRST","accent")
+        AText("Your study, in context.",size=23,color=c.ink,family=Editorial,weight=FontWeight.SemiBold)
+        AText("Ask questions, plan the next session, analyse progress or review a test. AI suggestions never edit your planner automatically.",size=10,color=c.muted)
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf("Coach","Planner","Analyse","Test").forEach { item ->
+                AtelierButton(item,modifier=Modifier.weight(1f),compact=true,accent=tab==item,onClick={tab=item})
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        AtelierField(request,{request=it},"What do you want help with?",singleLine=false)
+        Spacer(Modifier.height(8.dp))
+        val feature=when(tab) {
+            "Planner" -> AiSuiteFeature.PLANNER
+            "Analyse" -> AiSuiteFeature.PERFORMANCE
+            "Test" -> AiSuiteFeature.TEST_ANALYST
+            else -> AiSuiteFeature.ASSISTANT
+        }
+        val kind=when(tab) {
+            "Planner" -> AiWorkload.PLANNING
+            "Analyse","Test" -> AiWorkload.COMPLEX_REASONING
+            else -> AiWorkload.SHORT_TASK
+        }
+        AtelierButton(if(busy)"Working…" else "Prepare "+tab+" request",modifier=Modifier.fillMaxWidth(),primary=true,enabled=!busy,onClick={
+            prepare("AI "+tab,kind,AiFeaturePrompts.prompt(activity,feature,request))
+        })
+    }
+    SectionTitle("ACTIVE TASK QUEUE",tasks.size.toString()+" unfinished planner tasks")
+    AtelierCard(compact=true) {
+        if(tasks.isEmpty()) AText("No unfinished tasks. Your queue is clear.",size=10,color=c.muted)
+        tasks.take(7).forEach { task ->
+            Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(task.title,size=10,color=c.ink,weight=FontWeight.SemiBold)
+                    AText(listOf(task.subject,task.chapter,task.plannedDate).filter{it.isNotBlank()}.joinToString(" · "),size=8,color=c.muted)
+                }
+                AtelierStamp(task.plannedMinutes.toString()+"m")
+            }
+        }
+    }
+    if(drafts.isNotEmpty()) {
+        SectionTitle("APPROVAL QUEUE","AI suggestions remain drafts until you approve them.")
+        AtelierCard(compact=true) {
+            AText(drafts.size.toString()+" proposed tasks",size=15,color=c.ink,weight=FontWeight.SemiBold)
+            drafts.take(8).forEach { AText("• "+it.title+" · "+it.plannedDate.ifBlank{"Unscheduled"}+" · "+it.plannedMinutes+"m",size=9,color=c.ink2) }
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                AtelierButton("Approve & add",modifier=Modifier.weight(1f),accent=true,onClick={
+                    runCatching{AiDraftApproval.approve(activity)}.onSuccess{activity.showNotice("Approved "+it+" tasks.");activity.refreshUi()}
+                        .onFailure{activity.showNotice(it.message ?: "Could not approve draft.")}
+                })
+                AtelierButton("Discard",modifier=Modifier.weight(1f),onClick={AiDraftApproval.discard(activity);activity.refreshUi()})
+            }
+        }
+    }
+    if(status.isNotBlank()) {
+        AtelierCard(compact=true) {
+            AText(status,size=10,color=if(response.isBlank())c.ochre else c.sage)
+            if(response.isNotBlank()) {
+                AText(title,size=14,color=c.ink,weight=FontWeight.SemiBold)
+                PaperSlip(response)
+                AtelierButton("Copy response",modifier=Modifier.fillMaxWidth(),compact=true,onClick={activity.copyText(title,response)})
+            }
+        }
+    }
+    if(prompt.isNotBlank()) AtelierDialog("Review before sending",onDismiss={prompt="";workload=null}) {
+        AText("This exact prompt and its local context will be sent only after confirmation.",size=10,color=c.muted)
+        PaperSlip(prompt)
+        AtelierButton("Confirm & send",modifier=Modifier.fillMaxWidth(),primary=true,accent=true,onClick={send})
+        AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),onClick={prompt="";workload=null})
+    }
+    SectionTitle("COACH TOOLS","Reusable reviews based on saved planner and usage data.")
+    val tools=listOf(
+        Triple("Weekly review",AiWorkload.WEEKLY_COACH,AiIntegrationShell.weeklyCoachPrompt(PlannerStore.all(activity),UsageTracker.aiReadySummaryWeek(activity))),
+        Triple("Revision priorities",AiWorkload.REVISION_PRIORITIES,AiIntegrationShell.revisionPrioritiesPrompt(PlannerStore.all(activity))),
+        Triple("Follow-up practice",AiWorkload.FOLLOW_UP_PRACTICE,AiIntegrationShell.followUpPracticePrompt(PlannerStore.all(activity)))
+    )
+    tools.forEach { item ->
+        AtelierCard(compact=true) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                AText(item.first,modifier=Modifier.weight(1f),size=12,color=c.ink,weight=FontWeight.SemiBold)
+                AtelierButton("Prepare",compact=true,onClick={prepare(item.first,item.second,item.third)})
+            }
+        }
+    }
+    SectionTitle("RECENT REPORTS","Generated outputs saved on this device.")
+    if(reports.isEmpty()) EmptyCard("No coach reports yet","Generated reviews will appear here.")
+    reports.forEach { report ->
+        AtelierCard(compact=true) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(report.title,size=12,color=c.ink,weight=FontWeight.SemiBold)
+                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(report.createdAt)),size=8,color=c.muted)
+                }
+                AtelierButton("Copy",compact=true,onClick={activity.copyText(report.title,report.body)})
+            }
+            AText(report.body.take(420),size=9,color=c.ink2)
+        }
+    }
+    AtelierNotice("Explicit AI requests","No background AI requests. Every network request requires reviewing the exact prompt and confirming send.","Privacy","ochre") {
+        activity.showNotice("AI runs only after you review and confirm a request.")
+    }
+}
+
