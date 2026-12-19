@@ -296,7 +296,7 @@ fun VigilAtelierApp(
             }
             Spacer(Modifier.height(11.dp))
             AText(
-                when (page) { "Dashboard" -> "Today"; "Planner" -> "Planner"; "Focus" -> "Focus"; "Reports" -> "Reports"; "AI Studio" -> "AI Studio"; "Study Setup" -> "Study Setup"; "Study Intelligence" -> "Study Intelligence"; "Settings" -> "Settings"; else -> "Controls" },
+                when (page) { "Dashboard" -> "Today"; "Planner" -> "Planner"; "Focus" -> "Focus"; "Shield" -> "Shield And Focus Guard"; "Reports" -> "Reports"; "AI Studio" -> "AI Coach"; "Study Setup" -> "Study Setup"; "Study Intelligence" -> "Study Intelligence"; "Settings" -> "Settings"; else -> "Controls" },
                 size = 30, color = c.ink, family = Editorial, weight = FontWeight.SemiBold, tracking = -.6f
             )
             AText(
@@ -305,10 +305,11 @@ fun VigilAtelierApp(
                     "Planner" -> "A considered plan for the work ahead."
                     "Focus" -> "Protect your attention, one block at a time."
                     "Reports" -> "A local record of how the day unfolded."
-                    "AI Studio" -> "Prepare context. You decide what leaves the device."
+                    "AI Studio" -> "Study planning, performance analysis and coaching with your approval."
                     "Study Setup" -> "Track chapters, exams, availability, test trends and reminders."
                     "Study Intelligence" -> "Review weekly progress, chapter performance and timetable drafts."
                     "Settings" -> "Configure your profile, providers and study environment."
+                    "Shield" -> "Manage app tiers, blocked websites and focus protection."
                     else -> "Shape the boundaries around your study time."
                 }, size = 11, color = c.muted
             )
@@ -333,6 +334,13 @@ fun VigilAtelierApp(
                     "AI Studio" -> AiStudioScreen(activity)
                     "Study Setup" -> StudyPlanningPlusScreen(activity)
                     "Study Intelligence" -> StudyIntelligenceScreen(activity)
+                    "Shield" -> ControlsScreen(
+                        activity,
+                        onDate = { dateDialog = true },
+                        onTiers = { tierDialog = true },
+                        onSite = { siteDialog = true },
+                        onTheme = onToggleTheme
+                    )
                     else -> ControlsScreen(
                         activity,
                         onDate = { dateDialog = true },
@@ -400,7 +408,7 @@ fun VigilAtelierApp(
 @Composable
 private fun BottomNavigation(page: String, onNavigate: (String) -> Unit, onHub: () -> Unit, onOrb: () -> Unit) {
     val c = LocalAtelier.current
-    val items = listOf("Dashboard" to "Desk", "Planner" to "Plan", "Focus" to "Focus", "Reports" to "Log")
+    val items = listOf("AI Studio" to "AI Coach", "Planner" to "Plan", "Dashboard" to "Today", "Shield" to "Shield", "Reports" to "Reports")
     Row(
         Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 17.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -419,7 +427,7 @@ private fun BottomNavigation(page: String, onNavigate: (String) -> Unit, onHub: 
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    AText(listOf("⌂", "▦", "◉", "▤")[index], size = 17, color = if (active) c.accent else c.dockMuted, weight = FontWeight.SemiBold)
+                    AText(listOf("✦", "▦", "⌂", "◉", "▤")[index], size = 17, color = if (active) c.accent else c.dockMuted, weight = FontWeight.SemiBold)
                     AText(item.second, size = 9, color = if (active) c.ink else c.dockMuted, weight = if (active) FontWeight.Bold else FontWeight.Medium)
                 }
             }
@@ -1103,7 +1111,9 @@ private fun AiStudioScreen(activity: MainActivity) {
                     AiSuiteFeature.NOTIFICATIONS -> AiWorkload.NOTIFICATION
                     AiSuiteFeature.PERFORMANCE -> AiWorkload.SUMMARY
                     AiSuiteFeature.WEEKLY_COACH -> AiWorkload.WEEKLY_COACH
-                    else -> AiWorkload.PLANNING
+                    AiSuiteFeature.TEST_ANALYST -> AiWorkload.COMPLEX_REASONING
+                    AiSuiteFeature.ASSISTANT -> AiWorkload.SHORT_TASK
+                    AiSuiteFeature.PLANNER -> AiWorkload.PLANNING
                 }
                 generateWithProvider(title, workload, AiFeaturePrompts.prompt(activity, feature, assistantRequest))
             })
@@ -1160,7 +1170,7 @@ private fun AiStudioScreen(activity: MainActivity) {
     AtelierCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AText("AI Weekly Coach", modifier = Modifier.weight(1f), size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-            AtelierStamp("TYPE 1 · DEEP")
+            AtelierStamp("HIGH · DEEP REVIEW")
         }
         AText("Reviews the last seven days, app-switching patterns, planned versus recorded activity and next week's realistic improvements.", size = 11, color = c.muted)
         Spacer(Modifier.height(8.dp))
@@ -1170,7 +1180,7 @@ private fun AiStudioScreen(activity: MainActivity) {
             activity.copyText("Vigil weekly coach brief", AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
         })
         Spacer(Modifier.height(7.dp))
-        AtelierButton(if (aiBusy) "Generating…" else "Generate weekly review · Type 1", primary = true, onClick = {
+        AtelierButton(if (aiBusy) "Generating…" else "Generate weekly review · High", primary = true, onClick = {
             generateWithProvider("AI Weekly Coach", AiWorkload.WEEKLY_COACH,
                 AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
         })
@@ -1179,7 +1189,7 @@ private fun AiStudioScreen(activity: MainActivity) {
         AText("Revision priorities + follow-up practice", size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         AText("Ranks revision needs from entered test marks and planner records, then creates a realistic follow-up practice sequence.", size = 11, color = c.muted)
         Spacer(Modifier.height(8.dp))
-        AtelierStamp("TYPE 1 · DEEP REASONING")
+        AtelierStamp("HIGH · DEEP REASONING")
         Spacer(Modifier.height(8.dp))
         AText("REVISION PRIORITIES · PROMPT PREVIEW", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
         PaperSlip(AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
@@ -1191,7 +1201,7 @@ private fun AiStudioScreen(activity: MainActivity) {
             activity.copyText("Vigil revision priorities", AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
         })
         Spacer(Modifier.height(7.dp))
-        AtelierButton("Generate revision priorities · Type 1", primary = true, onClick = {
+        AtelierButton("Generate revision priorities · High", primary = true, onClick = {
             generateWithProvider("Revision priorities", AiWorkload.REVISION_PRIORITIES,
                 AiIntegrationShell.revisionPrioritiesPrompt(coachTasks))
         })
@@ -1200,7 +1210,7 @@ private fun AiStudioScreen(activity: MainActivity) {
             activity.copyText("Vigil follow-up practice plan", AiIntegrationShell.followUpPracticePrompt(coachTasks))
         })
         Spacer(Modifier.height(7.dp))
-        AtelierButton("Generate follow-up practice · Type 1", onClick = {
+        AtelierButton("Generate follow-up practice · High", onClick = {
             generateWithProvider("Follow-up practice", AiWorkload.FOLLOW_UP_PRACTICE,
                 AiIntegrationShell.followUpPracticePrompt(coachTasks))
         })
@@ -1238,10 +1248,10 @@ private fun AiStudioScreen(activity: MainActivity) {
     }
     AtelierCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AText("VigilAiProvider · Future slot", modifier = Modifier.weight(1f), size = 14, color = c.ink, family = Technical, weight = FontWeight.SemiBold)
-            AtelierStamp("Not configured")
+            AText("Provider requests", modifier = Modifier.weight(1f), size = 14, color = c.ink, family = Technical, weight = FontWeight.SemiBold)
+            AtelierStamp("User approved")
         }
-        AText("Reserved for an optional opt-in provider, data-review preview and explicit approval pipeline.", size = 11, color = c.muted)
+        AText("Every network request requires review of the exact prompt and an explicit send action. API keys are never included in prompt context.", size = 11, color = c.muted)
     }
 }
 
@@ -1395,14 +1405,14 @@ private fun ControlsScreen(
         AtelierButton("Change theme · ${if (activity.darkTheme) "Espresso" else "Paper"}", onClick = onTheme)
     }
 
-    SectionTitle("AI PROVIDERS", "Three independent cost tiers. Keys are encrypted with Android Keystore and never included in settings exports.")
-    ProviderSettingsCard(activity, 1, "TYPE 1 · ADVANCED", "Expensive models for planning, complex reasoning and high-effort decisions.", "https://platform.openai.com/api-keys", "OpenAI API keys")
-    ProviderSettingsCard(activity, 2, "TYPE 2 · BALANCED", "Lower-cost models for short tasks, summaries and routine assistance.", "https://aistudio.google.com/app/apikey", "Google AI Studio keys")
-    ProviderSettingsCard(activity, 3, "TYPE 3 · ECONOMICAL", "Lowest-cost models for notifications, labels and small generation tasks. Use an 80–120B-class model when your provider offers one; Groq has a free tier, but model availability and limits change.", "https://console.groq.com/keys", "Groq API keys")
+    SectionTitle("AI PROVIDERS", "Two workload tiers. Each tier supports up to 10 independent provider configurations.")
+    ProviderSettingsCard(activity, 1, "HIGH-CAPABILITY AI", "Complex planning, test-paper analysis, deep performance reviews and multi-constraint reasoning.", "", "High-tier provider key")
+    ProviderSettingsCard(activity, 2, "LOW-COST AI", "Short study questions, summaries, routine performance checks and notification wording.", "", "Low-tier provider key")
     AtelierCard {
-        AText("API key setup", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Open the provider link, sign in, create an API key, copy it and paste it into the matching field above. Keep keys private. Do not share them in messages or screenshots. Add a model ID supported by that provider. Each type can store up to 10 independent provider configurations. Every entry has its own provider name, endpoint, model ID and encrypted API key. The routing helper can advance to the next complete provider after a confirmed quota/rate-limit response; live provider requests are not yet connected, so automatic network fallback is not active in this build.",
-            size = 10, color = c.muted)
+        AText("AI task routing", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("HIGH: AI Study Planner, AI Test Analyst, Weekly Coach, revision priorities, follow-up practice and complex reasoning. LOW: quick Study Assistant replies, routine Performance Analyst summaries, Smart Focus Notifications, short tasks and chat summaries. A request never silently falls from High to Low.", size = 10, color = c.muted)
+        Spacer(Modifier.height(7.dp))
+        AText("Each tier can store up to 10 provider entries. Every entry has its own HTTPS endpoint, model ID and encrypted API key. Failover moves to the next entry only after a confirmed quota/rate-limit response. Use only providers whose terms permit this app and its intended age group. API keys are excluded from settings exports.", size = 10, color = c.muted)
     }
 
     SectionTitle("STRUCTURED DATA")
@@ -1922,7 +1932,7 @@ private fun ProviderSettingsCard(
     AtelierCard(compact = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AText(heading, size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            AText("KEY GUIDE", size = 8, color = c.accent, weight = FontWeight.Bold,
+            if (keyUrl.isNotBlank()) AText("KEY GUIDE", size = 8, color = c.accent, weight = FontWeight.Bold,
                 modifier = Modifier.clickable { activity.openExternal(keyUrl) }.padding(5.dp))
         }
         AText(detail, size = 10, color = c.muted, modifier = Modifier.padding(bottom = 8.dp))
@@ -1939,7 +1949,7 @@ private fun ProviderSettingsCard(
                     }
                 }
                 AText("Provider name", size = 9, color = c.muted, family = Technical)
-                AtelierField(account.name, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(name = value) } }, "e.g. OpenAI, Gemini, Groq")
+                AtelierField(account.name, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(name = value) } }, "Provider name")
                 Spacer(Modifier.height(5.dp))
                 AText("API endpoint", size = 9, color = c.muted, family = Technical)
                 AtelierField(account.endpoint, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(endpoint = value) } }, "https://provider.example/v1")
@@ -1956,7 +1966,7 @@ private fun ProviderSettingsCard(
             if (accounts.size < 10) accounts = accounts + ProviderAccount(endpoint = "https://")
         })
         Spacer(Modifier.height(7.dp))
-        AtelierButton("Save Type $type providers", accent = true, onClick = {
+        AtelierButton("Save ${if (type == 1) "High" else "Low"} providers", accent = true, onClick = {
             val saved = accounts.take(10)
             val invalid = saved.indexOfFirst { it.apiKey.isNotBlank() && (it.endpoint.isBlank() || it.model.isBlank()) }
             if (invalid >= 0) {
@@ -1964,7 +1974,7 @@ private fun ProviderSettingsCard(
             } else {
                 VigilSettingsStore.setProviderAccounts(activity, type, saved)
                 val active = saved.count { it.apiKey.isNotBlank() && it.model.isNotBlank() && it.endpoint.isNotBlank() }
-                activity.showNotice("Saved $active configured provider(s) for Type $type. API keys are encrypted on this device.")
+                activity.showNotice("Saved $active configured provider(s) for ${if (type == 1) "High" else "Low"} tier. API keys are encrypted on this device.")
             }
         })
     }
