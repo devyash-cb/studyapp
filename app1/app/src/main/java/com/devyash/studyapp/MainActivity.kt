@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
+import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -103,17 +104,28 @@ class MainActivity : SingleWindowActivity() {
 
     fun addTask(task: StudyTask) {
         PlannerStore.add(this, task)
+        StudyEventLedger.record(this, "task_created", JSONObject()
+            .put("taskId", task.id).put("category", task.category).put("subject", task.subject))
         refreshUi()
         showNotice("Task saved to this device.")
     }
 
     fun updateTask(task: StudyTask) {
+        val previous = PlannerStore.all(this).firstOrNull { it.id == task.id }
         PlannerStore.update(this, task)
+        StudyEventLedger.record(this, "task_updated", JSONObject()
+            .put("taskId", task.id)
+            .put("previousStatus", previous?.status ?: JSONObject.NULL)
+            .put("newStatus", task.status)
+            .put("category", task.category))
         refreshUi()
     }
 
     fun removeTask(id: String) {
+        val previous = PlannerStore.all(this).firstOrNull { it.id == id }
         PlannerStore.remove(this, id)
+        StudyEventLedger.record(this, "task_deleted", JSONObject()
+            .put("taskId", id).put("category", previous?.category ?: JSONObject.NULL))
         refreshUi()
     }
 
