@@ -43,37 +43,52 @@ object StudyEventLedger {
     fun record(context: Context, type: String, payload: JSONObject = JSONObject()) {
         if (type.isBlank()) return
         runCatching {
-            val values = ContentValues().apply {
-                put("event_type", type.take(80))
-                put("occurred_at", System.currentTimeMillis())
-                put("payload", payload.toString().take(4000))
+            val helper = Helper(context)
+            try {
+                val values = ContentValues().apply {
+                    put("event_type", type.take(80))
+                    put("occurred_at", System.currentTimeMillis())
+                    put("payload", payload.toString().take(4000))
+                }
+                helper.writableDatabase.insert("events", null, values)
+            } finally {
+                helper.close()
             }
-            Helper(context).writableDatabase.insert("events", null, values)
         }
     }
 
     fun recent(context: Context, limit: Int = 100): List<StudyEvent> = runCatching {
-        Helper(context).readableDatabase.query(
-            "events", arrayOf("id", "event_type", "occurred_at", "payload"),
-            null, null, null, null, "occurred_at DESC", limit.coerceIn(1, 500).toString()
-        ).use { cursor ->
-            buildList {
-                while (cursor.moveToNext()) {
-                    add(StudyEvent(
-                        id = cursor.getLong(0),
-                        type = cursor.getString(1),
-                        occurredAt = cursor.getLong(2),
-                        payload = cursor.getString(3)
-                    ))
+        val helper = Helper(context)
+        try {
+            helper.readableDatabase.query(
+                "events", arrayOf("id", "event_type", "occurred_at", "payload"),
+                null, null, null, null, "occurred_at DESC", limit.coerceIn(1, 500).toString()
+            ).use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) {
+                        add(StudyEvent(
+                            id = cursor.getLong(0),
+                            type = cursor.getString(1),
+                            occurredAt = cursor.getLong(2),
+                            payload = cursor.getString(3)
+                        ))
+                    }
                 }
             }
+        } finally {
+            helper.close()
         }
     }.getOrDefault(emptyList())
 
     fun prune(context: Context, retentionDays: Int = 180) {
         val cutoff = System.currentTimeMillis() - retentionDays.coerceIn(30, 365).toLong() * 86_400_000L
         runCatching {
-            Helper(context).writableDatabase.delete("events", "occurred_at < ?", arrayOf(cutoff.toString()))
+            val helper = Helper(context)
+            try {
+                helper.writableDatabase.delete("events", "occurred_at < ?", arrayOf(cutoff.toString()))
+            } finally {
+                helper.close()
+            }
         }
     }
 }
