@@ -40,7 +40,8 @@ class GateActivity : SingleWindowActivity() {
         UsageTracker.closeSiteSession(this)
         tier = intent.getIntExtra("tier", 1)
         cooldownMode = intent.getBooleanExtra("cooldown_mode", false)
-        layers = loadLayers()
+        layers = loadLayers().take(VigilSettingsStore.frictionLayers(this))
+        pauseSeconds = VigilSettingsStore.frictionPauseSeconds(this)
         applySystemBars()
         setContent {
             val dark = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
