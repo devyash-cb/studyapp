@@ -21,6 +21,8 @@ Settings export/import is local and versioned. API keys are never exported.
   "appTiers": [
     { "package": "com.example.app", "label": "Example", "tier": 1 }
   ],
+  "frictionGate": { "layers": 3, "pauseSeconds": 10 },
+  "dayConcludeMinute": 1350,
   "theme": "paper"
 }
 ```
