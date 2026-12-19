@@ -1109,7 +1109,7 @@ private fun AiStudioScreen(activity: MainActivity) {
             AtelierButton("Generate · $title", primary = feature == AiSuiteFeature.PLANNER, onClick = {
                 val workload = when (feature) {
                     AiSuiteFeature.NOTIFICATIONS -> AiWorkload.NOTIFICATION
-                    AiSuiteFeature.PERFORMANCE -> AiWorkload.SUMMARY
+                    AiSuiteFeature.PERFORMANCE -> AiWorkload.COMPLEX_REASONING
                     AiSuiteFeature.WEEKLY_COACH -> AiWorkload.WEEKLY_COACH
                     AiSuiteFeature.TEST_ANALYST -> AiWorkload.COMPLEX_REASONING
                     AiSuiteFeature.ASSISTANT -> AiWorkload.SHORT_TASK
@@ -1410,7 +1410,7 @@ private fun ControlsScreen(
     ProviderSettingsCard(activity, 2, "LOW-COST AI", "Short study questions, summaries, routine performance checks and notification wording.", "", "Low-tier provider key")
     AtelierCard {
         AText("AI task routing", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("HIGH: AI Study Planner, AI Test Analyst, Weekly Coach, revision priorities, follow-up practice and complex reasoning. LOW: quick Study Assistant replies, routine Performance Analyst summaries, Smart Focus Notifications, short tasks and chat summaries. A request never silently falls from High to Low.", size = 10, color = c.muted)
+        AText("HIGH: AI Study Planner, AI Performance Analyst, AI Test Analyst, Weekly Coach, revision priorities, follow-up practice and complex reasoning. LOW: quick Study Assistant replies, Smart Focus Notifications, short tasks, daily summaries and chat summaries. A request never silently falls from High to Low.", size = 10, color = c.muted)
         Spacer(Modifier.height(7.dp))
         AText("Each tier can store up to 10 provider entries. Every entry has its own HTTPS endpoint, model ID and encrypted API key. Failover moves to the next entry only after a confirmed quota/rate-limit response. Use only providers whose terms permit this app and its intended age group. API keys are excluded from settings exports.", size = 10, color = c.muted)
     }
