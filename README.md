@@ -114,7 +114,7 @@ AI requests are started by tapping a tool. AI-generated task lists are checked l
 
 ## Connecting an AI provider
 
-Vigil supports provider settings for three workload types. Each provider entry has a name, endpoint, model ID and API key. The app stores configured keys encrypted on the device using Android Keystore. Settings exports deliberately leave keys out.
+Vigil uses two workload tiers: **High** for complex planning, test analysis and deep reasoning, and **Low** for short answers, summaries and routine assistance. Each tier supports up to 10 independent provider entries, each with its own name, HTTPS endpoint, model ID and API key. Keys are encrypted on the device using Android Keystore. Settings exports deliberately leave keys out. Legacy Type 3 notification-provider entries are retained and exposed as spare Low-tier fallback slots, without deleting their encrypted data.
 
 Google Gemini endpoints exist in the generic provider layer, but they are **not an appropriate provider for this teen-focused app**: Google AI Studio and Gemini API use require the developer to be 18+, and Google's API terms restrict use in apps directed at or likely to be accessed by under-18s. A parent's account does not remove that restriction for Vigil. Do not configure a parent's key in this app as a workaround. Keep AI in mock/offline test mode or use a provider whose terms explicitly permit this app and its audience. See Google's [AI Studio age requirements](https://support.google.com/googleone/answer/16105039) and [Gemini API terms](https://ai.google.dev/gemini-api/terms).
 
