@@ -73,13 +73,27 @@ enum class AiWorkload {
 
 /** Central routing policy: expensive reasoning is isolated from routine generation. */
 object AiProviderRouting {
+    /**
+     * Provider tier IDs are stable storage IDs:
+     * 1 = High capability, 2 = Low cost.
+     * Legacy Type 3 notification accounts are read as additional Low-tier fallbacks.
+     */
     fun providerTypeFor(workload: AiWorkload): Int = when (workload) {
-        AiWorkload.PLANNING, AiWorkload.COMPLEX_REASONING,
-        AiWorkload.REVISION_PRIORITIES, AiWorkload.FOLLOW_UP_PRACTICE,
+        AiWorkload.PLANNING,
+        AiWorkload.COMPLEX_REASONING,
+        AiWorkload.REVISION_PRIORITIES,
+        AiWorkload.FOLLOW_UP_PRACTICE,
         AiWorkload.WEEKLY_COACH -> 1
-        AiWorkload.SHORT_TASK, AiWorkload.SUMMARY -> 2
-        AiWorkload.NOTIFICATION -> 3
+        AiWorkload.SHORT_TASK,
+        AiWorkload.SUMMARY,
+        AiWorkload.NOTIFICATION -> 2
     }
+
+    fun tierLabel(workload: AiWorkload): String =
+        if (providerTypeFor(workload) == 1) "High" else "Low"
+
+    fun tierDescription(workload: AiWorkload): String =
+        if (providerTypeFor(workload) == 1) "High-capability AI" else "Low-cost AI"
 
     fun configured(context: android.content.Context, workload: AiWorkload): Boolean =
         providerAccountsInFallbackOrder(context, workload).isNotEmpty()
