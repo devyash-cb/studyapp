@@ -1041,6 +1041,23 @@ private fun ReportsScreen(activity: MainActivity) {
         AText(String.format(Locale.getDefault(), "%.1f%% completion · %d overdue · %d rollovers", weekly.completionPercent, weekly.overdue, weekly.rollovers), size = 10, color = c.muted)
         weekly.subjectMinutes.forEach { (subject, minutes) -> AText(subject + " · " + minutes + " completed planned minutes", size = 10, color = c.ink2) }
     }
+    SectionTitle("AI REPORT HISTORY", "Generated results are stored locally for later review.")
+    val savedReports = AiReportHistory.recent(activity, 10)
+    if (savedReports.isEmpty()) EmptyCard("No saved AI reports yet", "Generated AI outputs will appear here after you review and send a request.")
+    else savedReports.forEach { report ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(report.title, size = 13, color = c.ink, weight = FontWeight.SemiBold)
+                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(report.createdAt)), size = 9, color = c.muted)
+                }
+                AText("Copy", size = 10, color = c.accent, weight = FontWeight.Bold,
+                    modifier = Modifier.clickable { activity.copyText(report.title, report.body) }.padding(7.dp))
+            }
+            AText(report.body.take(900) + if (report.body.length > 900) "…" else "", size = 10, color = c.ink2)
+        }
+    }
+
     SectionTitle("AI SUMMARY PREVIEW", "Only sessions lasting 3 minutes or longer are included.")
     AtelierCard {
         AText(UsageTracker.aiReadySummaryToday(activity), size = 10, color = c.ink2, family = Technical)
@@ -1079,6 +1096,7 @@ private fun AiStudioScreen(activity: MainActivity) {
                 aiBusy = false
                 result.onSuccess {
                     aiResult = it
+                    AiReportHistory.save(activity, title, it)
                     if (it.trim().startsWith("{") && it.contains("tasks")) {
                         runCatching { AiOutputValidator.parseTaskDraft(it, activity, title.contains("Planner") || title.contains("Weekly Coach"), title.contains("Weekly Coach")) }
                             .onSuccess { draft -> AiDraftApproval.save(activity, draft); aiStatus = "Validated draft ready. Nothing imported; review and approve below." }
@@ -1122,6 +1140,7 @@ private fun AiStudioScreen(activity: MainActivity) {
         val draftTasks = AiDraftApproval.pending(activity)
         if (draftTasks.isNotEmpty()) {
             AText("DRAFT · ${draftTasks.size} proposed tasks", size = 14, color = c.ochre, weight = FontWeight.Bold)
+            AText("Approval adds these new tasks only. Existing planner records are not edited or marked complete.", size = 10, color = c.muted)
             draftTasks.take(8).forEach { task ->
                 AText("• ${task.plannedDate.ifBlank { "Unscheduled" }} · ${task.title} · ${task.plannedMinutes}m", size = 10, color = c.ink2)
             }
