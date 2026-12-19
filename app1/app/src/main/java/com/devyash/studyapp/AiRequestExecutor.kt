@@ -13,7 +13,7 @@ object AiRequestExecutor {
         require(prompt.isNotBlank()) { "There is no study data to send." }
         val accounts = AiProviderRouting.providerAccountsInFallbackOrder(context, workload)
         require(accounts.isNotEmpty()) {
-            "No complete Type ${AiProviderRouting.providerTypeFor(workload)} provider is configured. Add an HTTPS endpoint, model and API key in Settings."
+            "No complete ${AiProviderRouting.tierLabel(workload)}-tier provider is configured. Add an HTTPS endpoint, model and API key in Settings."
         }
         return AiProviderRouting.withProviderFallback(accounts) { account -> request(account, prompt) }
     }
