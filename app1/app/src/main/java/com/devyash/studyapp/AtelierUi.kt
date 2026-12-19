@@ -1675,6 +1675,7 @@ private fun SettingsScreen(activity: MainActivity) {
     var profileName by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.profileName(activity)) }
     var gateLayers by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.frictionLayers(activity).toString()) }
     var gatePause by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.frictionPauseSeconds(activity).toString()) }
+    var concludeTime by remember(activity.settingsRevision) { mutableStateOf(RestSlot.format(VigilSettingsStore.dayConcludeMinute(activity))) }
 
     SectionTitle("PROFILE")
     AtelierCard {
@@ -1717,6 +1718,27 @@ private fun SettingsScreen(activity: MainActivity) {
     SectionTitle("DAILY TIME WINDOWS", "The planner and AI must respect these protected periods.")
     ScheduleProtectionCard(activity)
     CoachingScheduleCard(activity)
+
+    SectionTitle("DAY CONCLUDE", "Set the daily boundary used by end-of-day review and planning.")
+    AtelierCard {
+        AText("Day Conclude Time", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("The configured time is saved locally for the day-end workflow.", size = 10, color = c.muted)
+        Spacer(Modifier.height(7.dp))
+        AtelierField(concludeTime, { concludeTime = it.take(5) }, "22:30")
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Save conclude time", primary = true, onClick = {
+            val parts = concludeTime.split(":")
+            val hour = parts.getOrNull(0)?.toIntOrNull()
+            val minute = parts.getOrNull(1)?.toIntOrNull()
+            if (hour == null || minute == null || hour !in 0..23 || minute !in 0..59) {
+                activity.showNotice("Enter a valid 24-hour time, such as 22:30.")
+            } else {
+                VigilSettingsStore.setDayConcludeMinute(activity, hour * 60 + minute)
+                activity.refreshUi()
+                activity.showNotice("Day conclude time saved.")
+            }
+        })
+    }
 
     SectionTitle("NOTIFICATIONS")
     AtelierCard {
