@@ -105,6 +105,7 @@ object StudyIntelligenceEngine {
         val root=JSONObject().put("format","vigil-study-backup").put("version",2).put("planner",JSONObject(PlannerStore.exportJson(c)))
         listOf("chapters","exams","availability","rollovers").forEach{k->root.put(k,JSONArray(p.getString(k,"[]")))}
         root.put("subtopics",JSONArray().also{a->subtopics(c).forEach{a.put(it)}})
+        root.put("backlog", JSONArray(StudyBacklogStore.exportJson(c)))
         root.put("lastRollover",p.getString("last_rollover",""))
         root.put("schedule",JSONObject().put("sleepStart",s.getInt("sleep_start",1320)).put("sleepEnd",s.getInt("sleep_end",360))
             .put("restSlots",s.getString("rest_slots","[]")).put("coachingPlan",s.getBoolean("coaching_plan",false))
@@ -132,7 +133,9 @@ object StudyIntelligenceEngine {
         require(coachingDaysRaw.isBlank() || coachingStart in 0..1439 && coachingEnd in 1..1440 && coachingStart < coachingEnd) { "Invalid coaching time range." }
         val keys=listOf("chapters","exams","availability","rollovers","subtopics")
         val validated=keys.associateWith{k->root.optJSONArray(k)?:JSONArray()}
-        require(validated.values.sumOf{it.length()}<=12000){"Backup is too large."}
+        val backlog = root.optJSONArray("backlog") ?: JSONArray()
+        require(validated.values.sumOf{it.length()} + backlog.length() <= 13000){"Backup is too large."}
+        require(backlog.length() <= 1000){"Backup contains more than 1,000 backlog items."}
         val restRaw=schedule.optString("restSlots","[]")
         JSONArray(restRaw)
         // PlannerStore performs the full task-field validation before any Study Setup
@@ -141,6 +144,7 @@ object StudyIntelligenceEngine {
         val prefs=c.getSharedPreferences("vigil_study_planning_plus",0).edit()
         keys.forEach{k->prefs.putString(k,validated.getValue(k).toString())}
         prefs.putString("last_rollover",root.optString("lastRollover","")).apply()
+        StudyBacklogStore.importJson(c, backlog.toString())
         c.getSharedPreferences("vigil_study_schedule",0).edit()
             .putInt("sleep_start",start).putInt("sleep_end",end)
             .putString("rest_slots",restRaw)
