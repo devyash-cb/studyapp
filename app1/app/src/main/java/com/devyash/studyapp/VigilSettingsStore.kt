@@ -28,6 +28,28 @@ object VigilSettingsStore {
     fun profileName(context: Context): String =
         context.getSharedPreferences(PREFS, 0).getString("profile_name", "").orEmpty()
 
+    fun frictionLayers(context: Context): Int =
+        context.getSharedPreferences(PREFS, 0).getInt("friction_layers", 3).coerceIn(1, 30)
+
+    fun frictionPauseSeconds(context: Context): Int =
+        context.getSharedPreferences(PREFS, 0).getInt("friction_pause_seconds", 10).coerceIn(1, 60)
+
+    fun setFrictionGate(context: Context, layers: Int, pauseSeconds: Int) {
+        require(layers in 1..30 && pauseSeconds in 1..60)
+        context.getSharedPreferences(PREFS, 0).edit()
+            .putInt("friction_layers", layers)
+            .putInt("friction_pause_seconds", pauseSeconds)
+            .apply()
+    }
+
+    fun dayConcludeMinute(context: Context): Int =
+        context.getSharedPreferences(PREFS, 0).getInt("day_conclude_minute", 22 * 60 + 30).coerceIn(0, 1439)
+
+    fun setDayConcludeMinute(context: Context, minute: Int) {
+        require(minute in 0..1439)
+        context.getSharedPreferences(PREFS, 0).edit().putInt("day_conclude_minute", minute).apply()
+    }
+
     fun setProfileName(context: Context, value: String) {
         context.getSharedPreferences(PREFS, 0).edit()
             .putString("profile_name", value.trim().take(60)).apply()
