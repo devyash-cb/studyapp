@@ -1,9 +1,9 @@
 package com.devyash.studyapp
 
 /**
- * Provider boundary for a future opt-in AI integration.
- * Implementations must receive only the prompt/context explicitly approved by the user.
- * Stage 2 intentionally ships with no network provider and no automatic data upload.
+ * Prompt-building helpers retained for manual copy workflows.
+ * Live provider requests are handled by AiRequestExecutor and receive only the
+ * exact prompt the user reviewed and explicitly approved. No background upload runs.
  */
 interface VigilAiProvider {
     val displayName: String
