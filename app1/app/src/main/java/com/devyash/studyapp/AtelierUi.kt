@@ -2134,14 +2134,14 @@ private fun BacklogHub(activity: MainActivity) {
     var error by remember { mutableStateOf("") }
     val items = StudyBacklogStore.all(activity)
     val openCount = items.count { !it.done }
-    SectionTitle("SIX-TYPE BACKLOG", "\${openCount} open · \${items.count { it.done }} completed")
+    SectionTitle("SIX-TYPE BACKLOG", "${openCount} open · ${items.count { it.done }} completed")
     AtelierCard {
         AText("Capture unfinished academic work", size = 18, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         AText("Keep deferred tasks, missed lectures, notes, practice, test doubts and chapter-level gaps separate.", size = 10, color = c.muted)
         Spacer(Modifier.height(9.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                AText("\${items.size} items tracked", size = 12, color = c.ink, weight = FontWeight.SemiBold)
+                AText("${items.size} items tracked", size = 12, color = c.ink, weight = FontWeight.SemiBold)
                 AText("Saved locally on this device", size = 9, color = c.muted)
             }
             AtelierButton("＋ Add item", compact = true, accent = true, onClick = { addOpen = true })
@@ -2150,7 +2150,7 @@ private fun BacklogHub(activity: MainActivity) {
     StudyBacklogStore.types.forEach { (key, label) ->
         val group = items.filter { it.type == key }
         if (group.isNotEmpty()) {
-            SectionTitle(label.uppercase(), "\${group.count { !it.done }} open · \${group.count { it.done }} done")
+            SectionTitle(label.uppercase(), "${group.count { !it.done }} open · ${group.count { it.done }} done")
             group.forEach { item ->
                 AtelierCard(compact = true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
