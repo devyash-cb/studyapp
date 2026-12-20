@@ -2501,16 +2501,17 @@ private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSa
         Spacer(Modifier.height(10.dp))
         AText("TASK TYPE · SYLLABUS COMPLETION RULE",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-            listOf("practice","revision","lecture","chapter_mastery","test","general").forEach { value ->
+            listOf("practice","revision","lecture","notes","chapter_mastery","test","general").forEach { value ->
                 AtelierButton(value.replace('_',' '),compact=true,accent=taskType==value,onClick={
                     taskType=value
-                    category=when(value){"practice"->"question_practice";"revision"->"revision";"lecture"->"lecture";"test"->"test";else->"other"}
+                    category=when(value){"practice"->"question_practice";"revision"->"revision";"lecture"->"lecture";"notes"->"notes";"test"->"test";else->"other"}
                 })
             }
         }
         AText(when(taskType) {
             "chapter_mastery" -> "Finishing marks the chapter and all linked topics mastered."
             "lecture" -> "Finishing records the lecture milestone for the linked topic."
+            "notes" -> "Notes tasks are tracked without marking the topic mastered."
             "test" -> "Test analysis does not auto-complete untouched syllabus items."
             "general" -> "Standalone task; no syllabus status changes."
             else -> "Finishing marks the linked topic mastered and the chapter when all topics are complete."
