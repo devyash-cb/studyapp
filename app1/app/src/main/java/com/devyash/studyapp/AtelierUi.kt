@@ -2711,45 +2711,99 @@ private fun VigilCalendarDialog(
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit
 ) {
-    val c=LocalAtelier.current
-    var monthOffset by remember { mutableIntStateOf(0) }
-    val month=Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH,1); add(Calendar.MONTH,monthOffset) }
-    val firstWeekday=month.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY
-    val dayCount=month.getActualMaximum(Calendar.DAY_OF_MONTH)
-    val monthLabel=SimpleDateFormat("MMMM yyyy",Locale.getDefault()).format(month.time)
-    val selected=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply { isLenient=false }.parse(selectedDate) }.getOrNull()
-    AtelierDialog("Choose date",onDismiss) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            AtelierButton("‹",compact=true,onClick={monthOffset--})
-            AText(monthLabel,modifier=Modifier.weight(1f),size=15,color=c.ink,weight=FontWeight.SemiBold,align=TextAlign.Center)
-            AtelierButton("›",compact=true,onClick={monthOffset++})
+    val c = LocalAtelier.current
+    val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+    val initial = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }.parse(selectedDate) }.getOrNull()
+    val seed = Calendar.getInstance().apply { time = initial ?: Date() }
+    var shownYear by remember { mutableIntStateOf(seed.get(Calendar.YEAR)) }
+    var shownMonth by remember { mutableIntStateOf(seed.get(Calendar.MONTH)) }
+    var monthYearPicker by remember { mutableStateOf(false) }
+    val month = Calendar.getInstance().apply {
+        set(Calendar.YEAR, shownYear); set(Calendar.MONTH, shownMonth); set(Calendar.DAY_OF_MONTH, 1)
+    }
+    val firstWeekday = month.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
+    val dayCount = month.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val weeks = ((firstWeekday + dayCount + 6) / 7).coerceAtLeast(4)
+    val monthLabel = SimpleDateFormat("MMMM", Locale.getDefault()).format(month.time)
+    fun moveMonth(delta: Int) {
+        val next = Calendar.getInstance().apply { set(Calendar.YEAR, shownYear); set(Calendar.MONTH, shownMonth); add(Calendar.MONTH, delta) }
+        shownYear = next.get(Calendar.YEAR); shownMonth = next.get(Calendar.MONTH)
+    }
+    AtelierDialog("Choose date", onDismiss) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            AtelierButton("‹", compact = true, onClick = { moveMonth(-1) })
+            Row(
+                Modifier.weight(1f).clickable { monthYearPicker = true }.padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+            ) {
+                AText(monthLabel, size = 15, color = c.ink, weight = FontWeight.SemiBold)
+                Spacer(Modifier.width(7.dp))
+                AText(shownYear.toString(), size = 15, color = c.ink, weight = FontWeight.SemiBold)
+                Spacer(Modifier.width(5.dp))
+                AText("▾", size = 12, color = c.accent)
+            }
+            AtelierButton("›", compact = true, onClick = { moveMonth(1) })
         }
-        Row(Modifier.fillMaxWidth()) {
-            listOf("S","M","T","W","T","F","S").forEach { AText(it,modifier=Modifier.weight(1f),size=9,color=c.muted,align=TextAlign.Center) }
-        }
-        (0 until 42).chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth()) {
-                week.forEach { cell ->
-                    val day=cell+1-firstWeekday
-                    if(day in 1..dayCount) {
-                        val dateValue=Calendar.getInstance().apply {
-                            set(Calendar.YEAR,month.get(Calendar.YEAR));set(Calendar.MONTH,month.get(Calendar.MONTH));set(Calendar.DAY_OF_MONTH,day)
-                        }
-                        val key=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(dateValue.time)
-                        val allowed=(firstAllowedDate==null||key>=firstAllowedDate)&&(lastAllowedDate==null||key<=lastAllowedDate)
-                        val isSelected=selectedDate==key
-                        Box(Modifier.weight(1f).padding(2.dp).clip(RoundedCornerShape(9.dp))
-                            .background(if(isSelected)c.accent else c.surface2)
-                            .border(1.dp,if(isSelected)c.accent else c.border,RoundedCornerShape(9.dp))
-                            .clickable(enabled=allowed){onSelect(key)}.padding(vertical=10.dp),contentAlignment=Alignment.Center) {
-                            AText(day.toString(),size=11,color=if(isSelected)Color.White else if(allowed)c.ink else c.muted,weight=if(isSelected)FontWeight.Bold else FontWeight.Normal)
-                        }
-                    } else Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 5.dp)) {
+            listOf("S","M","T","W","T","F","S").forEach {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    AText(it, size = 9, color = c.muted, weight = FontWeight.Bold)
                 }
             }
         }
-        AText("Dates outside the allowed range are disabled.",size=9,color=c.muted)
-        AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick=onDismiss)
+        repeat(weeks) { week ->
+            Row(Modifier.fillMaxWidth()) {
+                repeat(7) { col ->
+                    val day = week * 7 + col + 1 - firstWeekday
+                    if (day in 1..dayCount) {
+                        val date = Calendar.getInstance().apply {
+                            set(Calendar.YEAR, shownYear); set(Calendar.MONTH, shownMonth); set(Calendar.DAY_OF_MONTH, day)
+                            set(Calendar.HOUR_OF_DAY, 12); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                        }
+                        val key = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(date.time)
+                        val allowed = (firstAllowedDate == null || key >= firstAllowedDate) &&
+                            (lastAllowedDate == null || key <= lastAllowedDate)
+                        val selected = selectedDate == key
+                        Box(
+                            Modifier.weight(1f).padding(2.dp).height(38.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) c.accent else Color.Transparent)
+                                .border(if (selected) 0.dp else 1.dp, if (selected) c.accent else c.border, CircleShape)
+                                .clickable(enabled = allowed) { onSelect(key) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AText(day.toString(), size = 11,
+                                color = if (selected) Color.White else if (allowed) c.ink else c.muted.copy(alpha = .35f),
+                                weight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    } else Spacer(Modifier.weight(1f).height(38.dp))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            AText("Today · $todayKey", size = 9, color = c.muted, modifier = Modifier.padding(vertical = 5.dp))
+        }
+        if (monthYearPicker) AtelierDialog("Month and year", onDismiss = { monthYearPicker = false }) {
+            AText("YEAR", size = 9, color = c.muted, weight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                AtelierButton("−", compact = true, onClick = { shownYear = (shownYear - 1).coerceAtLeast(2000) })
+                AText(shownYear.toString(), modifier = Modifier.weight(1f), size = 16, color = c.ink, align = TextAlign.Center)
+                AtelierButton("+", compact = true, onClick = { shownYear = (shownYear + 1).coerceAtMost(2100) })
+            }
+            AText("MONTH", size = 9, color = c.muted, weight = FontWeight.Bold)
+            (0..11).chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    row.forEach { m ->
+                        val name = SimpleDateFormat("MMM", Locale.getDefault()).format(Calendar.getInstance().apply { set(Calendar.MONTH,m) }.time)
+                        AtelierButton(name, modifier = Modifier.weight(1f), compact = true, accent = shownMonth == m,
+                            onClick = { shownMonth = m; monthYearPicker = false })
+                    }
+                }
+            }
+            AtelierButton("Done", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { monthYearPicker = false })
+        }
+        Spacer(Modifier.height(5.dp))
+        AtelierButton("Cancel", modifier = Modifier.fillMaxWidth(), compact = true, onClick = onDismiss)
     }
 }
 
