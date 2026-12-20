@@ -55,6 +55,7 @@ class BrowserActivity : SingleWindowActivity() {
                     web = web,
                     initialUrl = address.value,
                     isLoading = loading.value,
+                    onAddressChange = { address.value = it },
                     onRefresh = { web.reload() },
                     onBack = { finish() }
                 )
