@@ -795,6 +795,7 @@ private fun TodayTimerCard(activity: MainActivity) {
             TimerMiniMetric("STUDY",formatDuration(timer.totalStudySec*1000L))
             TimerMiniMetric("BREAK",formatDuration(timer.totalBreakSec*1000L))
             TimerMiniMetric("UNEXPECTED",formatDuration(timer.totalUnexpectedSec*1000L))
+            TimerMiniMetric("APPS",timer.sessionAppsUsed.size.toString())
         }
 
         if(!timer.active) {
@@ -1105,9 +1106,19 @@ private fun DashboardScreen(activity: MainActivity) {
     if (pause) AtelierNotice("Emergency pause active", "Monitoring was paused after repeated restarts. Review Controls when ready.", "Review", "ochre") { activity.navigateTo("Settings") }
 
     SectionTitle("TODAY", DateFormat.getDateInstance(DateFormat.FULL).format(Date()))
+    val todaySessions = FocusTimerStore.todaySessions(activity)
+    val recordedSessions = todaySessions.filter { it.endedReason == "record" || it.endedReason == "finish" }
+    val studyMins = recordedSessions.sumOf { it.studyMinutes }
+    val estimatedMins = recordedSessions.sumOf { it.estimatedMinutes }
+    val efficiency = if (studyMins <= estimatedMins || estimatedMins <= 0) 100 else
+        (100.0 / (1.0 + .85 * Math.pow(studyMins.toDouble() / estimatedMins - 1.0, 1.8))).toInt().coerceIn(10, 100)
+    val focusWeight = todaySessions.sumOf { maxOf(it.studyMinutes, 10) }
+    val focusScore = if (focusWeight == 0) 100 else
+        (todaySessions.sumOf { it.focusScore * maxOf(it.studyMinutes, 10) } / focusWeight)
     Row(Modifier.fillMaxWidth()) {
-        MetricCard("Total Today", formatDuration(UsageTracker.todayAppDuration(activity)), "Tracked device time", c.accent, Modifier.weight(1f))
-        MetricCard("Focus Blocks", FocusTimerStore.sessions(activity).toString(), "Completed timer blocks", c.sage, Modifier.weight(1f))
+        MetricCard("Efficiency", "$efficiency%", "Study vs task estimate", c.accent, Modifier.weight(1f))
+        MetricCard("Total Today", formatDuration(studyMins * 60_000L), "Recorded study time", c.sage, Modifier.weight(1f))
+        MetricCard("Focus Score", focusScore.toString(), todaySessions.size.toString() + " ended sessions", c.ochre, Modifier.weight(1f))
     }
     TodayTimerCard(activity)
 
