@@ -682,6 +682,82 @@ private fun ExamLockCard(activity: MainActivity) {
     }
 }
 
+@Composable
+private fun TodayTimerCard(activity: MainActivity) {
+    val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
+    var phase by remember { mutableStateOf(FocusTimerStore.mode(activity)) }
+    var running by remember { mutableStateOf(FocusTimerStore.isRunning(activity)) }
+    var remaining by remember { mutableLongStateOf(FocusTimerStore.remainingMs(activity).takeIf { it > 0L }
+        ?: FocusTimerStore.durationMinutes(activity, phase) * 60_000L) }
+
+    LaunchedEffect(running, phase, refreshRevision) {
+        while (running) {
+            remaining = FocusTimerStore.remainingMs(activity)
+            if (remaining <= 0L) {
+                phase = FocusTimerStore.completePhase(activity)
+                remaining = FocusTimerStore.remainingMs(activity)
+            }
+            delay(1000L)
+        }
+    }
+    val totalSeconds = (remaining / 1000L).coerceAtLeast(0L)
+    val clock = "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
+    val duration = FocusTimerStore.durationMinutes(activity, phase) * 60_000L
+    val progress = if (duration <= 0L) 0f else (1f - remaining.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    val paused = FocusTimerStore.isPaused(activity)
+
+    AtelierCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AtelierStamp(if (running) "Focus session · Live" else if (paused) "Session paused" else "Focus timer", "accent")
+                AText("Protect the next study block.", size = 18, color = c.ink, family = Editorial,
+                    weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 7.dp))
+            }
+            AText("POMODORO", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(15.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(184.dp)) {
+                drawArc(c.surface2, -90f, 360f, false, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
+                drawArc(c.accent, -90f, progress * 360f, false, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                AText(clock, size = 39, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                AText(if (running) "FOCUS RUNNING" else if (paused) "PAUSED" else "READY TO START",
+                    size = 8, color = c.muted, family = Technical, tracking = .8f)
+            }
+        }
+        Spacer(Modifier.height(13.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (running) {
+                AtelierButton("Pause", modifier = Modifier.weight(1f), onClick = {
+                    FocusTimerStore.pause(activity); running = false; remaining = FocusTimerStore.remainingMs(activity)
+                    activity.refreshUi()
+                })
+            } else if (paused) {
+                AtelierButton("Resume", modifier = Modifier.weight(1f), accent = true, onClick = {
+                    FocusTimerStore.resume(activity); running = true; activity.refreshUi()
+                })
+            } else {
+                AtelierButton("Start focus", modifier = Modifier.weight(1f), accent = true, onClick = {
+                    FocusTimerStore.start(activity, phase); running = true
+                    remaining = FocusTimerStore.remainingMs(activity); activity.refreshUi()
+                })
+            }
+            AtelierButton("Reset", modifier = Modifier.weight(1f), onClick = {
+                FocusTimerStore.stop(activity); phase = "focus"; running = false
+                remaining = FocusTimerStore.durationMinutes(activity, "focus") * 60_000L
+                activity.refreshUi()
+            })
+        }
+        AText("Cycle settings and additional focus modes are available in Focus.", size = 9, color = c.muted,
+            modifier = Modifier.padding(top = 9.dp))
+        AtelierButton("Open Focus controls", modifier = Modifier.fillMaxWidth(), compact = true,
+            onClick = { activity.navigateTo("Focus") })
+    }
+}
+
 private fun DashboardScreen(activity: MainActivity) {
     val c = LocalAtelier.current
     val refreshRevision = LocalAtelierRevision.current
@@ -693,22 +769,12 @@ private fun DashboardScreen(activity: MainActivity) {
     val pause = activity.getSharedPreferences("boot", 0).getBoolean("emergency_pause", false)
     if (pause) AtelierNotice("Emergency pause active", "Monitoring was paused after repeated restarts. Review Controls when ready.", "Review", "ochre") { activity.navigateTo("Settings") }
 
-    SectionTitle("TODAY AT A GLANCE")
+    SectionTitle("TODAY", DateFormat.getDateInstance(DateFormat.FULL).format(Date()))
     Row(Modifier.fillMaxWidth()) {
-        MetricCard("Tracked time", formatDuration(UsageTracker.todayAppDuration(activity)), "App usage", c.accent, Modifier.weight(1f))
-        MetricCard("App launches", UsageTracker.todayLaunches(activity).toString(), "Opened today", c.ochre, Modifier.weight(1f))
+        MetricCard("Total Today", formatDuration(UsageTracker.todayAppDuration(activity)), "Tracked device time", c.accent, Modifier.weight(1f))
+        MetricCard("Focus Blocks", FocusTimerStore.sessions(activity).toString(), "Completed timer blocks", c.sage, Modifier.weight(1f))
     }
-    Row(Modifier.fillMaxWidth()) {
-        MetricCard("Site sessions", UsageTracker.todaySiteVisits(activity).toString(), "Visited today", c.sage, Modifier.weight(1f))
-        MetricCard("Apps tracked", UsageTracker.topAppsToday(activity, 50).size.toString(), "Used today", c.accent, Modifier.weight(1f))
-    }
-
-    SectionTitle("QUICK ACCESS")
-    Row(Modifier.fillMaxWidth()) {
-        QuickTile("Study Browser", "Approved study websites", Modifier.weight(1f)) { activity.openBrowser() }
-        Spacer(Modifier.width(9.dp))
-        QuickTile("App tiers", "Free · Tier 1 · Tier 2 · Tier 3", Modifier.weight(1f)) { activity.navigateTo("Settings") }
-    }
+    TodayTimerCard(activity)
 
     val queueTasks = PlannerStore.all(activity).filter {
         it.plannedDate.isBlank() || it.plannedDate == StudyPlanningStore.today()
@@ -745,29 +811,7 @@ private fun DashboardScreen(activity: MainActivity) {
         AtelierButton("View full plan", modifier = Modifier.fillMaxWidth(), onClick = { activity.navigateTo("Planner") })
     }
 
-    SectionTitle("TOP APPS TODAY")
-    val topApps = UsageTracker.topAppsToday(activity, 5)
-    if (topApps.isEmpty()) EmptyCard("No app sessions recorded yet", "Enable Accessibility to begin recording visible app activity.")
-    else topApps.forEachIndexed { index, item ->
-        AtelierCard(compact = true) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AText((index + 1).toString().padStart(2, '0'), size = 10, color = c.muted, family = Technical)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    AText("Opened ${item.label}", size = 13, color = c.ink, weight = FontWeight.SemiBold)
-                    AText("${item.launches} recorded sessions", size = 10, color = c.muted)
-                }
-                AText(formatDuration(item.durationMs), size = 12, color = c.accent, family = Technical, weight = FontWeight.Bold)
-            }
-        }
-    }
 
-    SectionTitle("RECENT ACTIVITY")
-    val recent = UsageTracker.recentToday(activity, 6)
-    if (recent.isEmpty()) EmptyCard("Nothing recorded today", "Your app and website sessions will appear here.")
-    else recent.forEach { item ->
-        TimelineEntry(item.title, formatDuration(item.durationMs), DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.startedAt)), item.kind)
-    }
 }
 
 @Composable
