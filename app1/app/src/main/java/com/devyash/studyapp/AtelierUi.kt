@@ -1560,6 +1560,10 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                                 AText(topicItem.title,size=11,color=c.ink,weight=FontWeight.SemiBold)
                                 AText(topicItem.status,size=8,color=c.muted)
                             }
+                            AtelierButton(if(topicItem.status=="Mastered")"Topic ✓" else "Topic ○",compact=true,accent=topicItem.status=="Mastered",onClick={
+                                StudyTopicStore.setStatus(activity,topicItem.id,if(topicItem.status=="Mastered")"Not started" else "Mastered")
+                                revision++;activity.refreshUi()
+                            })
                             AtelierButton("＋ Task",compact=true,onClick={createTaskFor(item,topicItem.id)})
                             AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{deleteTopic=topicItem}.padding(6.dp))
                         }
