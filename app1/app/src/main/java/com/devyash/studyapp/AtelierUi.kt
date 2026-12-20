@@ -556,8 +556,8 @@ private fun BottomNavigation(page: String, onNavigate: (String) -> Unit) {
             val edge = androidx.compose.ui.graphics.Path().apply {
                 moveTo(0f, 14.dp.toPx())
                 lineTo(size.width * .34f, 14.dp.toPx())
-                cubicTo(size.width * .405f, 14.dp.toPx(), size.width * .395f, 53.dp.toPx(), size.width * .5f, 53.dp.toPx())
-                cubicTo(size.width * .605f, 53.dp.toPx(), size.width * .595f, 14.dp.toPx(), size.width * .66f, 14.dp.toPx())
+                cubicTo(size.width * .405f, 14.dp.toPx(), size.width * .405f, 62.dp.toPx(), size.width * .5f, 62.dp.toPx())
+                cubicTo(size.width * .595f, 62.dp.toPx(), size.width * .595f, 14.dp.toPx(), size.width * .66f, 14.dp.toPx())
                 lineTo(size.width, 14.dp.toPx())
             }
             drawPath(edge, c.dockBorder, style = Stroke(width = 1.dp.toPx()))
