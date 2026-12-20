@@ -30,7 +30,8 @@ data class StudyTask(
     val chapterId: String? = null,
     val topicId: String? = null,
     val taskType: String = "practice",
-    val loggedMinutes: Int = 0
+    val loggedMinutes: Int = 0,
+    val completedAt: Long? = null
 )
 
 object PlannerStore {
@@ -135,7 +136,8 @@ object PlannerStore {
                 chapterId = item.optString("chapterId").takeIf { it.isNotBlank() },
                 topicId = item.optString("topicId").takeIf { it.isNotBlank() },
                 taskType = item.optString("taskType", category).ifBlank { category },
-                loggedMinutes = item.optInt("loggedMinutes", 0).coerceAtLeast(0)
+                loggedMinutes = item.optInt("loggedMinutes", 0).coerceAtLeast(0),
+                completedAt = if (item.isNull("completedAt")) null else item.optLong("completedAt")
             )
         }
         save(context, all(context) + imported)
@@ -159,7 +161,7 @@ object PlannerStore {
                 .put("testDurationMinutes", task.testDurationMinutes ?: JSONObject.NULL)
                 .put("plannedStartMinute", task.plannedStartMinute ?: JSONObject.NULL)
                 .put("chapterId", task.chapterId ?: JSONObject.NULL).put("topicId", task.topicId ?: JSONObject.NULL)
-                .put("taskType", task.taskType).put("loggedMinutes", task.loggedMinutes))
+                .put("taskType", task.taskType).put("loggedMinutes", task.loggedMinutes).put("completedAt", task.completedAt ?: JSONObject.NULL).put("completedAt", task.completedAt ?: JSONObject.NULL))
         }
         return root.put("tasks", tasks).toString(2)
     }
@@ -196,6 +198,7 @@ object PlannerStore {
         chapterId = o.optString("chapterId").takeIf { it.isNotBlank() && it != "null" },
         topicId = o.optString("topicId").takeIf { it.isNotBlank() && it != "null" },
         taskType = o.optString("taskType", o.optString("category", "practice")),
-        loggedMinutes = o.optInt("loggedMinutes", 0).coerceAtLeast(0)
+        loggedMinutes = o.optInt("loggedMinutes", 0).coerceAtLeast(0),
+        completedAt = if (o.isNull("completedAt")) null else o.optLong("completedAt")
     )
 }
