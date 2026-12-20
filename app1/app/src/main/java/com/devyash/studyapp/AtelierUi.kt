@@ -2552,6 +2552,10 @@ private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSa
     var priorityOpen by remember { mutableStateOf(false) }
     var calendarOpen by remember { mutableStateOf(false) }
     var syllabusRevision by remember { mutableIntStateOf(0) }
+    var chapterPickerOpen by remember { mutableStateOf(false) }
+    var topicPickerOpen by remember { mutableStateOf(false) }
+    var chapterSearch by remember { mutableStateOf("") }
+    var topicSearch by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }; syllabusRevision++ }
     val syllabusChapters = remember(syllabusRevision, subject) { StudyPlanningStore.chapters(activity).filter { subject.isBlank() || it.subject==subject } }
     val chosenChapter = syllabusChapters.firstOrNull { it.id==selectedChapterId }
@@ -2581,15 +2585,23 @@ private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSa
         AtelierField(subject,{subject=it;selectedChapterId="";selectedTopicId=""},"Custom subject (optional)")
         AText("CHAPTER",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
         if(syllabusChapters.isEmpty()) AText("Choose a subject to load its chapters.",size=9,color=c.muted)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-            syllabusChapters.forEach { item ->
-                AtelierButton(item.chapter,compact=true,accent=selectedChapterId==item.id,onClick={selectedChapterId=item.id;chapter=item.chapter;selectedTopicId=""})
+        AtelierButton(chosenChapter?.chapter ?: "Choose chapter",modifier=Modifier.fillMaxWidth(),compact=true,onClick={chapterPickerOpen=true})
+        if(chapterPickerOpen) AtelierDialog("Choose chapter",onDismiss={chapterPickerOpen=false}) {
+            AtelierField(chapterSearch,{chapterSearch=it},"Search chapters")
+            syllabusChapters.filter { chapterSearch.isBlank() || it.chapter.contains(chapterSearch,true) }.forEach { item ->
+                AtelierButton(item.chapter,modifier=Modifier.fillMaxWidth(),compact=true,accent=selectedChapterId==item.id,onClick={
+                    selectedChapterId=item.id;chapter=item.chapter;selectedTopicId="";chapterPickerOpen=false;chapterSearch=""
+                })
             }
         }
         if(chosenChapter!=null) {
             AText("TOPIC / SUB-TOPIC",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                syllabusTopics.forEach { item -> AtelierButton(item.title,compact=true,accent=selectedTopicId==item.id,onClick={selectedTopicId=item.id}) }
+            AtelierButton(syllabusTopics.firstOrNull{it.id==selectedTopicId}?.title ?: "Choose topic",modifier=Modifier.fillMaxWidth(),compact=true,onClick={topicPickerOpen=true})
+            if(topicPickerOpen) AtelierDialog("Choose topic",onDismiss={topicPickerOpen=false}) {
+                AtelierField(topicSearch,{topicSearch=it},"Search topics")
+                syllabusTopics.filter { topicSearch.isBlank() || it.title.contains(topicSearch,true) }.forEach { item ->
+                    AtelierButton(item.title,modifier=Modifier.fillMaxWidth(),compact=true,accent=selectedTopicId==item.id,onClick={selectedTopicId=item.id;topicPickerOpen=false;topicSearch=""})
+                }
             }
         }
         if(chapter.isNotBlank() && chosenChapter==null) AtelierField(chapter,{chapter=it},"Custom chapter / topic")
