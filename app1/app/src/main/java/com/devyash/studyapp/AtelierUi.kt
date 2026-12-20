@@ -1401,7 +1401,7 @@ private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit
 private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     val c=LocalAtelier.current
     var subject by remember { mutableStateOf("") }
-    var chapter by remember { mutableStateOf(task?.chapter ?: "") }
+    var chapter by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf("") }
     var classLevel by remember { mutableIntStateOf(11) }
     var topic by remember { mutableStateOf("") }
@@ -2637,7 +2637,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
     val refreshRevision = LocalAtelierRevision.current
     var title by remember { mutableStateOf(task?.title ?: "") }
     var subject by remember { mutableStateOf(task?.subject ?: activity.getSharedPreferences("vigil_today_quick_add",0).getString("subject","").orEmpty().takeIf { it!="All" } ?: "") }
-    var chapter by remember { mutableStateOf("") }
+    var chapter by remember { mutableStateOf(task?.chapter ?: "") }
     var selectedChapterId by remember { mutableStateOf(task?.chapterId ?: activity.getSharedPreferences("vigil_today_quick_add",0).getString("chapterId","All").orEmpty().takeIf { it!="All" } ?: "") }
     var selectedTopicId by remember { mutableStateOf(task?.topicId ?: activity.getSharedPreferences("vigil_today_quick_add",0).getString("topicId","All").orEmpty().takeIf { it!="All" } ?: "") }
     var taskType by remember { mutableStateOf(task?.taskType ?: "practice") }
