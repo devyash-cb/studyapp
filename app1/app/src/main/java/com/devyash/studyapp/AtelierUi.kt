@@ -2852,15 +2852,13 @@ private fun VigilCalendarDialog(
                     AText(shownYear.toString(),Modifier.padding(horizontal=12.dp),size=12,color=c.ink,weight=FontWeight.Bold)
                     AtelierButton("+",compact=true,onClick={shownYear=(shownYear+1).coerceAtMost(2100)})
                 }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    (0..11).toList().chunked(4).forEach { monthRow ->
+                (0..11).toList().chunked(4).forEach { monthRow ->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         monthRow.forEach { m ->
                             AtelierButton(SimpleDateFormat("MMM",Locale.getDefault()).format(Calendar.getInstance().apply{set(Calendar.MONTH,m)}.time),
                                 modifier=Modifier.weight(1f),compact=true,accent=shownMonth==m,onClick={shownMonth=m;pickerOpen=false})
                         }
                     }
-                }
                 }
             }
             Spacer(Modifier.height(5.dp))
