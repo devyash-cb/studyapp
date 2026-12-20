@@ -37,6 +37,7 @@ class MainActivity : SingleWindowActivity() {
             appearance.edit().putString("theme", if (darkTheme) "obsidian" else "paper").apply()
         }
         applySystemBars()
+        Thread { AppIconCache.prewarm(applicationContext) }.start()
         setContent {
             VigilAtelierTheme(darkTheme) {
                 VigilAtelierApp(
