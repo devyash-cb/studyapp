@@ -721,6 +721,9 @@ private fun TodayTimerCard(activity: MainActivity) {
     var capTarget by remember { mutableStateOf(timer.config.breakCapTargetMins.toString()) }
     var showLedger by remember { mutableStateOf(false) }
     var extendedInfoOpen by remember { mutableStateOf(false) }
+    var sessionEdit by remember { mutableStateOf<FocusSessionRecord?>(null) }
+    var sessionTitle by remember { mutableStateOf("") }
+    var sessionSpecification by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }
@@ -1017,9 +1020,30 @@ private fun TodayTimerCard(activity: MainActivity) {
             else->"This session is 10 minutes or shorter and will not count as recorded study time."
         },size=11,color=c.muted)
         AtelierButton("Confirm",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
-            FocusTimerStore.finish(activity,confirmAction);confirmAction="";timer=FocusTimerStore.snapshot(activity);activity.refreshUi()
+            val reason=confirmAction
+            val saved=FocusTimerStore.finish(activity,reason)
+            if(saved!=null && saved.taskId==null && saved.studyMinutes>0 && (reason=="record"||reason=="finish")) {
+                sessionEdit=saved
+                sessionTitle=saved.displayName
+                sessionSpecification=saved.specification
+            }
+            confirmAction="";timer=FocusTimerStore.snapshot(activity);activity.refreshUi()
         })
         AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick={confirmAction=""})
+    }
+    sessionEdit?.let { record ->
+        AtelierDialog("Name your recorded session",onDismiss={sessionEdit=null}) {
+            AText("This session was not linked to a planner task. Give it a useful name and add a short specification for AI Coach and Reports.",size=10,color=c.muted)
+            Spacer(Modifier.height(8.dp))
+            AtelierField(sessionTitle,{sessionTitle=it},"Recorded session name")
+            Spacer(Modifier.height(7.dp))
+            AtelierField(sessionSpecification,{sessionSpecification=it},"What did you study? (optional)",singleLine=false)
+            AtelierButton("Save session details",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+                FocusTimerStore.updateSessionDetails(activity,record.id,sessionTitle,sessionSpecification)
+                sessionEdit=null;activity.refreshUi()
+            })
+            AtelierButton("Skip",modifier=Modifier.fillMaxWidth(),compact=true,onClick={sessionEdit=null})
+        }
     }
 }
 
