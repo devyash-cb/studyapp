@@ -1414,6 +1414,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     var search by remember { mutableStateOf("") }
     var topicSearch by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var addChapterOpen by remember { mutableStateOf(false) }
     var deleteChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
     var deleteTopic by remember { mutableStateOf<StudyTopic?>(null) }
     fun createTaskFor(ch:SyllabusChapter,tp:String="All") {
@@ -1436,23 +1437,25 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     val active=visible.firstOrNull{it.id==selected}?:visible.firstOrNull()
     val linked=topics.filter{it.chapterId==active?.id&& (topicSearch.isBlank()||it.title.contains(topicSearch,true))}
     SectionTitle("SYLLABUS","Full Class 11–12 JEE chapter and topic catalog. Progress is stored locally.")
-    AtelierCard(compact=true) {
-        AText("ADD A CUSTOM CHAPTER",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
-        AtelierField(subject,{subject=it},"Subject")
-        Spacer(Modifier.height(6.dp))
-        AtelierField(chapter,{chapter=it},"Chapter name")
-        Spacer(Modifier.height(6.dp))
+    AtelierButton(if(addChapterOpen) "Close custom chapter form" else "＋ Add custom chapter",
+        modifier=Modifier.fillMaxWidth(),compact=true,onClick={addChapterOpen=!addChapterOpen})
+    if(addChapterOpen) AtelierCard(compact=true) {
+        AText("CUSTOM CHAPTER",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            AtelierField(subject,{subject=it},"Subject",Modifier.weight(1f))
+            AtelierField(chapter,{chapter=it},"Chapter",Modifier.weight(1f))
+        }
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             AtelierButton("Class 11",modifier=Modifier.weight(1f),compact=true,accent=classLevel==11,onClick={classLevel=11})
             AtelierButton("Class 12",modifier=Modifier.weight(1f),compact=true,accent=classLevel==12,onClick={classLevel=12})
         }
-        AtelierField(weight,{weight=it.filter{ch->ch.isDigit()||ch=='.'}.take(5)},"Optional weightage %",keyboard=KeyboardType.Decimal)
-        Spacer(Modifier.height(7.dp))
-        AtelierButton("Save chapter",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+        AtelierField(weight,{weight=it.filter{ch->ch.isDigit()||ch=='.'}.take(5)},"Weightage % (optional)",keyboard=KeyboardType.Decimal)
+        if(error.isNotBlank()) AText(error,size=9,color=c.crimson)
+        AtelierButton("Save chapter",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
             val w=if(weight.isBlank())null else weight.toDoubleOrNull()
             if(weight.isNotBlank()&&(w==null||w !in 0.0..100.0))error="Weightage must be between 0 and 100."
             else runCatching{StudyPlanningStore.saveChapter(activity,subject,chapter,w,classLevel)}
-                .onSuccess{subject="";chapter="";weight="";error="";revision++;activity.refreshUi()}
+                .onSuccess{subject="";chapter="";weight="";error="";addChapterOpen=false;revision++;activity.refreshUi()}
                 .onFailure{error=it.message?:"Could not save chapter."}
         })
     }
