@@ -318,6 +318,13 @@ fun VigilAtelierApp(
     var dateDialog by remember { mutableStateOf(false) }
     var siteDialog by remember { mutableStateOf(false) }
     var tierDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(page) {
+        val quick = activity.getSharedPreferences("vigil_today_quick_add", 0)
+        if (page == "Planner" && quick.getBoolean("open", false)) {
+            taskDialog = true
+            quick.edit().putBoolean("open", false).apply()
+        }
+    }
 
     CompositionLocalProvider(LocalAtelierRevision provides revision) {
     Column(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -399,6 +406,7 @@ fun VigilAtelierApp(
         )
     }
     if (taskDialog) TaskEditorDialog(
+        activity = activity,
         onDismiss = { taskDialog = false },
         onSave = { activity.addTask(it); taskDialog = false }
     )
@@ -2324,12 +2332,21 @@ private fun YouTubeRulesSettings(activity: MainActivity) {
 }
 
 @Composable
-private fun TaskEditorDialog(onDismiss: () -> Unit, onSave: (StudyTask) -> Unit) {
+private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSave: (StudyTask) -> Unit) {
     val c = LocalAtelier.current
     val refreshRevision = LocalAtelierRevision.current
     var title by remember { mutableStateOf("") }
-    var subject by remember { mutableStateOf("") }
+    var subject by remember { mutableStateOf(activity.getSharedPreferences("vigil_today_quick_add",0).getString("subject","").orEmpty().takeIf { it!="All" } ?: "") }
     var chapter by remember { mutableStateOf("") }
+    var selectedChapterId by remember { mutableStateOf(activity.getSharedPreferences("vigil_today_quick_add",0).getString("chapterId","All").orEmpty().takeIf { it!="All" } ?: "") }
+    var selectedTopicId by remember { mutableStateOf(activity.getSharedPreferences("vigil_today_quick_add",0).getString("topicId","All").orEmpty().takeIf { it!="All" } ?: "") }
+    var taskType by remember { mutableStateOf("practice") }
+    var syllabusRevision by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }; syllabusRevision++ }
+    val syllabusChapters = remember(syllabusRevision, subject) { StudyPlanningStore.chapters(activity).filter { subject.isBlank() || it.subject==subject } }
+    val chosenChapter = syllabusChapters.firstOrNull { it.id==selectedChapterId }
+    val syllabusTopics = remember(syllabusRevision, selectedChapterId) { StudyTopicStore.all(activity).filter { it.chapterId==selectedChapterId } }
+    val chosenTopic = syllabusTopics.firstOrNull { it.id==selectedTopicId }
     var category by remember { mutableStateOf("question_practice") }
     var date by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())) }
     var minutes by remember { mutableStateOf("45") }
@@ -2341,10 +2358,41 @@ private fun TaskEditorDialog(onDismiss: () -> Unit, onSave: (StudyTask) -> Unit)
         Spacer(Modifier.height(10.dp))
         AtelierField(title, { title = it; error = "" }, "Task title")
         Spacer(Modifier.height(7.dp))
-        AtelierField(subject, { subject = it }, "Subject (optional)")
-        Spacer(Modifier.height(7.dp))
-        AtelierField(chapter, { chapter = it }, "Chapter / topic (optional)")
+        AText("SUBJECT",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+            listOf("Physics","Chemistry","Maths","General").forEach { value ->
+                AtelierButton(value,compact=true,accent=subject==value,onClick={subject=value;selectedChapterId="";selectedTopicId=""})
+            }
+        }
+        AtelierField(subject,{subject=it;selectedChapterId="";selectedTopicId=""},"Custom subject (optional)")
+        AText("CHAPTER",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
+        if(syllabusChapters.isEmpty()) AText("Choose a subject to load its chapters.",size=9,color=c.muted)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+            syllabusChapters.forEach { item ->
+                AtelierButton(item.chapter,compact=true,accent=selectedChapterId==item.id,onClick={selectedChapterId=item.id;chapter=item.chapter;selectedTopicId=""})
+            }
+        }
+        if(chosenChapter!=null) {
+            AText("TOPIC / SUB-TOPIC",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                syllabusTopics.forEach { item -> AtelierButton(item.title,compact=true,accent=selectedTopicId==item.id,onClick={selectedTopicId=item.id}) }
+            }
+        }
+        if(chapter.isNotBlank() && chosenChapter==null) AtelierField(chapter,{chapter=it},"Custom chapter / topic")
         Spacer(Modifier.height(10.dp))
+        AText("TASK TYPE · SYLLABUS COMPLETION RULE",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+            listOf("practice","revision","lecture","chapter_mastery","test","general").forEach { value ->
+                AtelierButton(value.replace('_',' '),compact=true,accent=taskType==value,onClick={taskType=value})
+            }
+        }
+        AText(when(taskType) {
+            "chapter_mastery" -> "Finishing marks the chapter and all linked topics mastered."
+            "lecture" -> "Finishing records the lecture milestone for the linked topic."
+            "test" -> "Test analysis does not auto-complete untouched syllabus items."
+            "general" -> "Standalone task; no syllabus status changes."
+            else -> "Finishing marks the linked topic mastered and the chapter when all topics are complete."
+        },size=9,color=c.muted)
         AText("CATEGORY", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
         Column {
             PlannerStore.categories.chunked(3).forEach { chunk ->
@@ -2383,7 +2431,7 @@ private fun TaskEditorDialog(onDismiss: () -> Unit, onSave: (StudyTask) -> Unit)
                 mins == null || mins !in 1..1440 -> error = "Minutes must be between 1 and 1440."
                 prio == null || prio !in 1..3 -> error = "Priority must be 1, 2 or 3."
                 !validDate -> error = "Use YYYY-MM-DD for the planned date."
-                else -> onSave(PlannerStore.newTask(title, subject, chapter, category, date, mins, prio, notes))
+                else -> onSave(PlannerStore.newTask(title, subject, chosenChapter?.chapter ?: chapter, category, date, mins, prio, notes, chosenChapter?.id, chosenTopic?.id, taskType))
             }
         })
         Spacer(Modifier.height(6.dp))
