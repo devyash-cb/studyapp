@@ -145,10 +145,19 @@ object StudyTopicStore {
         require(clean.isNotEmpty() && clean.length<=120) { "Enter a topic title up to 120 characters." }
         require(all(c).none { it.chapterId==ch.id && it.title.equals(clean,true) }) { "This topic already exists." }
         save(c,all(c)+StudyTopic(UUID.randomUUID().toString(),ch.id,ch.subject,ch.chapter,clean,"Not started",note.trim().take(300),false))
+        if(ch.status=="Mastered")StudyPlanningStore.setChapterStatus(c,ch.id,"Learning")
     }
     fun cycle(c:Context,id:String) {
         val states=listOf("Not started","Learning","Practised","Mastered")
-        save(c,all(c).map { t -> if(t.id==id)t.copy(status=states[(states.indexOf(t.status).coerceAtLeast(0)+1)%states.size]) else t })
+        val before=all(c)
+        val target=before.firstOrNull{it.id==id}?:return
+        val updated=before.map { t -> if(t.id==id)t.copy(status=states[(states.indexOf(t.status).coerceAtLeast(0)+1)%states.size]) else t }
+        save(c,updated)
+        val chapterTopics=updated.filter{it.chapterId==target.chapterId}
+        if(chapterTopics.isNotEmpty()&&chapterTopics.all{it.status=="Mastered"})
+            StudyPlanningStore.setChapterStatus(c,target.chapterId,"Mastered")
+        else if(StudyPlanningStore.chapters(c).firstOrNull{it.id==target.chapterId}?.status=="Mastered")
+            StudyPlanningStore.setChapterStatus(c,target.chapterId,"Learning")
     }
     fun setStatus(c:Context,id:String,status:String,lectureDone:Boolean?=null) {
         require(status in listOf("Not started","Learning","Practised","Mastered"))
@@ -177,7 +186,15 @@ object StudyTopicStore {
             }
         }
     }
-    fun remove(c:Context,id:String)=save(c,all(c).filterNot { it.id==id })
+    fun remove(c:Context,id:String) {
+        val target=all(c).firstOrNull{it.id==id}?:return
+        val updated=all(c).filterNot{it.id==id}
+        save(c,updated)
+        val left=updated.filter{it.chapterId==target.chapterId}
+        if(left.isNotEmpty()&&left.all{it.status=="Mastered"})StudyPlanningStore.setChapterStatus(c,target.chapterId,"Mastered")
+        else if(StudyPlanningStore.chapters(c).firstOrNull{it.id==target.chapterId}?.status=="Mastered")
+            StudyPlanningStore.setChapterStatus(c,target.chapterId,"Learning")
+    }
     fun removeChapter(c:Context,id:String)=save(c,all(c).filterNot { it.chapterId==id })
     fun exportJson(c:Context):String = JSONArray().also { a ->
         all(c).forEach { t -> a.put(JSONObject().put("id",t.id).put("chapterId",t.chapterId)
