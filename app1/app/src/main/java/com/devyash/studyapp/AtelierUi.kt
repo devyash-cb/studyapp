@@ -921,10 +921,20 @@ private fun TodayTimerCard(activity: MainActivity) {
         AtelierField(pickerSearch,{pickerSearch=it},"Search pending tasks")
         AText(filteredTasks.size.toString()+" matching pending tasks",size=9,color=c.muted)
         filteredTasks.forEach { task ->
-            AtelierButton(task.subject+" · "+task.title+" ("+task.loggedMinutes+"m / "+task.plannedMinutes+"m)",
-                modifier=Modifier.fillMaxWidth(),compact=true,accent=task.id==timer.boundTaskId,onClick={
+            val topicName=topics.firstOrNull { it.id==task.topicId }?.title.orEmpty()
+            AtelierCard(compact=true) {
+                Row(Modifier.fillMaxWidth().clickable {
                     FocusTimerStore.bindTask(activity,task.id);timer=FocusTimerStore.snapshot(activity);pickerOpen=false;activity.refreshUi()
-                })
+                },verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText(task.subject+" · "+task.chapter,size=8,color=c.accent,weight=FontWeight.Bold)
+                        AText(task.title,size=11,color=c.ink,weight=FontWeight.SemiBold)
+                        AText((if(topicName.isNotBlank())topicName+" · " else "")+task.plannedDate+" · "+task.loggedMinutes+"m / "+task.plannedMinutes+"m est",
+                            size=8,color=c.muted)
+                    }
+                    AtelierStamp(if(task.id==timer.boundTaskId)"BOUND" else "SELECT",if(task.id==timer.boundTaskId)"sage" else "neutral")
+                }
+            }
         }
         if(filteredTasks.isEmpty())EmptyCard("No matching pending tasks","Create a task in Plan and link it to a chapter or topic.")
         AtelierButton("＋ Quick Add in Plan",modifier=Modifier.fillMaxWidth(),onClick={
@@ -1115,13 +1125,15 @@ private fun TodayQueueCard(activity:MainActivity) {
     } else {
         (shownPending+shownDone).forEach { task ->
             val completed=task.status=="completed"
+            val topicTitle=StudyTopicStore.all(activity).firstOrNull { it.id==task.topicId }?.title.orEmpty()
+            val priorityLabel=when(task.priority){3->"HIGH";2->"MEDIUM";else->"LOW"}
             AtelierCard(compact=true) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         AText(task.subject.ifBlank{"General"}+" · "+task.taskType.replace('_',' ').uppercase(),size=8,color=c.accent,weight=FontWeight.Bold)
                         AText(task.title,size=12,color=if(completed)c.muted else c.ink,weight=FontWeight.SemiBold)
-                        AText(task.chapter+(if(task.topicId!=null)" · topic linked" else ""),size=9,color=c.muted)
-                        AText(task.loggedMinutes.toString()+"m logged / "+task.plannedMinutes+"m estimated · Priority "+task.priority,size=9,color=c.muted,family=Technical)
+                        AText(task.chapter+(if(topicTitle.isNotBlank())" › "+topicTitle else ""),size=9,color=c.muted)
+                        AText(task.loggedMinutes.toString()+"m logged / "+task.plannedMinutes+"m estimated · "+priorityLabel,size=9,color=c.muted,family=Technical)
                     }
                     if(!completed) AtelierButton("Done",compact=true,accent=true,onClick={
                         activity.updateTask(task.copy(status="completed",completedAt=System.currentTimeMillis()))
