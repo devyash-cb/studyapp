@@ -1560,6 +1560,7 @@ private fun PlannerTasksPanel(
     val refreshRevision = LocalAtelierRevision.current
     val tasks = PlannerStore.all(activity)
     val today = StudyPlanningStore.today(activity)
+    var exportChoice by remember { mutableStateOf(false) }
     var horizon by remember { mutableStateOf("Today") }
     val visibleTasks = when (horizon) {
         "Past" -> tasks.filter { it.plannedDate.isNotBlank() && it.plannedDate < today }
@@ -1593,7 +1594,7 @@ private fun PlannerTasksPanel(
         Row(Modifier.fillMaxWidth()) {
             AtelierButton("Import JSON", modifier = Modifier.weight(1f), onClick = onImport)
             Spacer(Modifier.width(8.dp))
-            AtelierButton("Copy / export", modifier = Modifier.weight(1f), onClick = { activity.copyText("Vigil planner JSON", PlannerStore.exportJson(activity)) })
+            AtelierButton("Copy / export", modifier = Modifier.weight(1f), onClick = { exportChoice = true })
         }
     }
 
@@ -1644,6 +1645,24 @@ private fun PlannerTasksPanel(
         }
     }
     BacklogHub(activity)
+
+    if (exportChoice) AtelierDialog("Planner data", onDismiss = { exportChoice = false }) {
+        AText("Choose what to do with your planner backup.", size = 11, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Copy JSON", modifier = Modifier.fillMaxWidth(), compact = true, onClick = {
+            activity.copyText("Vigil planner JSON", PlannerStore.exportJson(activity))
+            exportChoice = false
+        })
+        AtelierButton("Export / share JSON", modifier = Modifier.fillMaxWidth(), compact = true, onClick = {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_SUBJECT, "Vigil planner backup")
+                putExtra(Intent.EXTRA_TEXT, PlannerStore.exportJson(activity))
+            }
+            activity.startActivity(Intent.createChooser(send, "Export planner backup"))
+            exportChoice = false
+        })
+    }
 
     SectionTitle("PLANNER DATA")
     AtelierCard(compact = true) {
