@@ -149,6 +149,7 @@ class MainActivity : SingleWindowActivity() {
     }
 
     fun removeTask(id: String) {
+        if (FocusTimerStore.snapshot(this).boundTaskId == id) FocusTimerStore.bindTask(this, null)
         val previous = PlannerStore.all(this).firstOrNull { it.id == id }
         PlannerStore.remove(this, id)
         StudyEventLedger.record(this, "task_deleted", JSONObject()
