@@ -26,7 +26,11 @@ data class StudyTask(
     val skippedQuestions: Int? = null,
     val testDurationMinutes: Int? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val plannedStartMinute: Int? = null
+    val plannedStartMinute: Int? = null,
+    val chapterId: String? = null,
+    val topicId: String? = null,
+    val taskType: String = "practice",
+    val loggedMinutes: Int = 0
 )
 
 object PlannerStore {
@@ -66,7 +70,8 @@ object PlannerStore {
 
     fun newTask(
         title: String, subject: String, chapter: String, category: String,
-        date: String, minutes: Int, priority: Int, notes: String
+        date: String, minutes: Int, priority: Int, notes: String,
+        chapterId: String? = null, topicId: String? = null, taskType: String = "practice"
     ) = StudyTask(
         id = UUID.randomUUID().toString(),
         title = title.trim().take(120),
@@ -77,7 +82,7 @@ object PlannerStore {
         plannedMinutes = minutes.coerceIn(1, 1440),
         priority = priority.coerceIn(1, 3),
         status = "pending",
-        notes = notes.trim().take(1000)
+        notes = notes.trim().take(1000), chapterId = chapterId, topicId = topicId, taskType = taskType
     )
 
     fun importJson(context: Context, raw: String): Int {
@@ -126,7 +131,11 @@ object PlannerStore {
                 priority = priority, status = status, notes = item.optString("notes").take(1000),
                 testScore = score, testMaximum = maximum,
                 correctAnswers = correct, incorrectAnswers = incorrect, skippedQuestions = skipped,
-                testDurationMinutes = duration, plannedStartMinute = startMinute
+                testDurationMinutes = duration, plannedStartMinute = startMinute,
+                chapterId = item.optString("chapterId").takeIf { it.isNotBlank() },
+                topicId = item.optString("topicId").takeIf { it.isNotBlank() },
+                taskType = item.optString("taskType", category).ifBlank { category },
+                loggedMinutes = item.optInt("loggedMinutes", 0).coerceAtLeast(0)
             )
         }
         save(context, all(context) + imported)
@@ -148,7 +157,9 @@ object PlannerStore {
                 .put("incorrectAnswers", task.incorrectAnswers ?: JSONObject.NULL)
                 .put("skippedQuestions", task.skippedQuestions ?: JSONObject.NULL)
                 .put("testDurationMinutes", task.testDurationMinutes ?: JSONObject.NULL)
-                .put("plannedStartMinute", task.plannedStartMinute ?: JSONObject.NULL))
+                .put("plannedStartMinute", task.plannedStartMinute ?: JSONObject.NULL)
+                .put("chapterId", task.chapterId ?: JSONObject.NULL).put("topicId", task.topicId ?: JSONObject.NULL)
+                .put("taskType", task.taskType).put("loggedMinutes", task.loggedMinutes))
         }
         return root.put("tasks", tasks).toString(2)
     }
@@ -165,6 +176,8 @@ object PlannerStore {
         .put("skippedQuestions", task.skippedQuestions ?: JSONObject.NULL)
         .put("testDurationMinutes", task.testDurationMinutes ?: JSONObject.NULL)
         .put("createdAt", task.createdAt).put("plannedStartMinute", task.plannedStartMinute ?: JSONObject.NULL)
+        .put("chapterId", task.chapterId ?: JSONObject.NULL).put("topicId", task.topicId ?: JSONObject.NULL)
+        .put("taskType", task.taskType).put("loggedMinutes", task.loggedMinutes)
 
     private fun fromStored(o: JSONObject) = StudyTask(
         id = o.optString("id"), title = o.optString("title"),
@@ -179,6 +192,10 @@ object PlannerStore {
         skippedQuestions = if (o.isNull("skippedQuestions")) null else o.optInt("skippedQuestions"),
         testDurationMinutes = if (o.isNull("testDurationMinutes")) null else o.optInt("testDurationMinutes"),
         createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-        plannedStartMinute = if (o.isNull("plannedStartMinute")) null else o.optInt("plannedStartMinute").takeIf { it in 0..1439 }
+        plannedStartMinute = if (o.isNull("plannedStartMinute")) null else o.optInt("plannedStartMinute").takeIf { it in 0..1439 },
+        chapterId = o.optString("chapterId").takeIf { it.isNotBlank() && it != "null" },
+        topicId = o.optString("topicId").takeIf { it.isNotBlank() && it != "null" },
+        taskType = o.optString("taskType", o.optString("category", "practice")),
+        loggedMinutes = o.optInt("loggedMinutes", 0).coerceAtLeast(0)
     )
 }
