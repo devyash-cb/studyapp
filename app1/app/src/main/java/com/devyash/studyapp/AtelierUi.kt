@@ -3484,7 +3484,7 @@ private fun BacklogHub(activity: MainActivity) {
     var error by remember { mutableStateOf("") }
     val items = StudyBacklogStore.all(activity)
     val openCount = items.count { !it.done }
-    SectionTitle("SIX-TYPE BACKLOG", "${openCount} open · ${items.count { it.done }} completed")
+    SectionTitle("SIX-TYPE BACKLOG", "${openCount + StudyTopicStore.all(activity).sumOf { it.backlogParts.size }} open · ${items.count { it.done }} completed")
     AtelierCard(compact = true) {
         AText("Capture unfinished academic work", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         AText("Keep deferred tasks, missed lectures, notes, practice, test doubts and chapter-level gaps separate.", size = 10, color = c.muted)
@@ -3538,7 +3538,7 @@ private fun BacklogHub(activity: MainActivity) {
             }
         }
     }
-    if (items.isEmpty()) EmptyCard("No backlog items yet", "Add an item when work is deferred or a chapter needs recovery.")
+    if (items.isEmpty() && syllabusBacklogs.isEmpty()) EmptyCard("No backlog items yet", "Add an item when work is deferred or a chapter needs recovery.")
 
     if (addOpen) AtelierDialog("Add backlog item", onDismiss = { addOpen = false }) {
         AText("Choose the category", size = 11, color = c.muted)
