@@ -247,6 +247,19 @@ object StudyTopicStore {
         val chapters=root.optJSONArray("chapters")?:JSONArray()
         val topics=root.optJSONArray("topics")?:JSONArray()
         require(chapters.length()<=300 && topics.length()<=5000) { "Progress update is too large." }
+        val chapterStates=setOf("not_started","learning","revision","mastered")
+        val parts=setOf("lecture","notes","practice","chapter_test","revision","mastery")
+        val values=setOf("not_started","done","backlog")
+        for(i in 0 until chapters.length()) {
+            val row=chapters.getJSONObject(i)
+            require(row.optString("subject").isNotBlank()&&row.optString("chapter").isNotBlank()) { "Chapter row ${i+1} needs subject and chapter." }
+            require(row.optString("status","learning").lowercase().replace(" ","_") in chapterStates) { "Invalid chapter status at row ${i+1}." }
+        }
+        for(i in 0 until topics.length()) {
+            val row=topics.getJSONObject(i);val progress=row.optJSONObject("progress")?:JSONObject()
+            require(row.optString("subject").isNotBlank()&&row.optString("chapter").isNotBlank()&&row.optString("topic").isNotBlank()) { "Topic row ${i+1} needs subject, chapter and topic." }
+            for(part in parts) require(progress.optString(part,"not_started").lowercase() in values) { "Invalid $part status at topic row ${i+1}." }
+        }
         return chapters.length()+topics.length()
     }
     fun applyCoachProgressJson(c:Context,raw:String):Int {
@@ -352,7 +365,11 @@ object StudyTopicStore {
                 "Invalid topic at row "+(i+1)+"."
             }
             StudyTopic(o.optString("id").ifBlank{UUID.randomUUID().toString()},o.optString("chapterId"),
-                o.optString("subject").take(60),o.optString("chapter").take(100),title,status,o.optString("note").take(300),o.optBoolean("lectureDone"))
+                o.optString("subject").take(60),o.optString("chapter").take(100),title,status,o.optString("note").take(300),o.optBoolean("lectureDone"),
+                o.optString("lectureStatus",if(o.optBoolean("lectureDone"))"done" else "not_started"),o.optString("notesStatus","not_started"),
+                o.optString("practiceStatus","not_started"),o.optString("chapterTestStatus","not_started"),o.optString("revisionStatus","not_started"),
+                o.optString("masteryStatus","not_started"),
+                (0 until (o.optJSONArray("backlogParts")?.length()?:0)).mapNotNull{j->o.optJSONArray("backlogParts")?.optString(j)}.toSet())
         }
         save(c,parsed)
     }
