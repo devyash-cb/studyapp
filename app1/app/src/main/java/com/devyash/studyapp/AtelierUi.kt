@@ -1470,62 +1470,80 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     }
     AtelierField(search,{search=it},"Search chapters or subjects")
     if(visible.isEmpty())EmptyCard("No matching chapters","Change the filters or add a custom chapter.")
-    visible.forEach{item->
-        val items=topics.filter{it.chapterId==item.id}
-        val mastered=items.count{it.status=="Mastered"}
-        AtelierCard(compact=true) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable{selected=item.id}) {
-                    AText(item.subject.uppercase()+" · CLASS "+(if(item.classLevel==0)"—" else item.classLevel),size=8,color=c.accent,weight=FontWeight.Bold)
-                    AText(item.chapter,size=13,color=c.ink,weight=FontWeight.SemiBold)
-                    AText(mastered.toString()+" / "+items.size+" topics mastered"+(item.weightage?.let{" · "+it+"% weight"}?:""),size=9,color=c.muted)
+    visible.forEachIndexed { index, item ->
+        val items = topics.filter { it.chapterId == item.id }
+        val mastered = items.count { it.status == "Mastered" }
+        val fraction = if (items.isEmpty()) 0f else mastered.toFloat() / items.size
+        Column(
+            Modifier.fillMaxWidth()
+                .background(if (active?.id == item.id) c.accentSoft.copy(alpha = .55f) else c.surface, RoundedCornerShape(12.dp))
+                .border(1.dp, if (active?.id == item.id) c.accent.copy(alpha = .45f) else c.border, RoundedCornerShape(12.dp))
+                .clickable { selected = item.id }
+                .padding(horizontal = 11.dp, vertical = 9.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(25.dp).clip(CircleShape).background(c.surface2), contentAlignment = Alignment.Center) {
+                    AText((index + 1).toString(), size = 9, color = c.muted, weight = FontWeight.Bold)
                 }
-                AtelierButton(item.status,compact=true,accent=item.status=="Mastered",onClick={
-                    StudyPlanningStore.cycleChapter(activity,item.id);revision++;activity.refreshUi()
-                })
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f)) {
+                    AText(item.subject.uppercase() + " · CLASS " + if (item.classLevel == 0) "—" else item.classLevel.toString(),
+                        size = 8, color = c.accent, weight = FontWeight.Bold)
+                    AText(item.chapter, size = 12, color = c.ink, weight = FontWeight.SemiBold, maxLines = 2)
+                    AText(mastered.toString() + "/" + items.size + " topics mastered", size = 8, color = c.muted)
+                }
+                AtelierStamp(item.status, if (item.status == "Mastered") "sage" else "neutral")
+                Spacer(Modifier.width(5.dp))
+                AText(if (active?.id == item.id) "⌄" else "›", size = 18, color = c.accent)
             }
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
-                Box(Modifier.fillMaxWidth(if(items.isEmpty())0f else mastered.toFloat()/items.size).fillMaxHeight()
-                    .background(c.sage,RoundedCornerShape(8.dp)))
-            }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                AtelierButton(if(active?.id==item.id)"Topics" else "Open topics",modifier=Modifier.weight(1f),compact=true,
-                    onClick={selected=item.id})
-                AtelierButton("＋ Task",modifier=Modifier.weight(1f),compact=true,onClick={createTaskFor(item)})
-                AtelierButton("Delete",modifier=Modifier.weight(1f),compact=true,onClick={deleteChapter=item})
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(c.surface2)) {
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(c.sage, CircleShape))
             }
         }
+        Spacer(Modifier.height(5.dp))
     }
-    if(active!=null) {
-        SectionTitle("TOPICS · "+active.chapter,active.subject+" · "+(if(active.classLevel==0)"Class not set" else "Class "+active.classLevel))
-        AtelierCard(compact=true) {
-            AtelierField(topic,{topic=it},"New topic / sub-topic")
-            Spacer(Modifier.height(6.dp))
-            AtelierField(note,{note=it},"Optional note")
-            Spacer(Modifier.height(7.dp))
-            AtelierButton("＋ Add topic",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
-                runCatching{StudyTopicStore.add(activity,active,topic,note)}
-                    .onSuccess{topic="";note="";error="";revision++;activity.refreshUi()}
-                    .onFailure{error=it.message?:"Could not add topic."}
-            })
-            AtelierField(topicSearch,{topicSearch=it},"Search topics")
-            linked.forEach{item->
-                Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        AText(item.title,size=10,color=c.ink,weight=FontWeight.SemiBold)
-                        AText(item.status+(if(item.lectureDone)" · Lecture complete" else "")+
-                            (if(item.note.isNotBlank())" · "+item.note else ""),size=8,color=c.muted)
-                    }
-                    AtelierButton(item.status,compact=true,accent=item.status=="Mastered",onClick={
-                        StudyTopicStore.cycle(activity,item.id);revision++;activity.refreshUi()
-                    })
-                    AtelierButton("＋ Task",compact=true,onClick={createTaskFor(active,item.id)})
-                    AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{
-                        deleteTopic=item
-                    }.padding(6.dp))
+    if (active != null) {
+        val activeTopics = topics.filter { it.chapterId == active.id }
+        val mastered = activeTopics.count { it.status == "Mastered" }
+        SectionTitle(active.chapter, active.subject + " · " + (if (active.classLevel == 0) "Class not set" else "Class " + active.classLevel))
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(mastered.toString() + " of " + activeTopics.size + " topics mastered", size = 10, color = c.muted)
+                    AText(active.status, size = 9, color = c.sage, weight = FontWeight.Bold)
                 }
+                AtelierButton("Status", compact = true, onClick = {
+                    StudyPlanningStore.cycleChapter(activity, active.id); revision++; activity.refreshUi()
+                })
+                AtelierButton("＋ Task", compact = true, onClick = { createTaskFor(active) })
+                AtelierButton("Delete", compact = true, onClick = { deleteChapter = active })
             }
-            if(linked.isEmpty())EmptyCard("No topics yet","Add the first topic for this chapter.")
+            Spacer(Modifier.height(7.dp))
+            AtelierField(topicSearch, { topicSearch = it }, "Find a topic")
+            linked.forEach { item ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText(item.title, size = 10, color = c.ink, weight = FontWeight.SemiBold)
+                        AText(item.status + (if (item.lectureDone) " · Lecture complete" else ""), size = 8, color = c.muted)
+                    }
+                    AtelierButton(item.status, compact = true, accent = item.status == "Mastered", onClick = {
+                        StudyTopicStore.cycle(activity, item.id); revision++; activity.refreshUi()
+                    })
+                    AText("＋", size = 14, color = c.accent, modifier = Modifier.clickable { createTaskFor(active, item.id) }.padding(7.dp))
+                    AText("×", size = 16, color = c.crimson, modifier = Modifier.clickable { deleteTopic = item }.padding(6.dp))
+                }
+                Divider(color = c.border, thickness = .5.dp)
+            }
+            if (linked.isEmpty()) AText("No matching topics. Add one below.", size = 9, color = c.muted)
+            Spacer(Modifier.height(8.dp))
+            AtelierField(topic, { topic = it }, "New topic / sub-topic")
+            AtelierField(note, { note = it }, "Optional note")
+            AtelierButton("＋ Add topic", modifier = Modifier.fillMaxWidth(), compact = true, accent = true, onClick = {
+                runCatching { StudyTopicStore.add(activity, active, topic, note) }
+                    .onSuccess { topic = ""; note = ""; error = ""; revision++; activity.refreshUi() }
+                    .onFailure { error = it.message ?: "Could not add topic." }
+            })
         }
     }
     deleteChapter?.let { item ->
