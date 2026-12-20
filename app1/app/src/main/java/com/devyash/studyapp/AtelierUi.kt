@@ -2548,6 +2548,9 @@ private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSa
     var selectedChapterId by remember { mutableStateOf(activity.getSharedPreferences("vigil_today_quick_add",0).getString("chapterId","All").orEmpty().takeIf { it!="All" } ?: "") }
     var selectedTopicId by remember { mutableStateOf(activity.getSharedPreferences("vigil_today_quick_add",0).getString("topicId","All").orEmpty().takeIf { it!="All" } ?: "") }
     var taskType by remember { mutableStateOf("practice") }
+    var taskTypeOpen by remember { mutableStateOf(false) }
+    var priorityOpen by remember { mutableStateOf(false) }
+    var calendarOpen by remember { mutableStateOf(false) }
     var syllabusRevision by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }; syllabusRevision++ }
     val syllabusChapters = remember(syllabusRevision, subject) { StudyPlanningStore.chapters(activity).filter { subject.isBlank() || it.subject==subject } }
@@ -2592,11 +2595,14 @@ private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSa
         if(chapter.isNotBlank() && chosenChapter==null) AtelierField(chapter,{chapter=it},"Custom chapter / topic")
         Spacer(Modifier.height(10.dp))
         AText("TASK TYPE · SYLLABUS COMPLETION RULE",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-            listOf("practice","revision","lecture","notes","chapter_mastery","test","general").forEach { value ->
-                AtelierButton(value.replace('_',' '),compact=true,accent=taskType==value,onClick={
+        val taskTypeLabels=mapOf("practice" to "DPP / Practice / PYQs","revision" to "Notes & Revision","lecture" to "Lecture / Theory","chapter_mastery" to "Full Chapter Mastery","test" to "Test / Paper Analysis","general" to "General / Routine")
+        AtelierButton(taskTypeLabels[taskType] ?: "Choose task type",modifier=Modifier.fillMaxWidth(),compact=true,onClick={taskTypeOpen=true})
+        if(taskTypeOpen) AtelierDialog("Choose task type",onDismiss={taskTypeOpen=false}) {
+            listOf("practice","revision","lecture","chapter_mastery","test","general").forEach { value ->
+                AtelierButton(taskTypeLabels[value] ?: value,modifier=Modifier.fillMaxWidth(),compact=true,accent=taskType==value,onClick={
                     taskType=value
-                    category=when(value){"practice"->"question_practice";"revision"->"revision";"lecture"->"lecture";"notes"->"notes";"test"->"test";else->"other"}
+                    category=when(value){"practice"->"question_practice";"revision"->"revision";"lecture"->"lecture";"test"->"test";else->"other"}
+                    taskTypeOpen=false
                 })
             }
         }
@@ -2608,29 +2614,19 @@ private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSa
             "general" -> "Standalone task; no syllabus status changes."
             else -> "Finishing marks the linked topic mastered and the chapter when all topics are complete."
         },size=9,color=c.muted)
-        AText("CATEGORY", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
-        Column {
-            PlannerStore.categories.chunked(3).forEach { chunk ->
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 5.dp)) {
-                    chunk.forEach { value ->
-                        val selected = category == value
-                        Box(Modifier.weight(1f).background(if (selected) c.accentSoft else c.surface2, RoundedCornerShape(9.dp))
-                            .border(1.dp, if (selected) c.accent else c.border, RoundedCornerShape(9.dp))
-                            .clickable { category = value }.padding(vertical = 8.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                            AText(value.replace('_', ' '), size = 9, color = if (selected) c.accent else c.ink2, weight = if (selected) FontWeight.Bold else FontWeight.Normal, align = TextAlign.Center)
-                        }
-                    }
-                    repeat(3 - chunk.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
         Spacer(Modifier.height(9.dp))
-        AtelierField(date, { date = it }, "Planned date · YYYY-MM-DD")
+        AtelierButton("Planned date · "+date,modifier=Modifier.fillMaxWidth(),compact=true,onClick={calendarOpen=true})
         Spacer(Modifier.height(7.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             AtelierField(minutes, { minutes = it }, "Minutes", Modifier.weight(1f), keyboard = KeyboardType.Number)
-            AtelierField(priority, { priority = it }, "Priority 1–3", Modifier.weight(1f), keyboard = KeyboardType.Number)
+            AtelierButton("Priority · "+when(priority){"3"->"High";"2"->"Medium";else->"Low"},modifier=Modifier.weight(1f),compact=true,onClick={priorityOpen=true})
         }
+        if(priorityOpen) AtelierDialog("Choose priority",onDismiss={priorityOpen=false}) {
+            listOf("3" to "High","2" to "Medium","1" to "Low").forEach { item ->
+                AtelierButton(item.second,modifier=Modifier.fillMaxWidth(),compact=true,accent=priority==item.first,onClick={priority=item.first;priorityOpen=false})
+            }
+        }
+        if(calendarOpen) VigilCalendarDialog(date,null,null,onDismiss={calendarOpen=false},onSelect={date=it;calendarOpen=false})
         Spacer(Modifier.height(7.dp))
         AtelierField(notes, { notes = it }, "Notes (optional)", singleLine = false)
         if (error.isNotBlank()) AText(error, size = 10, color = c.crimson, modifier = Modifier.padding(top = 6.dp))
@@ -2651,6 +2647,56 @@ private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSa
         })
         Spacer(Modifier.height(6.dp))
         AtelierButton("Cancel", onClick = onDismiss)
+    }
+}
+
+@Composable
+private fun VigilCalendarDialog(
+    selectedDate: String,
+    firstAllowedDate: String?,
+    lastAllowedDate: String?,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit
+) {
+    val c=LocalAtelier.current
+    var monthOffset by remember { mutableIntStateOf(0) }
+    val month=Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH,1); add(Calendar.MONTH,monthOffset) }
+    val firstWeekday=month.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY
+    val dayCount=month.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val monthLabel=SimpleDateFormat("MMMM yyyy",Locale.getDefault()).format(month.time)
+    val selected=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply { isLenient=false }.parse(selectedDate) }.getOrNull()
+    AtelierDialog("Choose date",onDismiss) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            AtelierButton("‹",compact=true,onClick={monthOffset--})
+            AText(monthLabel,modifier=Modifier.weight(1f),size=15,color=c.ink,weight=FontWeight.SemiBold,align=TextAlign.Center)
+            AtelierButton("›",compact=true,onClick={monthOffset++})
+        }
+        Row(Modifier.fillMaxWidth()) {
+            listOf("S","M","T","W","T","F","S").forEach { AText(it,modifier=Modifier.weight(1f),size=9,color=c.muted,align=TextAlign.Center) }
+        }
+        (0 until 42).chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth()) {
+                week.forEach { cell ->
+                    val day=cell+1-firstWeekday
+                    if(day in 1..dayCount) {
+                        val dateValue=Calendar.getInstance().apply {
+                            set(Calendar.YEAR,month.get(Calendar.YEAR));set(Calendar.MONTH,month.get(Calendar.MONTH));set(Calendar.DAY_OF_MONTH,day)
+                        }
+                        val key=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(dateValue.time)
+                        val allowed=(firstAllowedDate==null||key>=firstAllowedDate)&&(lastAllowedDate==null||key<=lastAllowedDate)
+                        val isSelected=selectedDate==key
+                        Box(Modifier.weight(1f).padding(2.dp).clip(RoundedCornerShape(9.dp))
+                            .background(if(isSelected)c.accent else c.surface2)
+                            .border(1.dp,if(isSelected)c.accent else c.border,RoundedCornerShape(9.dp))
+                            .clickable(enabled=allowed){onSelect(key)}.padding(vertical=10.dp),contentAlignment=Alignment.Center) {
+                            AText(day.toString(),size=11,color=if(isSelected)Color.White else if(allowed)c.ink else c.muted,weight=if(isSelected)FontWeight.Bold else FontWeight.Normal)
+                        }
+                    } else Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        AText("Dates outside the allowed range are disabled.",size=9,color=c.muted)
+        AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick=onDismiss)
     }
 }
 
