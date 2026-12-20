@@ -161,7 +161,7 @@ object PlannerStore {
                 .put("testDurationMinutes", task.testDurationMinutes ?: JSONObject.NULL)
                 .put("plannedStartMinute", task.plannedStartMinute ?: JSONObject.NULL)
                 .put("chapterId", task.chapterId ?: JSONObject.NULL).put("topicId", task.topicId ?: JSONObject.NULL)
-                .put("taskType", task.taskType).put("loggedMinutes", task.loggedMinutes).put("completedAt", task.completedAt ?: JSONObject.NULL).put("completedAt", task.completedAt ?: JSONObject.NULL))
+                .put("taskType", task.taskType).put("loggedMinutes", task.loggedMinutes).put("completedAt", task.completedAt ?: JSONObject.NULL))
         }
         return root.put("tasks", tasks).toString(2)
     }
@@ -180,6 +180,7 @@ object PlannerStore {
         .put("createdAt", task.createdAt).put("plannedStartMinute", task.plannedStartMinute ?: JSONObject.NULL)
         .put("chapterId", task.chapterId ?: JSONObject.NULL).put("topicId", task.topicId ?: JSONObject.NULL)
         .put("taskType", task.taskType).put("loggedMinutes", task.loggedMinutes)
+        .put("completedAt", task.completedAt ?: JSONObject.NULL)
 
     private fun fromStored(o: JSONObject) = StudyTask(
         id = o.optString("id"), title = o.optString("title"),
