@@ -1468,7 +1468,9 @@ private fun PlannerTasksPanel(
                         activity.showNotice("Past task history is read-only. Move unfinished work to Today first.")
                     } else {
                         val next = when (task.status) { "pending" -> "in_progress"; "in_progress" -> "completed"; else -> "pending" }
-                        activity.updateTask(task.copy(status = next))
+                        activity.updateTask(task.copy(status = next,
+                            completedAt = if (next == "completed") System.currentTimeMillis() else null))
+                        if (next == "completed") StudyTopicStore.applyTaskCompletion(activity, task)
                     }
                 }, onMarks = { onMarks(task) }, onDelete = {
                     if (horizon == "Past") activity.showNotice("Past tasks cannot be deleted.")
