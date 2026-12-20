@@ -1811,7 +1811,22 @@ private fun ControlsScreen(
         "com.google.android.deskclock", "com.android.contacts", "com.google.android.contacts",
         "com.android.settings", "com.google.android.calculator", "com.devyash.studyapp"
     )
-    val apps = activity.visibleTierApps().filterNot { it.pkg in essentialPackages }
+    var apps by remember { mutableStateOf<List<AppPolicy.Entry>>(emptyList()) }
+    var appsLoading by remember { mutableStateOf(true) }
+    var spinnerRotation by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(refreshRevision) {
+        appsLoading = true
+        apps = withContext(Dispatchers.IO) {
+            activity.visibleTierApps().filterNot { it.pkg in essentialPackages }
+        }
+        appsLoading = false
+    }
+    LaunchedEffect(appsLoading) {
+        while (appsLoading) {
+            spinnerRotation = (spinnerRotation + 24f) % 360f
+            delay(45L)
+        }
+    }
     SectionTitle("APP TIERS", "Installed non-essential apps, grouped by their access level.")
     AtelierCard(compact = true) {
         AText("Manage app access", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
@@ -1826,38 +1841,51 @@ private fun ControlsScreen(
         "Extended multi-step gate before a temporary pass.",
         "Blocked until the configured lock date."
     )
-    for (tier in 0..3) {
-        val tierApps = apps.filter { it.tier == tier }
+    if (appsLoading) {
         AtelierCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AText(tierNames[tier], modifier = Modifier.weight(1f), size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold, tracking = .7f)
-                AtelierStamp("\${tierApps.size} apps")
+            Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Canvas(Modifier.size(34.dp)) {
+                    drawArc(c.surface2, 0f, 360f, false, style = Stroke(3.dp.toPx()))
+                    drawArc(c.accent, spinnerRotation, 105f, false, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                }
+                Spacer(Modifier.height(10.dp))
+                AText("Loading installed apps…", size = 10, color = c.muted)
             }
-            AText(tierNotes[tier], size = 10, color = c.muted)
-            if (tierApps.isEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                AText("No apps in this tier.", size = 10, color = c.muted)
-            } else {
-                Spacer(Modifier.height(9.dp))
-                tierApps.chunked(4).forEach { group ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        group.forEach { app ->
-                            Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
-                                    .background(c.surface2).padding(vertical = 9.dp, horizontal = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                VigilAppIcon(app.pkg, app.label)
-                                Spacer(Modifier.height(5.dp))
-                                AText(app.label, size = 8, color = c.ink2, maxLines = 2, align = TextAlign.Center)
-                                if (app.pkg == "com.google.android.youtube") {
-                                    AText("LOCKED", size = 7, color = c.crimson, family = Technical, weight = FontWeight.Bold)
+        }
+    } else {
+        for (tier in 0..3) {
+            val tierApps = apps.filter { it.tier == tier }
+            AtelierCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AText(tierNames[tier], modifier = Modifier.weight(1f), size = 10, color = c.accent, family = Technical, weight = FontWeight.Bold, tracking = .7f)
+                    AtelierStamp("\${tierApps.size} apps")
+                }
+                AText(tierNotes[tier], size = 10, color = c.muted)
+                if (tierApps.isEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    AText("No apps in this tier.", size = 10, color = c.muted)
+                } else {
+                    Spacer(Modifier.height(9.dp))
+                    tierApps.chunked(4).forEach { group ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            group.forEach { app ->
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
+                                        .background(c.surface2).padding(vertical = 9.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    VigilAppIcon(app.pkg, app.label)
+                                    Spacer(Modifier.height(5.dp))
+                                    AText(app.label, size = 8, color = c.ink2, maxLines = 2, align = TextAlign.Center)
+                                    if (app.pkg == "com.google.android.youtube") {
+                                        AText("LOCKED", size = 7, color = c.crimson, family = Technical, weight = FontWeight.Bold)
+                                    }
                                 }
                             }
+                            repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
+                        Spacer(Modifier.height(7.dp))
                     }
-                    Spacer(Modifier.height(7.dp))
                 }
             }
         }
