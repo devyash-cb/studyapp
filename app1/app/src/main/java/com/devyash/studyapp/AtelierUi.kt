@@ -690,6 +690,11 @@ private fun TodayTimerCard(activity: MainActivity) {
     var running by remember { mutableStateOf(FocusTimerStore.isRunning(activity)) }
     var remaining by remember { mutableLongStateOf(FocusTimerStore.remainingMs(activity).takeIf { it > 0L }
         ?: FocusTimerStore.durationMinutes(activity, phase) * 60_000L) }
+    val taskPrefs = activity.getSharedPreferences("vigil_today_timer_ui", 0)
+    var boundTaskId by remember { mutableStateOf(taskPrefs.getString("bound_task_id", "").orEmpty()) }
+    var pickerOpen by remember { mutableStateOf(false) }
+    val pendingTasks = PlannerStore.all(activity).filter { it.status != "completed" }
+    val boundTask = pendingTasks.firstOrNull { it.id == boundTaskId }
 
     LaunchedEffect(running, phase, refreshRevision) {
         while (running) {
@@ -751,10 +756,37 @@ private fun TodayTimerCard(activity: MainActivity) {
                 activity.refreshUi()
             })
         }
+        AtelierButton(
+            if (boundTask == null) "Select Bound Task" else "Bound Task · ${boundTask.title}",
+            modifier = Modifier.fillMaxWidth(), compact = true, onClick = { pickerOpen = true }
+        )
         AText("Cycle settings and additional focus modes are available in Focus.", size = 9, color = c.muted,
             modifier = Modifier.padding(top = 9.dp))
         AtelierButton("Open Focus controls", modifier = Modifier.fillMaxWidth(), compact = true,
             onClick = { activity.navigateTo("Focus") })
+    }
+    if (pickerOpen) {
+        AtelierDialog("Select Bound Task", onDismiss = { pickerOpen = false }) {
+            AText("Choose an unfinished planner task for this focus block.", size = 10, color = c.muted)
+            Spacer(Modifier.height(8.dp))
+            if (pendingTasks.isEmpty()) EmptyCard("No pending tasks", "Create a task in Plan before binding it to a focus block.")
+            else pendingTasks.forEach { task ->
+                AtelierButton(
+                    "${task.subject.ifBlank { "General" }} · ${task.title}",
+                    modifier = Modifier.fillMaxWidth(), compact = true, accent = task.id == boundTaskId,
+                    onClick = {
+                        boundTaskId = task.id
+                        taskPrefs.edit().putString("bound_task_id", task.id).apply()
+                        pickerOpen = false
+                        activity.refreshUi()
+                    }
+                )
+            }
+            AtelierButton("＋ Quick Add in Plan", modifier = Modifier.fillMaxWidth(), onClick = {
+                pickerOpen = false
+                activity.navigateTo("Planner")
+            })
+        }
     }
 }
 
