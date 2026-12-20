@@ -1094,7 +1094,7 @@ private fun TodayQueueCard(activity:MainActivity) {
     val allToday=remember(revision) { PlannerStore.all(activity).filter { it.plannedDate==today } }
     val pending=allToday.filter { it.status!="completed" }.sortedWith(
         compareByDescending<StudyTask>{it.priority}.thenByDescending{it.createdAt})
-    val done=allToday.filter { it.status=="completed" }.sortedByDescending { it.createdAt }
+    val done=allToday.filter { it.status=="completed" }.sortedByDescending { it.completedAt ?: it.createdAt }
     var shownPending=pending
     var shownDone=done
     if(!showAll&&allToday.size>7) {
@@ -1124,7 +1124,7 @@ private fun TodayQueueCard(activity:MainActivity) {
                         AText(task.loggedMinutes.toString()+"m logged / "+task.plannedMinutes+"m estimated · Priority "+task.priority,size=9,color=c.muted,family=Technical)
                     }
                     if(!completed) AtelierButton("Done",compact=true,accent=true,onClick={
-                        activity.updateTask(task.copy(status="completed"))
+                        activity.updateTask(task.copy(status="completed",completedAt=System.currentTimeMillis()))
                         StudyTopicStore.applyTaskCompletion(activity,task)
                         activity.refreshUi()
                     })
@@ -1138,6 +1138,7 @@ private fun TodayQueueCard(activity:MainActivity) {
                         })
                         AtelierButton("→ Backlog",modifier=Modifier.weight(1f),compact=true,onClick={
                             StudyBacklogStore.add(activity,task.title,"deferred",task.subject,task.chapter,task.notes)
+                            if(FocusTimerStore.snapshot(activity).boundTaskId==task.id)FocusTimerStore.bindTask(activity,null)
                             activity.removeTask(task.id)
                         })
                     }
@@ -1157,7 +1158,7 @@ private fun TodayQueueCard(activity:MainActivity) {
     deleteTask?.let { task ->
         ConfirmDialog(if(task.status=="completed")"Delete finished task?" else "Delete pending task?",
             "Permanently remove “"+task.title+"” from today's queue.","Delete",
-            onDismiss={deleteTask=null},onConfirm={activity.removeTask(task.id);deleteTask=null})
+            onDismiss={deleteTask=null},onConfirm={if(FocusTimerStore.snapshot(activity).boundTaskId==task.id)FocusTimerStore.bindTask(activity,null);activity.removeTask(task.id);deleteTask=null})
     }
 }
 
