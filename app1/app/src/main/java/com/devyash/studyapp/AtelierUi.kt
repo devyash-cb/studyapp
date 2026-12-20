@@ -699,6 +699,8 @@ private fun TodayTimerCard(activity: MainActivity) {
     var pickerSearch by remember { mutableStateOf("") }
     var pickerChapterSearch by remember { mutableStateOf("") }
     var pickerTopicSearch by remember { mutableStateOf("") }
+    var showChapterOptions by remember { mutableStateOf(false) }
+    var showTopicOptions by remember { mutableStateOf(false) }
     var pickerRevision by remember { mutableIntStateOf(0) }
     var pomoWork by remember { mutableStateOf(timer.config.pomoWork.toString()) }
     var pomoBreak by remember { mutableStateOf(timer.config.pomoBreak.toString()) }
@@ -883,39 +885,56 @@ private fun TodayTimerCard(activity: MainActivity) {
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
             listOf("All","Physics","Chemistry","Maths","General").forEach { subj ->
-                AtelierButton(subj,compact=true,accent=pickerSubject==subj,onClick={pickerSubject=subj;pickerChapter="All";pickerTopic="All";pickerRevision++})
+                AtelierButton(subj,compact=true,accent=pickerSubject==subj,onClick={
+                    pickerSubject=subj;pickerChapter="All";pickerTopic="All";showChapterOptions=false;showTopicOptions=false;pickerRevision++
+                })
             }
         }
         val pinPrefs=activity.getSharedPreferences("vigil_syllabus_pins",0)
         val pinnedChapters=pinPrefs.getStringSet("chapters",emptySet()).orEmpty()
-        AText("CHAPTERS · SEARCH & PIN",size=8,color=c.muted,family=Technical,weight=FontWeight.Bold)
-        if(pickerSubject=="All") AText("Select a subject first to unlock chapter filtering.",size=9,color=c.muted)
-        AtelierField(pickerChapterSearch,{pickerChapterSearch=it},"Search chapters")
-        chapters.filter{pickerSubject!="All"&&it.subject==pickerSubject&&(pickerChapterSearch.isBlank()||it.chapter.contains(pickerChapterSearch,true))}
-            .sortedWith(compareByDescending<SyllabusChapter>{it.id in pinnedChapters}.thenBy{it.classLevel}.thenBy{it.chapter})
-            .forEach { ch ->
-                Row(Modifier.fillMaxWidth().padding(vertical=2.dp).background(if(pickerChapter==ch.id)c.accentSoft else c.surface2,RoundedCornerShape(9.dp))
-                    .clickable{pickerChapter=ch.id;pickerTopic="All";pickerRevision++}.padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)){AText("Class "+(if(ch.classLevel==0)11 else ch.classLevel)+" · "+ch.subject,size=8,color=c.muted);AText(ch.chapter,size=10,color=c.ink,weight=FontWeight.SemiBold)}
-                    AText(if(ch.id in pinnedChapters)"★" else "☆",size=15,color=c.accent,modifier=Modifier.clickable{
-                        val next=pinnedChapters.toMutableSet().apply{if(ch.id in this)remove(ch.id)else add(ch.id)}
-                        pinPrefs.edit().putStringSet("chapters",next).apply();pickerRevision++
-                    }.padding(5.dp))
-                }
+        if(pickerSubject=="All") {
+            AtelierButton("Chapter filter · Select a subject first",modifier=Modifier.fillMaxWidth(),compact=true,disabled=true,onClick={})
+        } else {
+            val selectedChapter=chapters.firstOrNull{it.id==pickerChapter}
+            AtelierButton(if(selectedChapter==null)"Choose Chapter" else "Chapter · "+selectedChapter.chapter,
+                modifier=Modifier.fillMaxWidth(),compact=true,onClick={showChapterOptions=!showChapterOptions})
+            if(showChapterOptions) {
+                AText("CHAPTERS · SEARCH & PIN",size=8,color=c.muted,family=Technical,weight=FontWeight.Bold)
+                AtelierField(pickerChapterSearch,{pickerChapterSearch=it},"Search chapters")
+                chapters.filter{it.subject==pickerSubject&&(pickerChapterSearch.isBlank()||it.chapter.contains(pickerChapterSearch,true))}
+                    .sortedWith(compareByDescending<SyllabusChapter>{it.id in pinnedChapters}.thenBy{it.classLevel}.thenBy{it.chapter})
+                    .forEach { ch ->
+                        Row(Modifier.fillMaxWidth().padding(vertical=2.dp).background(if(pickerChapter==ch.id)c.accentSoft else c.surface2,RoundedCornerShape(9.dp))
+                            .clickable{pickerChapter=ch.id;pickerTopic="All";showChapterOptions=false;showTopicOptions=false;pickerRevision++}
+                            .padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)){AText("Class "+(if(ch.classLevel==0)11 else ch.classLevel)+" · "+ch.subject,size=8,color=c.muted);AText(ch.chapter,size=10,color=c.ink,weight=FontWeight.SemiBold)}
+                            AText(if(ch.id in pinnedChapters)"★" else "☆",size=15,color=c.accent,modifier=Modifier.clickable{
+                                val next=pinnedChapters.toMutableSet().apply{if(ch.id in this)remove(ch.id)else add(ch.id)}
+                                pinPrefs.edit().putStringSet("chapters",next).apply();pickerRevision++
+                            }.padding(5.dp))
+                        }
+                    }
             }
+        }
         if(pickerChapter!="All") {
             val pinnedTopics=pinPrefs.getStringSet("topics",emptySet()).orEmpty()
-            AText("TOPICS · SEARCH & PIN",size=8,color=c.muted,family=Technical,weight=FontWeight.Bold,modifier=Modifier.padding(top=8.dp))
-            AtelierField(pickerTopicSearch,{pickerTopicSearch=it},"Search topics")
-            topics.filter{it.chapterId==pickerChapter&&(pickerTopicSearch.isBlank()||it.title.contains(pickerTopicSearch,true))}.sortedWith(compareByDescending<StudyTopic>{it.id in pinnedTopics}.thenBy{it.title}).forEach { topic ->
-                Row(Modifier.fillMaxWidth().padding(vertical=2.dp).background(if(pickerTopic==topic.id)c.accentSoft else c.surface2,RoundedCornerShape(9.dp))
-                    .clickable{pickerTopic=topic.id;pickerRevision++}.padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)){AText(topic.title,size=10,color=c.ink);if(topic.lectureDone)AText("Lecture complete",size=8,color=c.sage)}
-                    AText(if(topic.id in pinnedTopics)"★" else "☆",size=14,color=c.accent,modifier=Modifier.clickable{
-                        val next=pinnedTopics.toMutableSet().apply{if(topic.id in this)remove(topic.id)else add(topic.id)}
-                        pinPrefs.edit().putStringSet("topics",next).apply();pickerRevision++
-                    }.padding(5.dp))
-                }
+            val selectedTopic=topics.firstOrNull{it.id==pickerTopic}
+            AtelierButton(if(selectedTopic==null)"All topics · Choose a sub-topic" else "Topic · "+selectedTopic.title,
+                modifier=Modifier.fillMaxWidth(),compact=true,onClick={showTopicOptions=!showTopicOptions})
+            if(showTopicOptions) {
+                AText("TOPICS · SEARCH & PIN",size=8,color=c.muted,family=Technical,weight=FontWeight.Bold)
+                AtelierField(pickerTopicSearch,{pickerTopicSearch=it},"Search topics")
+                topics.filter{it.chapterId==pickerChapter&&(pickerTopicSearch.isBlank()||it.title.contains(pickerTopicSearch,true))}
+                    .sortedWith(compareByDescending<StudyTopic>{it.id in pinnedTopics}.thenBy{it.title}).forEach { topic ->
+                        Row(Modifier.fillMaxWidth().padding(vertical=2.dp).background(if(pickerTopic==topic.id)c.accentSoft else c.surface2,RoundedCornerShape(9.dp))
+                            .clickable{pickerTopic=topic.id;showTopicOptions=false;pickerRevision++}.padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)){AText(topic.title,size=10,color=c.ink);if(topic.lectureDone)AText("Lecture complete",size=8,color=c.sage)}
+                            AText(if(topic.id in pinnedTopics)"★" else "☆",size=14,color=c.accent,modifier=Modifier.clickable{
+                                val next=pinnedTopics.toMutableSet().apply{if(topic.id in this)remove(topic.id)else add(topic.id)}
+                                pinPrefs.edit().putStringSet("topics",next).apply();pickerRevision++
+                            }.padding(5.dp))
+                        }
+                    }
             }
         }
         AtelierField(pickerSearch,{pickerSearch=it},"Search pending tasks")
