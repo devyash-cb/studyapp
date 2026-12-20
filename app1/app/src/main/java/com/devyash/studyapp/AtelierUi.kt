@@ -1344,6 +1344,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     var topicSearch by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var deleteChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
+    var deleteTopic by remember { mutableStateOf<StudyTopic?>(null) }
     fun createTaskFor(ch:SyllabusChapter,tp:String="All") {
         activity.getSharedPreferences("vigil_today_quick_add",0).edit().putString("subject",ch.subject)
             .putString("chapterId",ch.id).putString("topicId",tp).apply()
@@ -1449,7 +1450,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                     })
                     AtelierButton("＋ Task",compact=true,onClick={createTaskFor(active,item.id)})
                     AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{
-                        StudyTopicStore.remove(activity,item.id);revision++;activity.refreshUi()
+                        deleteTopic=item
                     }.padding(6.dp))
                 }
             }
@@ -1462,6 +1463,12 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                 StudyTopicStore.removeChapter(activity,item.id)
                 StudyPlanningStore.removeChapter(activity,item.id)
                 selected="";deleteChapter=null;revision++;activity.refreshUi()
+            })
+    }
+    deleteTopic?.let { item ->
+        ConfirmDialog("Delete sub-topic?", "Remove "+item.title+" from "+item.chapter+". Linked tasks retain their saved details.",
+            "Delete",onDismiss={deleteTopic=null},onConfirm={
+                StudyTopicStore.remove(activity,item.id);deleteTopic=null;revision++;activity.refreshUi()
             })
     }
     if(error.isNotBlank())AText(error,size=10,color=c.crimson)
