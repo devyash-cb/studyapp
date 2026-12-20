@@ -108,10 +108,10 @@ class BrowserActivity : SingleWindowActivity() {
             document.querySelectorAll('a[href*="/shorts/"], ytd-reel-shelf-renderer, ytd-rich-shelf-renderer[is-shorts]').forEach(e => e.remove());
             document.querySelectorAll('ytd-video-renderer, ytd-rich-item-renderer, ytd-compact-video-renderer').forEach(card => {
               const title = (card.innerText || '').slice(0, 1200);
-              if (!allow.test(title) || (deny.test(title) && !allow.test(title))) card.style.display = 'none';
+              if (deny.test(title) || !allow.test(title)) card.style.display = 'none';
             });
             const title = document.querySelector('h1.ytd-watch-metadata')?.innerText || '';
-            if (!allow.test(title) || (deny.test(title) && !allow.test(title))) {
+            if (deny.test(title) || !allow.test(title)) {
               document.body.innerHTML = '<main style="font:16px sans-serif;padding:28px;text-align:center">This video does not match the educational viewing rules. Return to your study browser.</main>';
             }
           };
