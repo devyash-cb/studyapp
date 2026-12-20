@@ -1321,13 +1321,13 @@ private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit
     Spacer(Modifier.height(9.dp))
     when(tab) {
         "Today’s Plan" -> PlannerTasksPanel(activity,onAdd,onImport,onMarks,onDelete)
-        "Chapters & Topics" -> ChapterTopicsScreen(activity)
+        "Chapters & Topics" -> ChapterTopicsScreen(activity,onAdd)
         else -> BacklogHub(activity)
     }
 }
 
 @Composable
-private fun ChapterTopicsScreen(activity:MainActivity) {
+private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     val c=LocalAtelier.current
     var subject by remember { mutableStateOf("") }
     var chapter by remember { mutableStateOf("") }
@@ -1343,6 +1343,12 @@ private fun ChapterTopicsScreen(activity:MainActivity) {
     var search by remember { mutableStateOf("") }
     var topicSearch by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var deleteChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
+    fun createTaskFor(ch:SyllabusChapter,tp:String="All") {
+        activity.getSharedPreferences("vigil_today_quick_add",0).edit().putString("subject",ch.subject)
+            .putString("chapterId",ch.id).putString("topicId",tp).apply()
+        onAdd()
+    }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }
         seedReady=true
@@ -1410,8 +1416,12 @@ private fun ChapterTopicsScreen(activity:MainActivity) {
                 Box(Modifier.fillMaxWidth(if(items.isEmpty())0f else mastered.toFloat()/items.size).fillMaxHeight()
                     .background(c.sage,RoundedCornerShape(8.dp)))
             }
-            AtelierButton(if(active?.id==item.id)"Selected chapter" else "Open topics",modifier=Modifier.fillMaxWidth(),compact=true,
-                onClick={selected=item.id})
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                AtelierButton(if(active?.id==item.id)"Topics" else "Open topics",modifier=Modifier.weight(1f),compact=true,
+                    onClick={selected=item.id})
+                AtelierButton("＋ Task",modifier=Modifier.weight(1f),compact=true,onClick={createTaskFor(item)})
+                AtelierButton("Delete",modifier=Modifier.weight(1f),compact=true,onClick={deleteChapter=item})
+            }
         }
     }
     if(active!=null) {
@@ -1437,6 +1447,7 @@ private fun ChapterTopicsScreen(activity:MainActivity) {
                     AtelierButton(item.status,compact=true,accent=item.status=="Mastered",onClick={
                         StudyTopicStore.cycle(activity,item.id);revision++;activity.refreshUi()
                     })
+                    AtelierButton("＋ Task",compact=true,onClick={createTaskFor(active,item.id)})
                     AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{
                         StudyTopicStore.remove(activity,item.id);revision++;activity.refreshUi()
                     }.padding(6.dp))
@@ -1444,6 +1455,14 @@ private fun ChapterTopicsScreen(activity:MainActivity) {
             }
             if(linked.isEmpty())EmptyCard("No topics yet","Add the first topic for this chapter.")
         }
+    }
+    deleteChapter?.let { item ->
+        ConfirmDialog("Delete chapter?", "Remove "+item.chapter+" and all its topics from "+item.subject+". Existing tasks keep their saved chapter text.",
+            "Delete",onDismiss={deleteChapter=null},onConfirm={
+                StudyTopicStore.removeChapter(activity,item.id)
+                StudyPlanningStore.removeChapter(activity,item.id)
+                selected="";deleteChapter=null;revision++;activity.refreshUi()
+            })
     }
     if(error.isNotBlank())AText(error,size=10,color=c.crimson)
     Spacer(Modifier.height(8.dp))
