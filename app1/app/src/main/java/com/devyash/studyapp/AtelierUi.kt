@@ -837,8 +837,15 @@ private fun TodayTimerCard(activity: MainActivity) {
                 timer=FocusTimerStore.configure(activity,config=cfg);activity.showNotice("Timer settings saved.")
             })
             Row(Modifier.fillMaxWidth().padding(top=8.dp).background(c.surface2,RoundedCornerShape(12.dp))
-                .clickable{FocusTimerStore.setExtendedShield(activity,!timer.extendedShieldLock);timer=FocusTimerStore.snapshot(activity)}
-                .padding(11.dp),verticalAlignment=Alignment.CenterVertically) {
+                .clickable{
+                    if(!timer.extendedShieldLock&&!activity.trackingEnabled()) {
+                        activity.showNotice("Enable Accessibility first so Extended Shield can block other apps.")
+                        activity.openAccessibilitySettings()
+                    } else {
+                        FocusTimerStore.setExtendedShield(activity,!timer.extendedShieldLock)
+                        timer=FocusTimerStore.snapshot(activity)
+                    }
+                }.padding(11.dp),verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)){AText("Extended Shield Lock",size=11,color=c.ink,weight=FontWeight.SemiBold);AText("Block non-essential apps and lock Vigil to the timer until a break.",size=9,color=c.muted)}
                 AtelierStamp(if(timer.extendedShieldLock)"ON" else "OFF",if(timer.extendedShieldLock)"crimson" else "neutral")
             }
@@ -894,8 +901,9 @@ private fun TodayTimerCard(activity: MainActivity) {
         val pinPrefs=activity.getSharedPreferences("vigil_syllabus_pins",0)
         val pinnedChapters=pinPrefs.getStringSet("chapters",emptySet()).orEmpty()
         AText("CHAPTERS · SEARCH & PIN",size=8,color=c.muted,family=Technical,weight=FontWeight.Bold)
+        if(pickerSubject=="All") AText("Select a subject first to unlock chapter filtering.",size=9,color=c.muted)
         AtelierField(pickerChapterSearch,{pickerChapterSearch=it},"Search chapters")
-        chapters.filter{(pickerSubject=="All"||it.subject==pickerSubject)&&(pickerChapterSearch.isBlank()||it.chapter.contains(pickerChapterSearch,true))}
+        chapters.filter{pickerSubject!="All"&&it.subject==pickerSubject&&(pickerChapterSearch.isBlank()||it.chapter.contains(pickerChapterSearch,true))}
             .sortedWith(compareByDescending<SyllabusChapter>{it.id in pinnedChapters}.thenBy{it.classLevel}.thenBy{it.chapter})
             .forEach { ch ->
                 Row(Modifier.fillMaxWidth().padding(vertical=2.dp).background(if(pickerChapter==ch.id)c.accentSoft else c.surface2,RoundedCornerShape(9.dp))
@@ -2385,6 +2393,10 @@ private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSa
     var priority by remember { mutableStateOf("2") }
     var notes by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        activity.getSharedPreferences("vigil_today_quick_add",0).edit()
+            .remove("subject").remove("chapterId").remove("topicId").apply()
+    }
     AtelierDialog("New study task", onDismiss) {
         AText("A task should be specific enough to begin.", size = 11, color = c.muted)
         Spacer(Modifier.height(10.dp))
@@ -2415,7 +2427,10 @@ private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSa
         AText("TASK TYPE · SYLLABUS COMPLETION RULE",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
             listOf("practice","revision","lecture","chapter_mastery","test","general").forEach { value ->
-                AtelierButton(value.replace('_',' '),compact=true,accent=taskType==value,onClick={taskType=value})
+                AtelierButton(value.replace('_',' '),compact=true,accent=taskType==value,onClick={
+                    taskType=value
+                    category=when(value){"practice"->"question_practice";"revision"->"revision";"lecture"->"lecture";"test"->"test";else->"other"}
+                })
             }
         }
         AText(when(taskType) {
