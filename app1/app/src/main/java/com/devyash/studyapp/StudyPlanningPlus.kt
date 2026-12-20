@@ -43,6 +43,18 @@ object StudyPlanningStore {
     private fun p(c:Context)=c.getSharedPreferences(PREF,0)
     private fun read(c:Context,key:String):JSONArray=runCatching { JSONArray(p(c).getString(key,"[]")) }.getOrDefault(JSONArray())
     private fun write(c:Context,key:String,a:JSONArray)=p(c).edit().putString(key,a.toString()).apply()
+    private fun shiftDate(value:String,days:Int):String {
+        val parsed=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply{isLenient=false}.parse(value) ?: Date()
+        val cal=Calendar.getInstance().apply{time=parsed;add(Calendar.DAY_OF_MONTH,days)}
+        return SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(cal.time)
+    }
+    fun today(c:Context):String {
+        val cal=Calendar.getInstance()
+        val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
+        val boundary=VigilSettingsStore.dayConcludeMinute(c)
+        val raw=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(cal.time)
+        return if(boundary<6*60 && minute<boundary) shiftDate(raw,-1) else raw
+    }
     fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(Date())
     private fun validDate(s:String)=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply{isLenient=false}.parse(s)!=null }.getOrDefault(false) && s.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))
     fun chapters(c:Context):List<SyllabusChapter>{ val a=read(c,"chapters"); return (0 until a.length()).mapNotNull { i->a.optJSONObject(i)?.let{o->SyllabusChapter(o.optString("id"),o.optString("subject"),o.optString("chapter"),o.optString("status","Not started"),if(o.isNull("weightage"))null else o.optDouble("weightage"),o.optInt("classLevel",0))} } }
@@ -81,7 +93,33 @@ object StudyPlanningStore {
         return blocks.any{it.day==day&&start>=it.start&&start+duration<=it.end}
     }
     fun rollovers(c:Context):List<BacklogMove>{val a=read(c,"rollovers");return (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->BacklogMove(o.optString("title"),o.optString("from"),o.optString("to"),o.optLong("at"))}}.sortedByDescending{it.movedAt}}
-    fun rollover(c:Context){val today=today();if(p(c).getString("last_rollover","")==today)return;val tasks=PlannerStore.all(c);val due=tasks.filter{it.status!="completed"&&validDate(it.plannedDate)&&it.plannedDate<today};if(due.isNotEmpty()){StudyEventLedger.record(c,"backlog_rollover",JSONObject().put("count",due.size).put("logicalDate",today));val h=JSONArray();(rollovers(c).take(400).reversed()+due.map{BacklogMove(it.title,it.plannedDate,today,System.currentTimeMillis())}).forEach{h.put(JSONObject().put("title",it.title).put("from",it.fromDate).put("to",it.toDate).put("at",it.movedAt))};write(c,"rollovers",h);val ids=due.map{it.id}.toSet();PlannerStore.save(c,tasks.map{if(it.id in ids)it.copy(plannedDate=today,plannedStartMinute=null)else it})};p(c).edit().putString("last_rollover",today).apply()}
+    fun rollover(c:Context) {
+        val logicalToday=today(c)
+        val boundary=VigilSettingsStore.dayConcludeMinute(c)
+        val cal=Calendar.getInstance()
+        val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
+        val sourceDate=if(boundary<6*60 && minute>=boundary) shiftDate(logicalToday,-1) else logicalToday
+        val targetDate=shiftDate(sourceDate,1)
+        val state=p(c)
+        if(state.getString("last_rollover_target","")==targetDate)return
+        val tasks=PlannerStore.all(c)
+        val processed=runCatching { JSONArray(state.getString("rolled_task_ids","[]")) }.getOrDefault(JSONArray())
+        val processedIds=(0 until processed.length()).mapNotNull{processed.optString(it).takeIf(String::isNotBlank)}.toMutableSet()
+        val due=tasks.filter{it.status!="completed" && it.plannedDate==sourceDate && it.id !in processedIds}
+        if(due.isNotEmpty()) {
+            StudyEventLedger.record(c,"backlog_rollover",JSONObject().put("count",due.size).put("logicalDate",sourceDate))
+            val history=JSONArray()
+            (rollovers(c).take(400).reversed()+due.map{BacklogMove(it.title,it.plannedDate,targetDate,System.currentTimeMillis())})
+                .forEach{history.put(JSONObject().put("title",it.title).put("from",it.fromDate).put("to",it.toDate).put("at",it.movedAt))}
+            write(c,"rollovers",history)
+            val copies=due.map{it.copy(id=UUID.randomUUID().toString(),plannedDate=targetDate,plannedStartMinute=null,status="pending",completedAt=null,loggedMinutes=0,createdAt=System.currentTimeMillis())}
+            PlannerStore.save(c,tasks+copies)
+            processedIds.addAll(due.map{it.id})
+            val packed=JSONArray();processedIds.takeLast(2000).forEach{packed.put(it)}
+            state.edit().putString("rolled_task_ids",packed.toString()).apply()
+        }
+        state.edit().putString("last_rollover_target",targetDate).apply()
+    }
     fun reminders(c:Context)=p(c).getBoolean("reminders",false)
     fun setReminders(c:Context,v:Boolean)=p(c).edit().putBoolean("reminders",v).apply()
 }
