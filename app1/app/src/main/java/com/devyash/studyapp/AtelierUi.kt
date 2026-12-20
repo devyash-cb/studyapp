@@ -748,6 +748,9 @@ private fun TodayTimerCard(activity: MainActivity) {
     var sessionEdit by remember { mutableStateOf<FocusSessionRecord?>(null) }
     var sessionTitle by remember { mutableStateOf("") }
     var sessionSpecification by remember { mutableStateOf("") }
+    var sessionSubject by remember { mutableStateOf("General") }
+    var sessionChapter by remember { mutableStateOf("General") }
+    var sessionTopic by remember { mutableStateOf("General") }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }
@@ -1061,9 +1064,12 @@ private fun TodayTimerCard(activity: MainActivity) {
             Spacer(Modifier.height(8.dp))
             AtelierField(sessionTitle,{sessionTitle=it},"Recorded session name")
             Spacer(Modifier.height(7.dp))
+            AtelierField(sessionSubject,{sessionSubject=it},"Subject · General by default")
+            AtelierField(sessionChapter,{sessionChapter=it},"Chapter · General by default")
+            AtelierField(sessionTopic,{sessionTopic=it},"Topic · General by default")
             AtelierField(sessionSpecification,{sessionSpecification=it},"What did you study? (optional)",singleLine=false)
             AtelierButton("Save session details",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
-                FocusTimerStore.updateSessionDetails(activity,record.id,sessionTitle,sessionSpecification)
+                FocusTimerStore.updateSessionDetails(activity,record.id,sessionTitle,sessionSpecification,sessionSubject,sessionChapter,sessionTopic)
                 sessionEdit=null;activity.refreshUi()
             })
             AtelierButton("Skip",modifier=Modifier.fillMaxWidth(),compact=true,onClick={sessionEdit=null})
@@ -2699,6 +2705,9 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
         AtelierButton(chosenChapter?.chapter ?: "Choose chapter",modifier=Modifier.fillMaxWidth(),compact=true,onClick={chapterPickerOpen=true})
         if(chapterPickerOpen) AtelierDialog("Choose chapter",onDismiss={chapterPickerOpen=false}) {
             AtelierField(chapterSearch,{chapterSearch=it},"Search chapters")
+            AtelierButton("General / no syllabus chapter",modifier=Modifier.fillMaxWidth(),compact=true,accent=selectedChapterId.isBlank(),onClick={
+                selectedChapterId="";selectedTopicId="";chapter="General";chapterPickerOpen=false
+            })
             syllabusChapters.filter { chapterSearch.isBlank() || it.chapter.contains(chapterSearch,true) }.forEach { item ->
                 AtelierButton(item.chapter,modifier=Modifier.fillMaxWidth(),compact=true,accent=selectedChapterId==item.id,onClick={
                     selectedChapterId=item.id;chapter=item.chapter;selectedTopicId="";chapterPickerOpen=false;chapterSearch=""
@@ -2710,6 +2719,9 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
             AtelierButton(syllabusTopics.firstOrNull{it.id==selectedTopicId}?.title ?: "Choose topic",modifier=Modifier.fillMaxWidth(),compact=true,onClick={topicPickerOpen=true})
             if(topicPickerOpen) AtelierDialog("Choose topic",onDismiss={topicPickerOpen=false}) {
                 AtelierField(topicSearch,{topicSearch=it},"Search topics")
+                AtelierButton("General / no specific topic",modifier=Modifier.fillMaxWidth(),compact=true,accent=selectedTopicId.isBlank(),onClick={
+                    selectedTopicId="";topicPickerOpen=false
+                })
                 syllabusTopics.filter { topicSearch.isBlank() || it.title.contains(topicSearch,true) }.forEach { item ->
                     AtelierButton(item.title,modifier=Modifier.fillMaxWidth(),compact=true,accent=selectedTopicId==item.id,onClick={selectedTopicId=item.id;topicPickerOpen=false;topicSearch=""})
                 }
@@ -2770,7 +2782,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                     if (task == null) PlannerStore.newTask(title, subject, chosenChapter?.chapter ?: chapter, category, date, mins, prio, notes, chosenChapter?.id, chosenTopic?.id, taskType)
                     else task.copy(title=title.trim().take(120),subject=subject.trim().take(60),chapter=chosenChapter?.chapter ?: chapter,
                         category=category,plannedDate=date,plannedMinutes=mins,priority=prio,notes=notes.trim().take(1000),
-                        chapterId=chosenChapter?.id ?: task.chapterId,topicId=chosenTopic?.id ?: task.topicId,taskType=taskType)
+                        chapterId=chosenChapter?.id,topicId=chosenTopic?.id,taskType=taskType)
                 )
             }
         })
