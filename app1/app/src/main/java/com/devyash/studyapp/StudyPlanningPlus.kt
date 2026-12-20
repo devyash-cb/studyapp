@@ -98,7 +98,8 @@ object StudyPlanningStore {
         val boundary=VigilSettingsStore.dayConcludeMinute(c)
         val cal=Calendar.getInstance()
         val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
-        val sourceDate=if(boundary<6*60 && minute>=boundary) shiftDate(logicalToday,-1) else logicalToday
+        if(minute<boundary)return
+        val sourceDate=if(boundary<6*60) shiftDate(logicalToday,-1) else logicalToday
         val targetDate=shiftDate(sourceDate,1)
         val state=p(c)
         if(state.getString("last_rollover_target","")==targetDate)return
