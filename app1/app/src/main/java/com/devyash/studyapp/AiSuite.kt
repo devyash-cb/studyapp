@@ -22,6 +22,14 @@ object AiContextBuilder {
             syllabus.put(JSONObject().put("subject", item.subject).put("chapter", item.chapter)
                 .put("status", item.status).put("weightagePercent", item.weightage ?: JSONObject.NULL))
         }
+        val topicProgress = JSONArray()
+        StudyTopicStore.all(context).forEach { topic ->
+            topicProgress.put(JSONObject().put("subject",topic.subject).put("chapter",topic.chapter).put("topic",topic.title)
+                .put("overallStatus",topic.status).put("progress",JSONObject()
+                    .put("lecture",topic.lectureStatus).put("notes",topic.notesStatus).put("practice",topic.practiceStatus)
+                    .put("chapter_test",topic.chapterTestStatus).put("revision",topic.revisionStatus).put("mastery",topic.masteryStatus))
+                .put("backlogParts",JSONArray(topic.backlogParts.toList())))
+        }
         val exams = JSONArray()
         StudyPlanningStore.exams(context).forEach { item ->
             exams.put(JSONObject().put("title", item.title).put("date", item.date).put("note", item.note))
@@ -48,7 +56,8 @@ object AiContextBuilder {
         }
         return JSONObject().put("feature", feature.name)
             .put("today", SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()))
-            .put("tasks", tasks).put("recordedSessions", recordedSessions).put("syllabus", syllabus).put("exams", exams)
+            .put("tasks", tasks).put("recordedSessions", recordedSessions).put("syllabus", syllabus)
+            .put("topicProgress",topicProgress).put("exams", exams)
             .put("weeklyAvailability", availability).put("backlogRolloverHistory", JSONArray().also { history ->
                 StudyPlanningStore.rollovers(context).take(30).forEach { move -> history.put(JSONObject()
                     .put("title", move.title).put("fromDate", move.fromDate).put("toDate", move.toDate)) }
