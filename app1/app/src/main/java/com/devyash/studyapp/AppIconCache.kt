@@ -39,6 +39,6 @@ object AppIconCache {
 
     private fun cacheFile(context: Context, packageName: String): File {
         val safe = packageName.replace(Regex("[^A-Za-z0-9_.-]"), "_")
-        return File(File(context.cacheDir, "app-icons"), "$safe.png")
+        return File(File(context.filesDir, "app-icons"), "$safe.png")
     }
 }
