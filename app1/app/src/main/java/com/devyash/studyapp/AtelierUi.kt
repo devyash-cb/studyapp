@@ -1053,6 +1053,9 @@ private fun TodayTimerCard(activity: MainActivity) {
                 sessionEdit=saved
                 sessionTitle=saved.displayName
                 sessionSpecification=saved.specification
+                sessionSubject=saved.subject.ifBlank{"General"}
+                sessionChapter=saved.chapter.ifBlank{"General"}
+                sessionTopic=saved.topic.ifBlank{"General"}
             }
             confirmAction="";timer=FocusTimerStore.snapshot(activity);activity.refreshUi()
         })
