@@ -1520,7 +1520,7 @@ private fun PlannerTasksPanel(
         visibleTasks.groupBy { it.category }.forEach { (category, grouped) ->
             SectionTitle(labels[category] ?: category.replace('_', ' ').uppercase(), "${grouped.size} task${if (grouped.size == 1) "" else "s"}")
             grouped.forEach { task ->
-                TaskCard(task, onStatus = {
+                TaskCard(activity, task, onStatus = {
                     if (horizon == "Past") {
                         activity.showNotice("Past task history is read-only. Move unfinished work to Today first.")
                     } else {
@@ -1669,8 +1669,9 @@ private fun ScheduleProtectionCard(activity: MainActivity) {
 }
 
 @Composable
-private fun TaskCard(task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit, onDelete: () -> Unit) {
+private fun TaskCard(activity:MainActivity,task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit, onDelete: () -> Unit) {
     val c = LocalAtelier.current
+    val topicName=StudyTopicStore.all(activity).firstOrNull{it.id==task.topicId}?.title.orEmpty()
     AtelierCard(compact = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -1682,7 +1683,7 @@ private fun TaskCard(task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit,
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 AText(task.title, size = 14, color = c.ink, weight = FontWeight.SemiBold)
-                val context = listOf(task.subject, task.chapter).filter { it.isNotBlank() }.joinToString(" · ")
+                val context = listOf(task.subject, task.chapter, topicName).filter { it.isNotBlank() }.joinToString(" · ")
                 if (context.isNotBlank()) AText(context, size = 10, color = c.muted)
             }
             AtelierStamp(when (task.status) { "completed" -> "Done"; "in_progress" -> "In progress"; else -> "Pending" }, when (task.status) { "completed" -> "sage"; "in_progress" -> "ochre"; else -> "neutral" })
