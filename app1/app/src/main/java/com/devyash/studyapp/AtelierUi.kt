@@ -1107,7 +1107,11 @@ private fun TodayQueueCard(activity:MainActivity) {
     SectionTitle("TODAY'S QUEUE",pending.size.toString()+" pending · "+done.size+" completed")
     if(allToday.isEmpty()) {
         EmptyCard("No tasks scheduled for today","Add tasks in Plan. They will appear here automatically.")
-        AtelierButton("＋ Quick Add Task",modifier=Modifier.fillMaxWidth(),accent=true,onClick={activity.navigateTo("Planner")})
+        AtelierButton("＋ Quick Add Task",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+            activity.getSharedPreferences("vigil_today_quick_add",0).edit().putString("subject","All")
+                .putString("chapterId","All").putString("topicId","All").putBoolean("open",true).apply()
+            activity.navigateTo("Planner")
+        })
     } else {
         (shownPending+shownDone).forEach { task ->
             val completed=task.status=="completed"
@@ -1144,7 +1148,11 @@ private fun TodayQueueCard(activity:MainActivity) {
         }
         if(allToday.size>7) AtelierButton(if(showAll)"Show Compact Top 7" else "Show All "+allToday.size+" Today Tasks",
             modifier=Modifier.fillMaxWidth(),compact=true,onClick={showAll=!showAll})
-        AtelierButton("＋ Quick Add Task",modifier=Modifier.fillMaxWidth(),compact=true,onClick={activity.navigateTo("Planner")})
+        AtelierButton("＋ Quick Add Task",modifier=Modifier.fillMaxWidth(),compact=true,onClick={
+            activity.getSharedPreferences("vigil_today_quick_add",0).edit().putString("subject","All")
+                .putString("chapterId","All").putString("topicId","All").putBoolean("open",true).apply()
+            activity.navigateTo("Planner")
+        })
     }
     deleteTask?.let { task ->
         ConfirmDialog(if(task.status=="completed")"Delete finished task?" else "Delete pending task?",
