@@ -265,10 +265,11 @@ object FocusTimerStore {
         val a=JSONArray(p(context).getString(SESSIONS,"[]"))
         (0 until a.length()).mapNotNull{a.optJSONObject(it)?.let(::parseSession)}.sortedByDescending{it.endedAt}.take(limit)
     }.getOrDefault(emptyList())
-    fun updateSessionDetails(context:Context,id:String,name:String,specification:String):Boolean {
+    fun updateSessionDetails(context:Context,id:String,name:String,specification:String,subject:String="General",chapter:String="General",topic:String="General"):Boolean {
         val sessions=recentSessions(context,500)
         val target=sessions.firstOrNull{it.id==id} ?: return false
-        val updated=target.copy(displayName=name.trim().take(100).ifBlank{target.displayName},specification=specification.trim().take(1200))
+        val updated=target.copy(displayName=name.trim().take(100).ifBlank{target.displayName},specification=specification.trim().take(1200),
+            subject=subject.trim().take(60).ifBlank{"General"},chapter=chapter.trim().take(100).ifBlank{"General"},topic=topic.trim().take(120).ifBlank{"General"})
         val array=JSONArray()
         sessions.map{if(it.id==id)updated else it}.sortedBy{it.endedAt}.forEach{array.put(sessionJson(it))}
         p(context).edit().putString(SESSIONS,array.toString()).apply()
