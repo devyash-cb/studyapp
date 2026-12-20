@@ -319,6 +319,7 @@ fun VigilAtelierApp(
     var themeOpen by remember { mutableStateOf(false) }
     var taskDialog by remember { mutableStateOf(false) }
     var marksTask by remember { mutableStateOf<StudyTask?>(null) }
+    var editingTask by remember { mutableStateOf<StudyTask?>(null) }
     var deleteTask by remember { mutableStateOf<StudyTask?>(null) }
     var dateDialog by remember { mutableStateOf(false) }
     var siteDialog by remember { mutableStateOf(false) }
@@ -378,7 +379,8 @@ fun VigilAtelierApp(
                         onAdd = { taskDialog = true },
                         onImport = { activity.importPlannerJson() },
                         onMarks = { marksTask = it },
-                        onDelete = { deleteTask = it }
+                        onDelete = { deleteTask = it },
+                        onEdit = { editingTask = it }
                     )
                     "Focus" -> FocusScreen(activity)
                     "Reports" -> ReportsScreen(activity)
@@ -411,10 +413,15 @@ fun VigilAtelierApp(
             onSelectTheme = { selected -> themeOpen = false; onSelectTheme(selected) }
         )
     }
-    if (taskDialog) TaskEditorDialog(
+    if (taskDialog || editingTask != null) TaskEditorDialog(
         activity = activity,
-        onDismiss = { taskDialog = false },
-        onSave = { activity.addTask(it); taskDialog = false }
+        task = editingTask,
+        onDismiss = { taskDialog = false; editingTask = null },
+        onSave = {
+            if (editingTask == null) activity.addTask(it) else activity.updateTask(it)
+            taskDialog = false
+            editingTask = null
+        }
     )
     marksTask?.let { task ->
         MarksDialog(task, onDismiss = { marksTask = null }, onSave = { score, maximum, correct, incorrect, skipped, duration ->
@@ -1372,7 +1379,7 @@ private fun TimelineEntry(title: String, duration: String, time: String, kind: S
 
 
 @Composable
-private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit,onMarks:(StudyTask)->Unit,onDelete:(StudyTask)->Unit) {
+private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit,onMarks:(StudyTask)->Unit,onDelete:(StudyTask)->Unit,onEdit:(StudyTask)->Unit) {
     val refreshRevision = LocalAtelierRevision.current
     ExamLockCard(activity)
     var tab by remember { mutableStateOf("Today’s Plan") }
@@ -1384,7 +1391,7 @@ private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit
     }
     Spacer(Modifier.height(9.dp))
     when(tab) {
-        "Today’s Plan" -> PlannerTasksPanel(activity,onAdd,onImport,onMarks,onDelete)
+        "Today’s Plan" -> PlannerTasksPanel(activity,onAdd,onImport,onMarks,onDelete,onEdit)
         "Chapters & Topics" -> ChapterTopicsScreen(activity,onAdd)
         else -> BacklogHub(activity)
     }
@@ -1546,7 +1553,8 @@ private fun PlannerTasksPanel(
     onAdd: () -> Unit,
     onImport: () -> Unit,
     onMarks: (StudyTask) -> Unit,
-    onDelete: (StudyTask) -> Unit
+    onDelete: (StudyTask) -> Unit,
+    onEdit: (StudyTask) -> Unit
 ) {
     val c = LocalAtelier.current
     val refreshRevision = LocalAtelierRevision.current
@@ -1619,9 +1627,12 @@ private fun PlannerTasksPanel(
                             completedAt = if (next == "completed") System.currentTimeMillis() else null))
                         if (next == "completed") StudyTopicStore.applyTaskCompletion(activity, task)
                     }
-                }, onMarks = { onMarks(task) }, onDelete = {
+                }, onMarks = { if (horizon == "Past") activity.showNotice("Past tasks are read-only.") else onMarks(task) }, onDelete = {
                     if (horizon == "Past") activity.showNotice("Past tasks cannot be deleted.")
                     else onDelete(task)
+                }, onEdit = {
+                    if (horizon == "Past") activity.showNotice("Past tasks cannot be edited.")
+                    else onEdit(task)
                 })
                 if (horizon != "Today" && task.status != "completed") {
                     AtelierButton("→ Move to Today", compact = true, onClick = {
