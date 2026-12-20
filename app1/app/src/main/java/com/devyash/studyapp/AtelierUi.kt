@@ -1469,7 +1469,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                 val lines=mutableListOf<String>()
                 for(i in 0 until chapters.length()) { val row=chapters.getJSONObject(i);lines.add("Chapter · "+row.optString("subject")+" · "+row.optString("chapter")+" → "+row.optString("status")) }
                 for(i in 0 until topics.length()) { val row=topics.getJSONObject(i);val progress=row.optJSONObject("progress")?:JSONObject();lines.add("Topic · "+row.optString("subject")+" · "+row.optString("chapter")+" / "+row.optString("topic")+" · "+progress.toString()) }
-                count to lines.take(30).joinToString("\\n")
+                count to lines.take(30).joinToString("\n")
             }.onSuccess{aiPreviewCount=it.first;aiPreviewSummary=it.second;error=""}.onFailure{error=it.message?:"Invalid syllabus JSON."}
             else runCatching{StudyTopicStore.applyCoachProgressJson(activity,aiJson)}
                 .onSuccess{count->aiJson="";aiPreviewCount=-1;aiPreviewSummary="";aiJsonOpen=false;revision++;activity.refreshUi();activity.showNotice("$count syllabus entries updated.")}
