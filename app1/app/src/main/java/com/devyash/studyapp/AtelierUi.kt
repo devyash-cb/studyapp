@@ -1204,82 +1204,83 @@ private fun TimerMiniMetric(label:String,value:String) {
 }
 
 @Composable
-private fun TodayQueueCard(activity:MainActivity) {
-    val c=LocalAtelier.current
-    val revision=LocalAtelierRevision.current
+@Composable
+private fun TodayQueueCard(activity: MainActivity) {
+    val revision = LocalAtelierRevision.current
     var showAll by remember { mutableStateOf(false) }
     var deleteTask by remember { mutableStateOf<StudyTask?>(null) }
-    val today=StudyPlanningStore.today()
-    val allToday=remember(revision) { PlannerStore.all(activity).filter { it.plannedDate==today } }
-    val pending=allToday.filter { it.status!="completed" }.sortedWith(
-        compareByDescending<StudyTask>{it.priority}.thenByDescending{it.createdAt})
-    val done=allToday.filter { it.status=="completed" }.sortedByDescending { it.completedAt ?: it.createdAt }
-    var shownPending=pending
-    var shownDone=done
-    if(!showAll&&allToday.size>7) {
-        var pCount=minOf(5,pending.size);var dCount=minOf(2,done.size)
-        var remaining=7-pCount-dCount
-        if(remaining>0){val extra=minOf(remaining,pending.size-pCount);pCount+=extra;remaining-=extra}
-        if(remaining>0)dCount+=minOf(remaining,done.size-dCount)
-        shownPending=pending.take(pCount);shownDone=done.take(dCount)
+    val today = StudyPlanningStore.today()
+    val allToday = remember(revision) { PlannerStore.all(activity).filter { it.plannedDate == today } }
+    val pending = allToday.filter { it.status != "completed" }.sortedWith(
+        compareByDescending<StudyTask> { it.priority }.thenByDescending { it.createdAt }
+    )
+    val done = allToday.filter { it.status == "completed" }.sortedByDescending { it.completedAt ?: it.createdAt }
+    var shownPending = pending
+    var shownDone = done
+    if (!showAll && allToday.size > 7) {
+        var pCount = minOf(5, pending.size)
+        var dCount = minOf(2, done.size)
+        var remaining = 7 - pCount - dCount
+        if (remaining > 0) { val extra = minOf(remaining, pending.size - pCount); pCount += extra; remaining -= extra }
+        if (remaining > 0) dCount += minOf(remaining, done.size - dCount)
+        shownPending = pending.take(pCount)
+        shownDone = done.take(dCount)
     }
-    SectionTitle("TODAY'S QUEUE",pending.size.toString()+" pending · "+done.size+" completed")
-    if(allToday.isEmpty()) {
-        EmptyCard("No tasks scheduled for today","Add tasks in Plan. They will appear here automatically.")
-        AtelierButton("＋ Quick Add Task",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
-            activity.getSharedPreferences("vigil_today_quick_add",0).edit().putString("subject","All")
-                .putString("chapterId","All").putString("topicId","All").putBoolean("open",true).apply()
+    SectionTitle("TODAY'S QUEUE", "${pending.size} pending · ${done.size} completed")
+    if (allToday.isEmpty()) {
+        EmptyCard("No tasks scheduled for today", "Add tasks in Plan. They will appear here automatically.")
+        AtelierButton("＋ Quick Add Task", modifier = Modifier.fillMaxWidth(), accent = true, onClick = {
+            activity.getSharedPreferences("vigil_today_quick_add", 0).edit()
+                .putString("subject", "All").putString("chapterId", "All")
+                .putString("topicId", "All").putBoolean("open", true).apply()
             activity.navigateTo("Planner")
         })
     } else {
-        (shownPending+shownDone).forEach { task ->
-            val completed=task.status=="completed"
-            val topicTitle=StudyTopicStore.all(activity).firstOrNull { it.id==task.topicId }?.title.orEmpty()
-            val priorityLabel=when(task.priority){3->"HIGH";2->"MEDIUM";else->"LOW"}
-            AtelierCard(compact=true) {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        AText(task.subject.ifBlank{"General"}+" · "+task.taskType.replace('_',' ').uppercase(),size=9,color=c.accent,weight=FontWeight.Bold)
-                        AText(task.title,size=14,color=if(completed)c.muted else c.ink,weight=FontWeight.SemiBold)
-                        AText(task.chapter+(if(topicTitle.isNotBlank())" › "+topicTitle else ""),size=10,color=c.muted)
-                        AText(task.loggedMinutes.toString()+"m logged / "+task.plannedMinutes+"m estimated · "+priorityLabel,size=10,color=c.muted,family=Technical)
+        (shownPending + shownDone).forEach { task ->
+            TaskCard(
+                activity = activity,
+                task = task,
+                onStatus = {
+                    val next = when (task.status) {
+                        "pending" -> "in_progress"
+                        "in_progress" -> "completed"
+                        else -> "pending"
                     }
-                    if(!completed) AtelierButton("Done",compact=true,accent=true,onClick={
-                        activity.updateTask(task.copy(status="completed",completedAt=System.currentTimeMillis()))
-                        StudyTopicStore.applyTaskCompletion(activity,task)
-                        activity.refreshUi()
-                    })
-                    else AtelierStamp("Finished","sage")
-                }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    if(!completed) {
-                        AtelierButton("▶ Focus",modifier=Modifier.weight(1f),compact=true,onClick={
-                            if(FocusTimerStore.snapshot(activity).active)activity.showNotice("Finish or pause the current focus session before switching tasks.")
-                            else {FocusTimerStore.bindTask(activity,task.id);FocusTimerStore.start(activity);activity.refreshUi()}
-                        })
-                        AtelierButton("→ Backlog",modifier=Modifier.weight(1f),compact=true,onClick={
-                            StudyBacklogStore.add(activity,task.title,"deferred",task.subject,task.chapter,task.notes)
-                            if(FocusTimerStore.snapshot(activity).boundTaskId==task.id)FocusTimerStore.bindTask(activity,null)
-                            activity.removeTask(task.id)
-                        })
-                    }
-                    AtelierButton("Delete",modifier=Modifier.weight(1f),compact=true,onClick={deleteTask=task})
-                }
-                if(completed) AText("Finished tasks can only be deleted.",size=8,color=c.muted)
-            }
+                    activity.updateTask(task.copy(
+                        status = next,
+                        completedAt = if (next == "completed") System.currentTimeMillis() else null
+                    ))
+                    if (next == "completed") StudyTopicStore.applyTaskCompletion(activity, task)
+                },
+                onMarks = { activity.navigateTo("Planner") },
+                onDelete = { deleteTask = task }
+            )
         }
-        if(allToday.size>7) AtelierButton(if(showAll)"Show Compact Top 7" else "Show All "+allToday.size+" Today Tasks",
-            modifier=Modifier.fillMaxWidth(),compact=true,onClick={showAll=!showAll})
-        AtelierButton("＋ Quick Add Task",modifier=Modifier.fillMaxWidth(),compact=true,onClick={
-            activity.getSharedPreferences("vigil_today_quick_add",0).edit().putString("subject","All")
-                .putString("chapterId","All").putString("topicId","All").putBoolean("open",true).apply()
+        if (allToday.size > 7) {
+            AtelierButton(
+                if (showAll) "Show Compact Top 7" else "Show All ${allToday.size} Today Tasks",
+                modifier = Modifier.fillMaxWidth(), compact = true, onClick = { showAll = !showAll }
+            )
+        }
+        AtelierButton("＋ Quick Add Task", modifier = Modifier.fillMaxWidth(), compact = true, onClick = {
+            activity.getSharedPreferences("vigil_today_quick_add", 0).edit()
+                .putString("subject", "All").putString("chapterId", "All")
+                .putString("topicId", "All").putBoolean("open", true).apply()
             activity.navigateTo("Planner")
         })
     }
     deleteTask?.let { task ->
-        ConfirmDialog(if(task.status=="completed")"Delete finished task?" else "Delete pending task?",
-            "Permanently remove “"+task.title+"” from today's queue.","Delete",
-            onDismiss={deleteTask=null},onConfirm={if(FocusTimerStore.snapshot(activity).boundTaskId==task.id)FocusTimerStore.bindTask(activity,null);activity.removeTask(task.id);deleteTask=null})
+        ConfirmDialog(
+            if (task.status == "completed") "Delete finished task?" else "Delete pending task?",
+            "Permanently remove “" + task.title + "” from today's queue.",
+            "Delete",
+            onDismiss = { deleteTask = null },
+            onConfirm = {
+                if (FocusTimerStore.snapshot(activity).boundTaskId == task.id) FocusTimerStore.bindTask(activity, null)
+                activity.removeTask(task.id)
+                deleteTask = null
+            }
+        )
     }
 }
 
@@ -2952,89 +2953,68 @@ private fun TierDialog(activity: MainActivity, onDismiss: () -> Unit) {
 
 
 @Composable
+@Composable
 fun StudyBrowserScreen(
     web: WebView,
     initialUrl: String,
-    onUrlChange: (String) -> Unit,
-    onNavigate: (String) -> Unit,
+    isLoading: Boolean,
+    onRefresh: () -> Unit,
     onBack: () -> Unit
 ) {
     val c = LocalAtelier.current
-    val refreshRevision = LocalAtelierRevision.current
-    var address by remember { mutableStateOf(initialUrl) }
-    var siteMenuOpen by remember { mutableStateOf(false) }
-    var newAllowedSite by remember { mutableStateOf("") }
-    var allowedRevision by remember { mutableIntStateOf(0) }
-    val approvedSites=remember(allowedRevision) { (SitePolicy.studyDomains + SitePolicy.customBrowserSites(web.context).toList()).distinct().sorted() }
-    LaunchedEffect(initialUrl) { address = initialUrl }
+    var currentAddress by remember { mutableStateOf(initialUrl) }
+    LaunchedEffect(initialUrl) { currentAddress = initialUrl }
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(Modifier.fillMaxWidth().background(c.elevated).padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AText("‹", size = 27, color = c.accent, modifier = Modifier.clickable { onBack() }.padding(end = 12.dp))
+                AText("‹", size = 27, color = c.accent,
+                    modifier = Modifier.clickable { onBack() }.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {
                     AText("STUDY SPACE", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold, tracking = 1f)
-                    AText("Browser", size = 25, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                    AText("YouTube", size = 24, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
                 }
-                AtelierStamp("13 study domains", "sage")
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    AtelierField(address, { address = it }, "Study website or direct YouTube video link")
-                }
-                Spacer(Modifier.width(6.dp))
-                AtelierButton("Go", accent = true, modifier = Modifier.width(54.dp), onClick = { onNavigate(address) })
-                Spacer(Modifier.width(5.dp))
-                AtelierButton("▾",modifier=Modifier.width(42.dp),onClick={siteMenuOpen=true})
-            }
-            Spacer(Modifier.height(9.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    "MathonGo" to "https://www.mathongo.com",
-                    "Quizrr" to "https://quizrr.in",
-                    "PW" to "https://www.pw.live",
-                    "Allen" to "https://www.allen.in",
-                    "Unacademy" to "https://unacademy.com"
-                ).forEach { (name, url) ->
-                    Box(Modifier.background(c.surface, RoundedCornerShape(999.dp))
-                        .border(1.dp, c.border, RoundedCornerShape(999.dp))
-                        .clickable { address = url; onNavigate(url) }.padding(horizontal = 11.dp, vertical = 8.dp)) {
-                        AText(name, size = 10, color = c.ink2, weight = FontWeight.SemiBold)
-                    }
-                }
-            }
-            Spacer(Modifier.height(9.dp))
-            AtelierCard(compact = true) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AtelierStamp("Study + approved sites", "sage")
-                    Spacer(Modifier.width(8.dp))
-                    AText("Direct YouTube video links are allowed; Shorts, feeds, search and home remain blocked.", size = 9, color = c.muted)
-                }
-            }
-        }
-        if(siteMenuOpen) AtelierDialog("Choose or add a website",onDismiss={siteMenuOpen=false}) {
-            AText("APPROVED STUDY DESTINATIONS",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
-            approvedSites.forEach { domain ->
-                Row(Modifier.fillMaxWidth().padding(vertical=3.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        AText(domain,size=11,color=c.ink,weight=FontWeight.SemiBold)
-                        AText(if(SitePolicy.isStudy(domain)) "Built-in study domain" else "Your approved site",size=8,color=c.muted)
-                    }
-                    AtelierButton("Open",compact=true,accent=false,onClick={address="https://$domain";siteMenuOpen=false;onNavigate(address)})
-                    if(!SitePolicy.isStudy(domain)) AtelierButton("×",compact=true,onClick={SitePolicy.removeBrowserSite(web.context,domain);allowedRevision++})
-                }
+                AtelierButton("↻", modifier = Modifier.width(42.dp), compact = true, onClick = onRefresh)
             }
             Spacer(Modifier.height(8.dp))
-            AText("ADD A SITE",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
-            AtelierField(newAllowedSite,{newAllowedSite=it},"example.com")
-            AtelierButton("Add to approved list",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
-                val added=SitePolicy.addBrowserSite(web.context,newAllowedSite)
-                if(added!=null){newAllowedSite="";allowedRevision++;address="https://$added";siteMenuOpen=false;onNavigate(address)}
-            })
-            Spacer(Modifier.height(6.dp))
-            AText("For YouTube, paste a direct /watch?v=… or youtu.be video link into the address field. Home, Shorts, feeds and search are blocked.",size=9,color=c.muted)
+            Row(
+                Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(12.dp))
+                    .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AText("●", size = 9, color = c.sage)
+                Spacer(Modifier.width(8.dp))
+                AText(currentAddress.ifBlank { "https://www.youtube.com" }, modifier = Modifier.weight(1f),
+                    size = 10, color = c.ink2, family = Technical, maxLines = 1)
+                AText("LOCKED", size = 8, color = c.sage, weight = FontWeight.Bold, family = Technical)
+            }
         }
-        AndroidView(factory = { web }, modifier = Modifier.weight(1f).fillMaxWidth())
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
+            if (isLoading) {
+                Box(
+                    Modifier.fillMaxSize().background(c.bg.copy(alpha = .88f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val spin = rememberInfiniteTransition(label = "youtube-loading")
+                        val angle by spin.animateFloat(
+                            initialValue = 0f, targetValue = 360f,
+                            animationSpec = infiniteRepeatable(tween(850, easing = LinearEasing)),
+                            label = "youtube-loading-angle"
+                        )
+                        Canvas(Modifier.size(30.dp)) {
+                            drawArc(
+                                color = c.accent, startAngle = angle, sweepAngle = 270f,
+                                useCenter = false,
+                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        AText("Loading YouTube…", size = 11, color = c.muted, weight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
     }
 }
 
