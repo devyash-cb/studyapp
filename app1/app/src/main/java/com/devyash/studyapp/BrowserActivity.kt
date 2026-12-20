@@ -13,7 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 
 class BrowserActivity : SingleWindowActivity() {
     private lateinit var web: WebView
-    private val address = mutableStateOf("https://www.mathongo.com")
+    private val address = mutableStateOf("https://www.youtube.com/")
+    private val loading = mutableStateOf(true)
     private var darkTheme = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,6 +25,11 @@ class BrowserActivity : SingleWindowActivity() {
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    loading.value = newProgress < 100
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
                     !checkUrl(request?.url?.toString().orEmpty())
@@ -31,15 +37,15 @@ class BrowserActivity : SingleWindowActivity() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     address.value = url.orEmpty()
+                    loading.value = true
                     val host = runCatching { Uri.parse(url.orEmpty()).host.orEmpty() }.getOrDefault("")
                     if (host.isNotBlank()) UsageTracker.website(this@BrowserActivity, host, packageName)
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    if (SitePolicy.normalize(Uri.parse(url.orEmpty()).host.orEmpty()).let { it.contains("youtube") || it == "youtu.be" }) {
-                        view?.evaluateJavascript(YOUTUBE_EDUCATION_FILTER, null)
-                    }
+                    loading.value = false
+                    view?.evaluateJavascript(YOUTUBE_EDUCATION_FILTER, null)
                 }
             }
         }
@@ -48,13 +54,13 @@ class BrowserActivity : SingleWindowActivity() {
                 StudyBrowserScreen(
                     web = web,
                     initialUrl = address.value,
-                    onUrlChange = { address.value = it },
-                    onNavigate = ::navigate,
+                    isLoading = loading.value,
+                    onRefresh = { web.reload() },
                     onBack = { finish() }
                 )
             }
         }
-        navigate("https://www.mathongo.com")
+        navigate("https://www.youtube.com/")
     }
 
     private fun applySystemBars() {
@@ -75,26 +81,14 @@ class BrowserActivity : SingleWindowActivity() {
 
     private fun checkUrl(raw: String): Boolean {
         val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return false
-        val host = SitePolicy.normalize(uri.host.orEmpty())
-        if (host.isBlank()) return false
-        val youtube = host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be"
-        if (youtube) {
-            val path = uri.path.orEmpty()
-            if (path.startsWith("/shorts") || path == "/" || path.startsWith("/feed") ||
-                path.startsWith("/results") || path.startsWith("/@") || path.startsWith("/channel/") ||
-                path.startsWith("/hashtag/") || path.startsWith("/gaming")
-            ) {
-                Toast.makeText(this, "YouTube home, Shorts, feeds, search and channel browsing are blocked. Open a direct video link.", Toast.LENGTH_LONG).show()
-                return false
-            }
-            return path == "/watch" || host == "youtu.be"
-        }
-        if (SitePolicy.isBlocked(this, host)) {
-            Toast.makeText(this, "This distracting site is blocked.", Toast.LENGTH_LONG).show()
+        val host = uri.host.orEmpty().lowercase()
+        val youtube = host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be" || host.endsWith(".youtu.be")
+        if (!youtube) {
+            Toast.makeText(this, "Vigil's study browser is for YouTube only. Use Chrome for other study websites.", Toast.LENGTH_SHORT).show()
             return false
         }
-        if (!SitePolicy.isBrowserAllowed(this, host)) {
-            Toast.makeText(this, "This browser is limited to approved study websites.", Toast.LENGTH_LONG).show()
+        if (uri.path.orEmpty().startsWith("/shorts")) {
+            Toast.makeText(this, "YouTube Shorts are hidden in the study browser.", Toast.LENGTH_SHORT).show()
             return false
         }
         return true
