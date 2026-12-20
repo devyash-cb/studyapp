@@ -1652,7 +1652,7 @@ private fun PlannerTasksPanel(
                 }, onEdit = {
                     if (horizon == "Past") activity.showNotice("Past tasks cannot be edited.")
                     else onEdit(task)
-                })
+                }, showEdit = horizon != "Past")
                 if (horizon != "Today" && task.status != "completed") {
                     AtelierButton("→ Move to Today", compact = true, onClick = {
                         activity.updateTask(task.copy(plannedDate = today))
@@ -1807,7 +1807,7 @@ private fun ScheduleProtectionCard(activity: MainActivity) {
 }
 
 @Composable
-private fun TaskCard(activity:MainActivity,task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit, onDelete: () -> Unit, onEdit: () -> Unit = {}) {
+private fun TaskCard(activity:MainActivity,task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit, onDelete: () -> Unit, onEdit: () -> Unit = {}, showEdit: Boolean = false) {
     val c = LocalAtelier.current
     val topicName=StudyTopicStore.all(activity).firstOrNull{it.id==task.topicId}?.title.orEmpty()
     AtelierCard(compact = true) {
@@ -1846,7 +1846,7 @@ private fun TaskCard(activity:MainActivity,task: StudyTask, onStatus: () -> Unit
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             AtelierButton(when (task.status) { "pending" -> "Start"; "in_progress" -> "Mark done"; else -> "Reopen" }, compact = true, modifier = Modifier.weight(1f), onClick = onStatus)
             if (task.category == "test") AtelierButton("Marks", compact = true, modifier = Modifier.weight(1f), onClick = onMarks)
-            AtelierButton("Edit", compact = true, modifier = Modifier.weight(1f), onClick = onEdit)
+            if (showEdit) AtelierButton("Edit", compact = true, modifier = Modifier.weight(1f), onClick = onEdit)
             AtelierButton("Delete", compact = true, modifier = Modifier.weight(1f), onClick = onDelete)
         }
     }
