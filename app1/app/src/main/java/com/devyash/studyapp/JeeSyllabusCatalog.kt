@@ -17,7 +17,7 @@ object JeeSyllabusCatalog {
                 val entry = chapters.getJSONArray(i)
                 val level = entry.getInt(0)
                 val name = entry.getString(1)
-                StudyPlanningStore.saveChapter(context, subject, name, null)
+                StudyPlanningStore.saveChapter(context, subject, name, null, level)
                 val chapter = StudyPlanningStore.chapters(context).first { it.subject == subject && it.chapter == name }
                 val topics = entry.getJSONArray(2)
                 for (j in 0 until topics.length()) {
