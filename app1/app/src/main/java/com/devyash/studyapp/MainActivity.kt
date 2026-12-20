@@ -38,7 +38,6 @@ class MainActivity : SingleWindowActivity() {
         }
         applySystemBars()
         Thread { AppIconCache.prewarm(applicationContext) }.start()
-        Thread { AppIconCache.prewarm(applicationContext) }.start()
         setContent {
             VigilAtelierTheme(darkTheme) {
                 VigilAtelierApp(
