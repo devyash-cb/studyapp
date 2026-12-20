@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -538,13 +539,14 @@ private fun BottomNavigation(page: String, onNavigate: (String) -> Unit) {
         Triple("Shield", "Shield", "◈"),
         Triple("Reports", "Reports", "▤")
     )
-    Box(Modifier.fillMaxWidth().height(78.dp)) {
+    val floatPhase by rememberInfiniteTransition().animateFloat(0f,1f,infiniteRepeatable(tween(1700,easing=FastOutSlowInEasing),RepeatMode.Reverse))
+    Box(Modifier.fillMaxWidth().height(84.dp)) {
         Canvas(Modifier.fillMaxSize()) {
             val path = androidx.compose.ui.graphics.Path().apply {
                 moveTo(0f, 14.dp.toPx())
                 lineTo(size.width * .34f, 14.dp.toPx())
-                cubicTo(size.width * .405f, 14.dp.toPx(), size.width * .395f, 53.dp.toPx(), size.width * .5f, 53.dp.toPx())
-                cubicTo(size.width * .605f, 53.dp.toPx(), size.width * .595f, 14.dp.toPx(), size.width * .66f, 14.dp.toPx())
+                cubicTo(size.width * .405f, 14.dp.toPx(), size.width * .405f, 62.dp.toPx(), size.width * .5f, 62.dp.toPx())
+                cubicTo(size.width * .595f, 62.dp.toPx(), size.width * .595f, 14.dp.toPx(), size.width * .66f, 14.dp.toPx())
                 lineTo(size.width, 14.dp.toPx())
                 lineTo(size.width, size.height)
                 lineTo(0f, size.height)
@@ -568,15 +570,19 @@ private fun BottomNavigation(page: String, onNavigate: (String) -> Unit) {
                 val active = page == item.first
                 if (index == 2) {
                     Box(Modifier.weight(1.15f), contentAlignment = Alignment.TopCenter) {
-                        Column(
-                            Modifier.offset(y = (-17).dp).size(57.dp).shadow(10.dp, CircleShape)
-                                .background(c.accentLip, CircleShape).padding(3.dp)
-                                .background(c.accent, CircleShape).clickable { onNavigate(item.first) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            AText("☼", size = 22, color = Color.White, weight = FontWeight.Bold)
-                            AText("TODAY", size = 7, color = Color.White, family = Technical, weight = FontWeight.Bold, tracking = .4f)
+                        Box(Modifier.offset(y = (-17 - floatPhase * 4).dp).size(63.dp),contentAlignment=Alignment.Center) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                val t=floatPhase
+                                val dots=listOf(Offset(size.width*.12f,size.height*.27f),Offset(size.width*.83f,size.height*.22f),Offset(size.width*.18f,size.height*.78f),Offset(size.width*.82f,size.height*.72f))
+                                dots.forEachIndexed { i,p ->
+                                    val drift=if(i%2==0)t else 1f-t
+                                    drawCircle(c.accent.copy(alpha=.22f+.48f*drift),radius=(2.2f+drift*1.8f).dp.toPx(),center=Offset(p.x+(i-1.5f)*2f,p.y+(if(i<2)-1 else 1)*drift*5f))
+                                }
+                            }
+                            Column(Modifier.size(59.dp).shadow(13.dp,CircleShape).background(c.accentLip,CircleShape).padding(3.dp).background(c.accent,CircleShape).clickable { onNavigate(item.first) },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                                AText("☼",size=24,color=Color.White,weight=FontWeight.Bold)
+                                AText("TODAY",size=7,color=Color.White,family=Technical,weight=FontWeight.Bold,tracking=.4f)
+                            }
                         }
                     }
                 } else {
@@ -714,6 +720,7 @@ private fun TodayTimerCard(activity: MainActivity) {
     var capBreak by remember { mutableStateOf(timer.config.breakCapBreakMins.toString()) }
     var capTarget by remember { mutableStateOf(timer.config.breakCapTargetMins.toString()) }
     var showLedger by remember { mutableStateOf(false) }
+    var extendedInfoOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }
@@ -784,14 +791,17 @@ private fun TodayTimerCard(activity: MainActivity) {
         }
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
-            Canvas(Modifier.size(188.dp)) {
+            Canvas(Modifier.size(196.dp).clickable {
+                if (!timer.active) { timer=FocusTimerStore.start(activity); activity.refreshUi() }
+                else { timer=FocusTimerStore.expand(activity); activity.refreshUi() }
+            }) {
                 drawArc(c.surface2,-90f,360f,false,style=Stroke(9.dp.toPx(),cap=StrokeCap.Round))
                 drawArc(if(timer.phase=="break")c.sage else if(timer.phase=="unexpected")c.ochre else c.accent,
                     -90f,progress*360f,false,style=Stroke(9.dp.toPx(),cap=StrokeCap.Round))
             }
             Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                AText(clock,size=39,color=c.ink,family=Editorial,weight=FontWeight.SemiBold)
-                AText(FocusTimerStore.phaseLabel(timer).uppercase(),size=8,color=c.muted,family=Technical,tracking=.7f)
+                AText(clock,size=43,color=c.ink,family=Editorial,weight=FontWeight.SemiBold)
+                AText(if(!timer.active) "TAP TO START" else FocusTimerStore.phaseLabel(timer).uppercase(),size=9,color=c.muted,family=Technical,tracking=.7f)
             }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
@@ -803,9 +813,9 @@ private fun TodayTimerCard(activity: MainActivity) {
 
         if(!timer.active) {
             SectionTitle("FOCUS MODE")
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
                 listOf("pomodoro" to "Pomodoro","deep" to "Deep","onego" to "One Go","breakcap" to "Break Cap").forEach { item ->
-                    AtelierButton(item.second,compact=true,accent=timer.mode==item.first,onClick={
+                    AtelierButton(item.second,modifier=Modifier.weight(1f),compact=true,accent=timer.mode==item.first,onClick={
                         timer=FocusTimerStore.configure(activity,mode=item.first)
                     })
                 }
@@ -849,7 +859,9 @@ private fun TodayTimerCard(activity: MainActivity) {
                         timer=FocusTimerStore.snapshot(activity)
                     }
                 }.padding(11.dp),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)){AText("Extended Shield Lock",size=11,color=c.ink,weight=FontWeight.SemiBold);AText("Block non-essential apps and lock Vigil to the timer until a break.",size=9,color=c.muted)}
+                Column(Modifier.weight(1f)){AText("Extended Shield Lock",size=12,color=c.ink,weight=FontWeight.SemiBold);AText("Block non-essential apps and lock Vigil to the timer until a break.",size=10,color=c.muted)}
+                Box(Modifier.size(27.dp).clip(CircleShape).background(c.surface).border(1.dp,c.borderStrong,CircleShape).clickable { extendedInfoOpen=true },contentAlignment=Alignment.Center){AText("i",size=13,color=c.accent,weight=FontWeight.Bold)}
+                Spacer(Modifier.width(6.dp))
                 AtelierStamp(if(timer.extendedShieldLock)"ON" else "OFF",if(timer.extendedShieldLock)"crimson" else "neutral")
             }
             AtelierButton(if(bound==null)"Choose a task to bind" else "Bound · "+bound.title,modifier=Modifier.fillMaxWidth(),compact=true,onClick={pickerOpen=true})
@@ -891,6 +903,17 @@ private fun TodayTimerCard(activity: MainActivity) {
             }
         }
         AText("Pomodoro enters overtime automatically. Break Cap enforces the configured maximum number of breaks.",size=9,color=c.muted,modifier=Modifier.padding(top=8.dp))
+    }
+
+    if(extendedInfoOpen) AtelierDialog("Extended Shield Protection",onDismiss={extendedInfoOpen=false}) {
+        AText("When ON",size=14,color=c.sage,weight=FontWeight.Bold)
+        AText("During a focus session, Vigil keeps you inside the study flow and blocks non-essential apps. A break or ending the session releases the extended lock. Accessibility access must remain enabled for app blocking to work.",size=11,color=c.ink2)
+        Spacer(Modifier.height(10.dp))
+        AText("When OFF",size=14,color=c.ochre,weight=FontWeight.Bold)
+        AText("Your phone remains available normally while the timer records the session. Standard app and website rules continue to apply, but the extended study lock is not enforced.",size=11,color=c.ink2)
+        Spacer(Modifier.height(10.dp))
+        AText("If you want to study independently from your phone, turn Extended Shield Protection ON before starting the timer.",size=12,color=c.ink,weight=FontWeight.SemiBold)
+        AtelierButton("Got it",modifier=Modifier.fillMaxWidth(),accent=true,onClick={extendedInfoOpen=false})
     }
 
     if(pickerOpen) AtelierDialog("Select Bound Task",onDismiss={pickerOpen=false}) {
@@ -1243,7 +1266,7 @@ private fun DashboardScreen(activity: MainActivity) {
         (todaySessions.sumOf { it.focusScore * maxOf(it.studyMinutes, 10) } / focusWeight)
     Row(Modifier.fillMaxWidth()) {
         MetricCard("Efficiency", "$efficiency%", "Study vs task estimate", c.accent, Modifier.weight(1f))
-        MetricCard("Total Today", formatDuration(studyMins * 60_000L), "Recorded study time", c.sage, Modifier.weight(1f))
+        MetricCard("Total Today's Study Time", formatDuration(studyMins * 60_000L), "Recorded study time", c.sage, Modifier.weight(1f))
         MetricCard("Focus Score", focusScore.toString(), todaySessions.size.toString() + " ended sessions", c.ochre, Modifier.weight(1f))
     }
     TodayTimerCard(activity)
