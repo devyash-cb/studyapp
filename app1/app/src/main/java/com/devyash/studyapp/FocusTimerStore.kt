@@ -225,7 +225,7 @@ object FocusTimerStore {
         val sessionNumber=recentSessions(context,500).count { it.date==today() && it.taskId==null }+1
         val defaultName=if(task==null) "Recorded session $sessionNumber "+SimpleDateFormat("dd-MM-yyyy",Locale.ROOT).format(Date()) else task.title
         val record=FocusSessionRecord(UUID.randomUUID().toString(),today(),System.currentTimeMillis(),s.mode,
-            task?.id,task?.title?:"Free Focus Session",task?.subject?:"General",task?.chapter.orEmpty(),StudyTopicStore.all(context).firstOrNull{it.id==task?.topicId}?.title.orEmpty(),
+            task?.id,task?.title?:"Free Focus Session",task?.subject?:"General",task?.chapter?:"General",StudyTopicStore.all(context).firstOrNull{it.id==task?.topicId}?.title?: "General",
             if(abandoned)0 else studyMins,s.totalStudySec,est,breakMins,planned,unexpected,
             s.extendedShieldLock,reason,score,efficiency,s.phaseLogs,s.sessionAppsUsed,defaultName,"")
         val arr=JSONArray(p(context).getString(SESSIONS,"[]"))
