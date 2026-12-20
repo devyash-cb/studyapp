@@ -2942,6 +2942,9 @@ fun StudyBrowserScreen(
     val c = LocalAtelier.current
     val refreshRevision = LocalAtelierRevision.current
     var address by remember { mutableStateOf(initialUrl) }
+    var siteMenuOpen by remember { mutableStateOf(false) }
+    var newAllowedSite by remember { mutableStateOf("") }
+    var allowedRevision by remember { mutableIntStateOf(0) }
     LaunchedEffect(initialUrl) { address = initialUrl }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -2956,10 +2959,12 @@ fun StudyBrowserScreen(
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    AtelierField(address, { address = it }, "Study website address")
+                    AtelierField(address, { address = it }, "Study website or direct YouTube video link")
                 }
-                Spacer(Modifier.width(8.dp))
-                AtelierButton("Go", accent = true, modifier = Modifier.width(64.dp), onClick = { onNavigate(address) })
+                Spacer(Modifier.width(6.dp))
+                AtelierButton("Go", accent = true, modifier = Modifier.width(54.dp), onClick = { onNavigate(address) })
+                Spacer(Modifier.width(5.dp))
+                AtelierButton("▾",modifier=Modifier.width(42.dp),onClick={siteMenuOpen=true})
             }
             Spacer(Modifier.height(9.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2980,11 +2985,33 @@ fun StudyBrowserScreen(
             Spacer(Modifier.height(9.dp))
             AtelierCard(compact = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AtelierStamp("Approved study websites", "sage")
+                    AtelierStamp("Study + approved sites", "sage")
                     Spacer(Modifier.width(8.dp))
-                    AText("Distracting domains and non-study destinations remain restricted.", size = 9, color = c.muted)
+                    AText("Direct YouTube video links are allowed; Shorts, feeds, search and home remain blocked.", size = 9, color = c.muted)
                 }
             }
+        }
+        if(siteMenuOpen) AtelierDialog("Choose or add a website",onDismiss={siteMenuOpen=false}) {
+            AText("APPROVED STUDY DESTINATIONS",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
+            (SitePolicy.studyDomains + SitePolicy.customBrowserSites(web.context).toList()).distinct().sorted().forEach { domain ->
+                Row(Modifier.fillMaxWidth().padding(vertical=3.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText(domain,size=11,color=c.ink,weight=FontWeight.SemiBold)
+                        AText(if(SitePolicy.isStudy(domain)) "Built-in study domain" else "Your approved site",size=8,color=c.muted)
+                    }
+                    AtelierButton("Open",compact=true,accent=false,onClick={address="https://$domain";siteMenuOpen=false;onNavigate(address)})
+                    if(!SitePolicy.isStudy(domain)) AtelierButton("×",compact=true,onClick={SitePolicy.removeBrowserSite(web.context,domain);allowedRevision++})
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            AText("ADD A SITE",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
+            AtelierField(newAllowedSite,{newAllowedSite=it},"example.com")
+            AtelierButton("Add to approved list",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+                val added=SitePolicy.addBrowserSite(web.context,newAllowedSite)
+                if(added!=null){newAllowedSite="";allowedRevision++;address="https://$added";siteMenuOpen=false;onNavigate(address)}
+            })
+            Spacer(Modifier.height(6.dp))
+            AText("For YouTube, paste a direct /watch?v=… or youtu.be video link into the address field. Home, Shorts, feeds and search are blocked.",size=9,color=c.muted)
         }
         AndroidView(factory = { web }, modifier = Modifier.weight(1f).fillMaxWidth())
     }
