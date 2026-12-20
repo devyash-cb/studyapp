@@ -723,10 +723,7 @@ private fun TodayTimerCard(activity: MainActivity) {
     LaunchedEffect(timer.active,timer.paused,timer.phase) {
         while(timer.active) {
             delay(1000L)
-            val next=FocusTimerStore.snapshot(activity)
-            if(!timer.overtimeNotified&&next.overtimeNotified)activity.showNotice("Pomodoro target reached. Overtime is running until you take a break.")
-            if(!timer.breakEndNotified&&next.breakEndNotified)activity.showNotice("Break countdown finished. Resume study when ready.")
-            timer=next
+            timer=FocusTimerStore.snapshot(activity)
         }
     }
 
