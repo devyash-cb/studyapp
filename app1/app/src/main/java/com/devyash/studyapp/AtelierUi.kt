@@ -1427,6 +1427,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     var aiJsonOpen by remember { mutableStateOf(false) }
     var aiJson by remember { mutableStateOf("") }
     var aiPreviewCount by remember { mutableIntStateOf(-1) }
+    var aiPreviewSummary by remember { mutableStateOf("") }
     var deleteChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
     var deleteTopic by remember { mutableStateOf<StudyTopic?>(null) }
     fun createTaskFor(ch:SyllabusChapter,tp:String="All") {
@@ -1452,14 +1453,25 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     AtelierButton("AI progress JSON",modifier=Modifier.fillMaxWidth(),compact=true,onClick={aiJsonOpen=true})
     if(aiJsonOpen) AtelierDialog("Apply AI syllabus update",onDismiss={aiJsonOpen=false}) {
         AText("Paste structured progress JSON from AI Coach. Matching chapters and topics are updated; missing ones are added.",size=10,color=c.muted)
-        AtelierField(aiJson,{aiJson=it;aiPreviewCount=-1},"Syllabus progress JSON",singleLine=false)
+        AtelierField(aiJson,{aiJson=it;aiPreviewCount=-1;aiPreviewSummary=""},"Syllabus progress JSON",singleLine=false)
         AText("Schema: vigil.syllabus-progress.v1 · Values: not_started, done, backlog.",size=9,color=c.muted)
-        if(aiPreviewCount>=0) AText("Validated preview: $aiPreviewCount chapter/topic updates. Nothing has changed yet.",size=10,color=c.sage)
+        if(aiPreviewCount>=0) {
+            AText("Validated preview: $aiPreviewCount chapter/topic updates. Nothing has changed yet.",size=10,color=c.sage)
+            AText(aiPreviewSummary,size=9,color=c.ink)
+        }
         AtelierButton(if(aiPreviewCount>=0)"Apply approved update" else "Preview and validate",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
-            if(aiPreviewCount<0) runCatching{StudyTopicStore.previewCoachProgressJson(aiJson)}
-                .onSuccess{aiPreviewCount=it;error=""}.onFailure{error=it.message?:"Invalid syllabus JSON."}
+            if(aiPreviewCount<0) runCatching{
+                val count=StudyTopicStore.previewCoachProgressJson(aiJson)
+                val root=JSONObject(aiJson)
+                val chapters=root.optJSONArray("chapters")?:org.json.JSONArray()
+                val topics=root.optJSONArray("topics")?:org.json.JSONArray()
+                val lines=mutableListOf<String>()
+                for(i in 0 until chapters.length()) { val row=chapters.getJSONObject(i);lines.add("Chapter · "+row.optString("subject")+" · "+row.optString("chapter")+" → "+row.optString("status")) }
+                for(i in 0 until topics.length()) { val row=topics.getJSONObject(i);val progress=row.optJSONObject("progress")?:JSONObject();lines.add("Topic · "+row.optString("subject")+" · "+row.optString("chapter")+" / "+row.optString("topic")+" · "+progress.toString()) }
+                count to lines.take(30).joinToString("\\n")
+            }.onSuccess{aiPreviewCount=it.first;aiPreviewSummary=it.second;error=""}.onFailure{error=it.message?:"Invalid syllabus JSON."}
             else runCatching{StudyTopicStore.applyCoachProgressJson(activity,aiJson)}
-                .onSuccess{count->aiJson="";aiPreviewCount=-1;aiJsonOpen=false;revision++;activity.refreshUi();activity.showNotice("$count syllabus entries updated.")}
+                .onSuccess{count->aiJson="";aiPreviewCount=-1;aiPreviewSummary="";aiJsonOpen=false;revision++;activity.refreshUi();activity.showNotice("$count syllabus entries updated.")}
                 .onFailure{error=it.message?:"Could not apply syllabus JSON."}
         })
     }
