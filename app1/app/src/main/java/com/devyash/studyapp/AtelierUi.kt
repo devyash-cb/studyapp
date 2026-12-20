@@ -1427,16 +1427,16 @@ private fun ReportsScreen(activity: MainActivity) {
     when (tab) {
         "Overview" -> {
             Row(Modifier.fillMaxWidth()) {
-                MetricCard("Today study", formatDuration(UsageTracker.todayAppDuration(activity)), "Recorded app time", c.accent, Modifier.weight(1f))
-                MetricCard("Focus blocks", FocusTimerStore.sessions(activity).toString(), "Completed timer blocks", c.sage, Modifier.weight(1f))
+                MetricCard("Today Study", formatDuration(UsageTracker.todayAppDuration(activity)), "Recorded active time", c.accent, Modifier.weight(1f))
+                MetricCard("Focus Score", "—", "Phase scoring not yet wired", c.sage, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth()) {
-                MetricCard("Plan completion", String.format(Locale.getDefault(), "%.0f%%", weekly.completionPercent), "Completed / planned", c.ochre, Modifier.weight(1f))
-                MetricCard("Avg test score", averageTest?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "--", "${tests.size} analyzed tests", c.accent, Modifier.weight(1f))
+                MetricCard("Efficiency", "—", "Actual vs estimated study time", c.ochre, Modifier.weight(1f))
+                MetricCard("AI Momentum", "—", "AI score not yet available", c.accent, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth()) {
-                MetricCard("AI reports", reports.size.toString(), "Saved locally", c.sage, Modifier.weight(1f))
-                MetricCard("Syllabus mastery", "$syllabusPercent%", "$mastered / ${topics.size} topics mastered", c.ochre, Modifier.weight(1f))
+                MetricCard("Avg Test Score", averageTest?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "--", "${tests.size} analyzed tests", c.sage, Modifier.weight(1f))
+                MetricCard("Syllabus Done", "$syllabusPercent%", "$mastered / ${topics.size} topics mastered", c.ochre, Modifier.weight(1f))
             }
             SectionTitle("STUDY DISTRIBUTION BY SUBJECT")
             if (weekly.subjectMinutes.isEmpty()) EmptyCard("No planned study time yet", "Completed task minutes will be grouped by subject here.")
@@ -1513,6 +1513,16 @@ private fun ReportsScreen(activity: MainActivity) {
                         size = 9, color = c.muted)
                 }
             }
+            SectionTitle("SCHEDULED & DUE TESTS")
+            val scheduledTests = tasks.filter { it.category == "test" && it.testScore == null }
+                .sortedBy { it.plannedDate }
+            if (scheduledTests.isEmpty()) EmptyCard("No scheduled tests", "Add a Test task in Plan to track upcoming assessments.")
+            else scheduledTests.forEach { task ->
+                AtelierCard(compact = true) {
+                    AText(task.title, size = 12, color = c.ink, weight = FontWeight.SemiBold)
+                    AText("${task.subject} · ${task.plannedDate.ifBlank { "No date set" }} · ${task.plannedMinutes} min", size = 9, color = c.muted)
+                }
+            }
             SectionTitle("WEAK CHAPTERS & TOPICS")
             val weak = metrics.filter { it.testCount > 0 }.sortedBy { it.averagePercent }.take(8)
             if (weak.isEmpty()) EmptyCard("Not enough chapter test data", "Chapter-level accuracy appears after analyzed tests are recorded.")
@@ -1539,6 +1549,20 @@ private fun ReportsScreen(activity: MainActivity) {
                 AText("${topics.size} topics across ${chapters.size} chapters · ${mastered} mastered", size = 10, color = c.muted)
                 Box(Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
                     Box(Modifier.fillMaxWidth(syllabusPercent / 100f).fillMaxHeight().background(c.sage, RoundedCornerShape(8.dp)))
+                }
+            }
+            SectionTitle("SYLLABUS MASTERY BY SUBJECT")
+            topics.groupBy { it.subject.ifBlank { "General" } }.forEach { (subject, subjectTopics) ->
+                val subjectMastered = subjectTopics.count { it.status.equals("Mastered", true) }
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AText(subject, size = 11, color = c.ink, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        AText("$subjectMastered / ${subjectTopics.size}", size = 10, color = c.accent, family = Technical)
+                    }
+                    Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                        Box(Modifier.fillMaxWidth(subjectMastered.toFloat() / subjectTopics.size.coerceAtLeast(1)).fillMaxHeight()
+                            .background(c.sage, RoundedCornerShape(8.dp)))
+                    }
                 }
             }
             SectionTitle("BACKLOG BREAKDOWN · SIX CATEGORIES")
