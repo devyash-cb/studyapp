@@ -1204,7 +1204,6 @@ private fun TimerMiniMetric(label:String,value:String) {
 }
 
 @Composable
-@Composable
 private fun TodayQueueCard(activity: MainActivity) {
     val revision = LocalAtelierRevision.current
     var showAll by remember { mutableStateOf(false) }
@@ -2952,7 +2951,6 @@ private fun TierDialog(activity: MainActivity, onDismiss: () -> Unit) {
 }
 
 
-@Composable
 @Composable
 fun StudyBrowserScreen(
     web: WebView,
