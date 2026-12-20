@@ -1,48 +1,43 @@
-# Vigil Settings JSON — Version 1
+# Vigil Settings JSON — version 1
 
-Settings export/import is local and versioned. API keys are never exported.
+Settings import/export is local and versioned. Provider API keys are never exported and must be entered again after restoring provider metadata.
+
+## Example
 
 ```json
 {
   "version": 1,
   "profile": { "name": "Student" },
   "providers": [
-    {
-      "type": 1,
-      "accounts": [
-        { "name": "Provider A", "endpoint": "https://provider.example/v1", "model": "model-id" },
-        { "name": "Another provider", "endpoint": "https://provider.example/v1", "model": "model-id" }
-      ]
-    },
-    { "type": 2, "accounts": [] }
+    { "type": 1, "accounts": [{ "name": "High provider", "endpoint": "https://provider.example/v1", "model": "model-id" }] },
+    { "type": 2, "accounts": [{ "name": "Low provider", "endpoint": "https://provider.example/v1", "model": "model-id" }] }
   ],
   "tierWindows": { "tier1Minutes": 10, "tier2Minutes": 10 },
   "focusTimer": { "focusMinutes": 25, "shortBreakMinutes": 5, "longBreakMinutes": 15 },
-  "appTiers": [
-    { "package": "com.example.app", "label": "Example", "tier": 1 }
-  ],
+  "appTiers": [{ "package": "com.example.app", "label": "Example", "tier": 1 }],
   "frictionGate": { "layers": 3, "pauseSeconds": 10 },
   "dayConcludeMinute": 1350,
   "theme": "paper"
 }
 ```
 
-## Rules
+## Fields
 
-- `version` must be `1`.
-- Provider `type` is 1 (High) or 2 (Low). Each active tier supports up to 10 independent provider accounts. Every account has its own name, HTTPS endpoint, model ID and encrypted API key. Legacy imported type 3 entries are mapped into spare Low-tier slots.
-- Up to 10 independent provider accounts per type are stored in fallback order. Each API key is encrypted individually with Android Keystore. Provider names, endpoints and model IDs are exported; API keys are intentionally omitted from exports/imports.
-- AI Studio uses explicit, user-triggered HTTPS requests. High-tier requests use High accounts; Low-tier requests use Low accounts. Only confirmed HTTP 429 quota/rate-limit responses trigger fallback, and fallback never crosses tiers. No request is sent automatically or in the background. Imports restore provider metadata but require API keys to be entered again.
-- Tier windows accept 5, 10, 30 or 60 minutes.
-- Focus duration accepts 1–180 minutes; short break 1–60; long break 1–90.
-- App tiers accept 0 (Free), 1, 2 or 3. YouTube remains Tier 3.
-- Theme is `paper` or `espresso`.
-- Planner/backlog tasks use the separate version 1 schema in `AI_BACKLOG_SCHEMA.md`.
+- `version`: required integer 1.
+- `profile.name`: optional profile display name.
+- `providers`: High type 1 and Low type 2. Up to 10 account entries per active tier; each entry has name, HTTPS endpoint and model. API key is deliberately omitted.
+- Legacy provider type 3 is accepted on import and mapped to spare Low-tier fallback capacity.
+- `tierWindows`: configured Tier 1/Tier 2 duration minutes.
+- `focusTimer`: focus, short-break and long-break durations.
+- `appTiers`: package, display label and tier 0–3. YouTube remains Tier 3 as a fallback policy.
+- `frictionGate`: number of gate layers and pause seconds.
+- `dayConcludeMinute`: local minute after midnight, 0–1439; controls the logical day and rollover.
+- `theme`: `paper` or `espresso`.
 
+## Security and compatibility
 
-## Workload routing for current AI features
-
-- High (type 1): AI Study Planner, full AI Performance Analyst, AI Test Analyst, Weekly Coach, revision priorities, follow-up practice, deep Study Assistant mode and complex reasoning.
-- Low (type 2): quick Study Assistant replies, Smart Focus Notifications, short tasks, daily summaries and chat summaries.
-- Each tier supports up to 10 independent provider entries. Legacy type 3 entries are retained and mapped to spare Low-tier fallback slots.
-- Use only providers whose terms permit this app and its intended age group. Other proprietary request formats are not assumed.
+- API keys are encrypted at rest with Android Keystore; exports include provider metadata only.
+- Imported provider metadata does not restore credentials. Enter keys locally in Settings.
+- High requests use High accounts; Low requests use Low accounts. Quota/rate-limit fallback stays within the same tier.
+- Planner task JSON and syllabus progress JSON are separate contracts; see `AI_BACKLOG_SCHEMA.md` and `AI_SYLLABUS_PROGRESS_SCHEMA.md`.
+- Use providers whose terms permit this app and its intended audience. Never place credentials in source control.
