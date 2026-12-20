@@ -275,11 +275,15 @@ object FocusTimerStore {
         s.mode=="onego"&&s.config.oneGoStyle=="stopwatch"&&s.phase=="study" -> s.phaseElapsedSec
         else -> s.phaseTargetSec-s.phaseElapsedSec
     }
-    fun phaseLabel(s:FocusTimerState):String=when(s.phase){
-        "overtime"->"Study ${s.phaseIndex} · Overtime"
-        "break"->"Break ${s.breaksUsed}"
-        "unexpected"->"Unexpected Task"
-        else->if(s.paused)"Paused" else "${s.mode.uppercase()} · Study ${s.phaseIndex}"
+    fun phaseLabel(s:FocusTimerState):String {
+        if(!s.active)return "Tap Clock to Start"
+        if(s.phase=="unexpected")return "Unexpected Task (Paused)"
+        if(s.paused)return "Paused"
+        return when(s.phase){
+            "overtime"->"Study ${s.phaseIndex} · Overtime"
+            "break"->"Break ${s.breaksUsed}"
+            else->"${s.mode.uppercase()} · Study ${s.phaseIndex}"
+        }
     }
     fun durationMinutes(context:Context,phase:String):Int {
         val c=snapshot(context).config
