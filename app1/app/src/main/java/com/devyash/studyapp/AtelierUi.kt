@@ -1536,7 +1536,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                     AText("＋", size = 14, color = c.accent, modifier = Modifier.clickable { createTaskFor(active, item.id) }.padding(7.dp))
                     AText("×", size = 16, color = c.crimson, modifier = Modifier.clickable { deleteTopic = item }.padding(6.dp))
                 }
-                Divider(color = c.border, thickness = .5.dp)
+                Box(Modifier.fillMaxWidth().height(.5.dp).background(c.border))
             }
             if (linked.isEmpty()) AText("No matching topics. Add one below.", size = 9, color = c.muted)
             Spacer(Modifier.height(8.dp))
