@@ -872,7 +872,7 @@ private fun TodayTimerCard(activity: MainActivity) {
             AtelierButton("★ Finish Task & Record",modifier=Modifier.fillMaxWidth(),compact=true,onClick={confirmAction="finish"})
             AtelierButton("Phase ledger · "+timer.phaseLogs.size,modifier=Modifier.fillMaxWidth(),compact=true,onClick={showLedger=!showLedger})
             if(showLedger) {
-                timer.phaseLogs.forEach { entry -> Row(Modifier.fillMaxWidth().padding(top=5.dp),verticalAlignment=Alignment.CenterVertically) {
+                (timer.phaseLogs + if(timer.phaseElapsedSec>0L) listOf(FocusPhaseLog(timer.phase,FocusTimerStore.phaseLabel(timer),timer.phaseElapsedSec,System.currentTimeMillis())) else emptyList()).forEach { entry -> Row(Modifier.fillMaxWidth().padding(top=5.dp),verticalAlignment=Alignment.CenterVertically) {
                     AText(entry.label,size=9,color=c.ink,modifier=Modifier.weight(1f));AText(formatDuration(entry.durationSec*1000L),size=9,color=c.muted,family=Technical)
                 }}
             }
