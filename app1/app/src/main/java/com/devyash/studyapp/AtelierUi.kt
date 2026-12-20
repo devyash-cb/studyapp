@@ -898,9 +898,10 @@ private fun ChapterTopicsScreen(activity:MainActivity) {
     var note by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
+    val refreshRevision = LocalAtelierRevision.current
     var error by remember { mutableStateOf("") }
-    val chapters=remember(revision) { StudyPlanningStore.chapters(activity) }
-    val topics=remember(revision) { StudyTopicStore.all(activity) }
+    val chapters=remember(revision, refreshRevision) { StudyPlanningStore.chapters(activity) }
+    val topics=remember(revision, refreshRevision) { StudyTopicStore.all(activity) }
     val active=chapters.firstOrNull { it.id==selected } ?: chapters.firstOrNull()
     SectionTitle("SYLLABUS","Create chapters first, then add topics under each chapter.")
     AtelierCard(compact=true) {
@@ -915,7 +916,7 @@ private fun ChapterTopicsScreen(activity:MainActivity) {
             val w=if(weight.isBlank())null else weight.toDoubleOrNull()
             if(weight.isNotBlank() && (w==null || w !in 0.0..100.0)) error="Weightage must be between 0 and 100."
             else runCatching { StudyPlanningStore.saveChapter(activity,subject,chapter,w) }
-                .onSuccess { subject="";chapter="";weight="";error="";revision++ }
+                .onSuccess { subject="";chapter="";weight="";error="";revision++;activity.refreshUi() }
                 .onFailure { error=it.message ?: "Could not save chapter." }
         })
     }
@@ -928,7 +929,7 @@ private fun ChapterTopicsScreen(activity:MainActivity) {
                     AText(item.chapter,size=13,color=c.ink,weight=FontWeight.SemiBold)
                     AText(item.weightage?.let { "Weightage "+it+"%" } ?: "Weightage not set",size=9,color=c.muted)
                 }
-                AtelierButton(item.status,compact=true,onClick={StudyPlanningStore.cycleChapter(activity,item.id);revision++})
+                AtelierButton(item.status,compact=true,onClick={StudyPlanningStore.cycleChapter(activity,item.id);revision++;activity.refreshUi()})
             }
             val linked=topics.filter { it.chapterId==item.id }
             AText(linked.count { it.status=="Mastered" }.toString()+" / "+linked.size+" topics mastered",size=9,color=c.muted)
@@ -949,7 +950,7 @@ private fun ChapterTopicsScreen(activity:MainActivity) {
             Spacer(Modifier.height(8.dp))
             AtelierButton("＋ Add topic",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
                 runCatching { StudyTopicStore.add(activity,active,topic,note) }
-                    .onSuccess { topic="";note="";error="";revision++ }
+                    .onSuccess { topic="";note="";error="";revision++;activity.refreshUi() }
                     .onFailure { error=it.message ?: "Could not add topic." }
             })
             topics.filter { it.chapterId==active.id }.forEach { item ->
@@ -958,8 +959,8 @@ private fun ChapterTopicsScreen(activity:MainActivity) {
                         AText(item.title,size=10,color=c.ink,weight=FontWeight.SemiBold)
                         if(item.note.isNotBlank()) AText(item.note,size=8,color=c.muted)
                     }
-                    AtelierButton(item.status,compact=true,onClick={StudyTopicStore.cycle(activity,item.id);revision++})
-                    AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{StudyTopicStore.remove(activity,item.id);revision++}.padding(6.dp))
+                    AtelierButton(item.status,compact=true,onClick={StudyTopicStore.cycle(activity,item.id);revision++;activity.refreshUi()})
+                    AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{StudyTopicStore.remove(activity,item.id);revision++;activity.refreshUi()}.padding(6.dp))
                 }
             }
         }
@@ -1383,8 +1384,8 @@ private fun ReportsScreen(activity: MainActivity) {
     val averageTest = if (tests.isEmpty()) null else tests.map { it.testScore!! / it.testMaximum!! * 100.0 }.average()
 
     SectionTitle("REPORTS & VISUAL ANALYTICS", "A local record of study progress, tests, plans and device activity.")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("Overview", "AI Reports", "Tests", "Study & Plans", "Usage & Logs").forEach { name ->
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Overview", "AI Reports", "Test Analytics", "Study & Plans", "Usage & Logs").forEach { name ->
             AtelierButton(name, modifier = Modifier.weight(1f), compact = true, accent = tab == name,
                 onClick = { tab = name })
         }
@@ -1463,7 +1464,7 @@ private fun ReportsScreen(activity: MainActivity) {
                 }
             }
         }
-        "Tests" -> {
+        "Test Analytics" -> {
             SectionTitle("TEST SCORE & SUBJECT BREAKDOWN")
             if (tests.isEmpty()) EmptyCard("No analyzed tests yet", "Add a Test task and save its marks to populate this page.")
             else tests.sortedByDescending { it.createdAt }.forEach { task ->
@@ -1551,7 +1552,7 @@ private fun ReportsScreen(activity: MainActivity) {
                 TimelineEntry(item.title, formatDuration(item.durationMs),
                     DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.startedAt)), item.kind)
             }
-            SectionTitle("NOTIFICATION & EVENT AUDIT")
+            SectionTitle("LOCAL EVENT AUDIT", "Recent planner, timer and usage mutations recorded on this device.")
             if (events.isEmpty()) EmptyCard("No audit events yet", "Local planner and usage events will appear here.")
             else events.take(30).forEach { event ->
                 AtelierCard(compact = true) {
@@ -2067,6 +2068,7 @@ private fun YouTubeRulesSettings(activity: MainActivity) {
         AtelierButton("Save YouTube channel rules", primary = true, onClick = {
             YouTubeContentPolicy.setCustomAllowedChannels(activity, allowedChannels.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
             YouTubeContentPolicy.setCustomBlockedChannels(activity, blockedChannels.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
+            activity.refreshUi()
             activity.showNotice("YouTube channel rules saved.")
         })
     }
@@ -2274,13 +2276,12 @@ private fun SiteDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) 
 private fun TierDialog(activity: MainActivity, onDismiss: () -> Unit) {
     val c = LocalAtelier.current
     val refreshRevision = LocalAtelierRevision.current
-    val revision = activity.uiRevision
     var query by remember { mutableStateOf("") }
     var apps by remember { mutableStateOf<List<AppPolicy.Entry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var rotation by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(revision) {
+    LaunchedEffect(Unit) {
         loading = true
         apps = withContext(Dispatchers.IO) { activity.installedApps() }
         loading = false
@@ -2649,6 +2650,7 @@ private fun ProviderSettingsCard(
                 activity.showNotice("Complete the endpoint and model ID for Provider ${invalid + 1}.")
             } else {
                 VigilSettingsStore.setProviderAccounts(activity, type, saved)
+                activity.refreshUi()
                 val active = saved.count { it.apiKey.isNotBlank() && it.model.isNotBlank() && it.endpoint.isNotBlank() }
                 activity.showNotice("Saved $active configured provider(s) for ${if (type == 1) "High" else "Low"} tier. API keys are encrypted on this device.")
             }
