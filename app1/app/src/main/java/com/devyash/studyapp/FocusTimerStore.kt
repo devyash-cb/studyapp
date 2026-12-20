@@ -232,7 +232,7 @@ object FocusTimerStore {
         if(!abandoned&&task!=null){
             val logged=studyMins
             PlannerStore.update(context,task.copy(status=if(reason=="finish")"completed" else task.status,
-                loggedMinutes=task.loggedMinutes+logged))
+                loggedMinutes=task.loggedMinutes+logged,completedAt=if(reason=="finish")System.currentTimeMillis() else task.completedAt))
             StudyEventLedger.record(context,"timer_task_time_logged",JSONObject().put("taskId",task.id).put("minutes",logged))
             if(reason=="finish") StudyTopicStore.applyTaskCompletion(context,task)
         }
