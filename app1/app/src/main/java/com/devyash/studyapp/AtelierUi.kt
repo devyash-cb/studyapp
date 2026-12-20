@@ -397,7 +397,7 @@ fun VigilAtelierApp(
     }
     }
 
-    ExtendedShieldLockOverlay(activity)
+    FocusTimerOverlayHost(activity)
     if (themeOpen) {
         ThemePopover(
             selectedTheme = LocalContext.current.getSharedPreferences("vigil_appearance", 0)
@@ -971,9 +971,13 @@ private fun TodayTimerCard(activity: MainActivity) {
 }
 
 @Composable
-private fun ExtendedShieldLockOverlay(activity:MainActivity) {
+private fun FocusTimerOverlayHost(activity:MainActivity) {
     var timer by remember { mutableStateOf(FocusTimerStore.snapshot(activity)) }
     var finishAsk by remember { mutableStateOf(false) }
+    var confirmAction by remember { mutableStateOf("") }
+    var interruptionOpen by remember { mutableStateOf(false) }
+    var interruptionNote by remember { mutableStateOf("") }
+    val c=LocalAtelier.current
     LaunchedEffect(Unit) {
         while(true) {
             delay(700L)
@@ -981,47 +985,105 @@ private fun ExtendedShieldLockOverlay(activity:MainActivity) {
             if(next!=timer)timer=next
         }
     }
-    if(timer.active&&timer.extendedShieldLock&&timer.phase!="break") {
-        val seconds=FocusTimerStore.displaySeconds(timer)
-        val digits=(if(seconds<0||timer.phase=="overtime")"+" else "")+
-            "%02d:%02d".format(kotlin.math.abs(seconds)/60L,kotlin.math.abs(seconds)%60L)
+    val seconds=FocusTimerStore.displaySeconds(timer)
+    val digits=(if(seconds<0||timer.phase=="overtime")"+" else "")+
+        "%02d:%02d".format(kotlin.math.abs(seconds)/60L,kotlin.math.abs(seconds)%60L)
+    val shielded=timer.active&&timer.extendedShieldLock&&timer.phase!="break"
+    if(timer.active&&(shielded||timer.fullscreen)) {
         Dialog(onDismissRequest={},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=false,dismissOnClickOutside=false)) {
-            Column(Modifier.fillMaxSize().background(Color(0xFF030407)).padding(24.dp),
+            Column(Modifier.fillMaxSize().background(Color(0xFF030407)).padding(22.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                AText("VIGIL · EXTENDED SHIELD",size=9,color=Color(0xFF8B93A7),family=Technical,weight=FontWeight.Bold,tracking=1.2f)
-                Spacer(Modifier.height(30.dp))
-                AText(digits,size=58,color=Color.White,family=Editorial,weight=FontWeight.SemiBold)
+                AText(if(shielded)"VIGIL · EXTENDED SHIELD" else "VIGIL · FOCUS SESSION",
+                    size=9,color=Color(0xFF8B93A7),family=Technical,weight=FontWeight.Bold,tracking=1.2f)
+                Spacer(Modifier.height(24.dp))
+                AText(digits,size=56,color=Color.White,family=Editorial,weight=FontWeight.SemiBold)
                 AText(FocusTimerStore.phaseLabel(timer),size=10,color=Color(0xFF9CA3AF),family=Technical)
-                Spacer(Modifier.height(15.dp))
+                Spacer(Modifier.height(12.dp))
                 val task=PlannerStore.all(activity).firstOrNull{it.id==timer.boundTaskId}
-                AText(task?.title?:"General Focus Session",size=13,color=Color.White,weight=FontWeight.SemiBold,align=TextAlign.Center)
-                AText("Only essential apps are available. Vigil controls unlock during a break.",size=10,color=Color(0xFF8B93A7),align=TextAlign.Center)
-                Spacer(Modifier.height(30.dp))
-                if(timer.phase=="unexpected") {
-                    AtelierButton("End Unexpected & Resume",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
-                        timer=FocusTimerStore.endUnexpected(activity,"Unplanned interruption");activity.refreshUi()
+                AText(task?.subject?:"General Focus",size=9,color=Color(0xFF8B93A7))
+                AText(task?.title?:"Unbound Study Sprint",size=13,color=Color.White,weight=FontWeight.SemiBold,align=TextAlign.Center)
+                AText("Study "+formatDuration(timer.totalStudySec*1000L)+" · Break "+formatDuration(timer.totalBreakSec*1000L)+
+                    " · Unexpected "+formatDuration(timer.totalUnexpectedSec*1000L),size=9,color=Color(0xFF8B93A7),align=TextAlign.Center)
+                Spacer(Modifier.height(22.dp))
+                when(timer.phase) {
+                    "break"->AtelierButton("Resume Study",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+                        timer=FocusTimerStore.resumeStudy(activity);activity.refreshUi()
+                    })
+                    "unexpected"->AtelierButton("End Unexpected & Resume",modifier=Modifier.fillMaxWidth(),accent=true,onClick={interruptionOpen=true})
+                    else->{
+                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            AtelierButton(if(timer.paused)"Resume" else "Pause",modifier=Modifier.weight(1f),onClick={
+                                timer=if(timer.paused)FocusTimerStore.resume(activity) else FocusTimerStore.pause(activity)
+                            })
+                            AtelierButton("Take Break",modifier=Modifier.weight(1f),accent=true,onClick={
+                                val next=FocusTimerStore.takeBreak(activity)
+                                if(next.breaksUsed==timer.breaksUsed)activity.showNotice("Break limit reached for this Break Cap session.")
+                                timer=next;activity.refreshUi()
+                            })
+                        }
+                        AtelierButton("⚡ Unexpected Task",modifier=Modifier.fillMaxWidth(),onClick={
+                            timer=FocusTimerStore.startUnexpected(activity);activity.refreshUi()
+                        })
+                    }
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    AtelierButton(if(timer.totalStudySec>600)"Record Session" else "Stop Focus",
+                        modifier=Modifier.weight(1f),compact=true,onClick={confirmAction=if(timer.totalStudySec>600)"record" else "stop_short"})
+                    if(timer.totalStudySec>600)AtelierButton("Don't Record",modifier=Modifier.weight(1f),compact=true,onClick={confirmAction="dont_record"})
+                }
+                AtelierButton("★ Finish Task & Record",modifier=Modifier.fillMaxWidth(),compact=true,onClick={confirmAction="finish"})
+                if(!shielded||timer.phase=="break") {
+                    Spacer(Modifier.height(8.dp))
+                    AtelierButton("↙ Use VIGIL",modifier=Modifier.fillMaxWidth(),onClick={
+                        timer=FocusTimerStore.minimize(activity);activity.refreshUi()
                     })
                 } else {
-                    AtelierButton("Take Break",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
-                        timer=FocusTimerStore.takeBreak(activity);activity.refreshUi()
-                    })
-                    AtelierButton(if(timer.paused)"Resume Timer" else "Pause Timer",modifier=Modifier.fillMaxWidth(),onClick={
-                        timer=if(timer.paused)FocusTimerStore.resume(activity) else FocusTimerStore.pause(activity)
-                    })
+                    AText("Vigil is locked until you enter a break or finish this session.",size=9,color=Color(0xFF8B93A7),align=TextAlign.Center)
                 }
-                Spacer(Modifier.height(8.dp))
-                AtelierButton("Finish Task & Record",modifier=Modifier.fillMaxWidth(),onClick={finishAsk=true})
+            }
+        }
+    } else if(timer.active) {
+        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomEnd) {
+            Row(Modifier.padding(end=14.dp,bottom=106.dp).widthIn(min=210.dp,max=300.dp)
+                .background(Color(0xFF101722),RoundedCornerShape(16.dp))
+                .border(1.dp,Color(0xFF39445A),RoundedCornerShape(16.dp))
+                .clickable{timer=FocusTimerStore.expand(activity)}.padding(11.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(digits,size=20,color=Color.White,family=Technical,weight=FontWeight.Bold)
+                    AText(FocusTimerStore.phaseLabel(timer),size=8,color=Color(0xFF9CA3AF),family=Technical)
+                }
+                AText("OPEN",size=9,color=Color(0xFFA5B4FC),weight=FontWeight.Bold,modifier=Modifier.padding(5.dp))
+                AText(if(timer.paused)"▶" else "Ⅱ",size=16,color=Color.White,modifier=Modifier.clickable{
+                    timer=if(timer.paused)FocusTimerStore.resume(activity) else FocusTimerStore.pause(activity)
+                }.padding(7.dp))
             }
         }
     }
-    if(finishAsk) AtelierDialog("Finish focus session?",onDismiss={finishAsk=false}) {
-        AText("Record the study phases and finish the bound task. Linked syllabus completion rules will be applied.",size=11,color=LocalAtelier.current.muted)
-        AtelierButton("Confirm finish",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
-            FocusTimerStore.finish(activity,"finish");finishAsk=false;timer=FocusTimerStore.snapshot(activity);activity.refreshUi()
+    if(interruptionOpen) AtelierDialog("Log unexpected task",onDismiss={interruptionOpen=false}) {
+        AText("Add an optional note for AI Coach. Interruption time is already measured.",size=10,color=c.muted)
+        AtelierField(interruptionNote,{interruptionNote=it},"What interrupted the study block?")
+        AtelierButton("Log & Resume Study",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+            timer=FocusTimerStore.endUnexpected(activity,interruptionNote);interruptionNote="";interruptionOpen=false;activity.refreshUi()
         })
-        AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick={finishAsk=false})
+    }
+    if(confirmAction.isNotBlank()) AtelierDialog(
+        when(confirmAction){"finish"->"Finish task?";"record"->"Record session?";"dont_record"->"Discard session?";else->"Stop focus?"},
+        onDismiss={confirmAction=""}
+    ) {
+        AText(when(confirmAction) {
+            "finish"->"Record the session and mark the bound task complete. Linked syllabus completion rules will run."
+            "record"->"Record "+formatDuration(timer.totalStudySec*1000L)+" of study time."
+            "dont_record"->"Discard study minutes. The exit penalty still affects your focus score."
+            else->"This session is 10 minutes or shorter and will not count as recorded study time."
+        },size=11,color=c.muted)
+        AtelierButton("Confirm",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+            FocusTimerStore.finish(activity,confirmAction);confirmAction="";timer=FocusTimerStore.snapshot(activity);activity.refreshUi()
+        })
+        AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick={confirmAction=""})
     }
 }
+
 
 @Composable
 private fun TimerMiniMetric(label:String,value:String) {
