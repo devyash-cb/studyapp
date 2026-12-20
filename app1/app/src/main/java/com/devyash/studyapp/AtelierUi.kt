@@ -2669,8 +2669,8 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
     var title by remember { mutableStateOf(task?.title ?: "") }
     var subject by remember { mutableStateOf(task?.subject ?: activity.getSharedPreferences("vigil_today_quick_add",0).getString("subject","").orEmpty().takeIf { it!="All" } ?: "") }
     var chapter by remember { mutableStateOf(task?.chapter ?: "") }
-    var selectedChapterId by remember { mutableStateOf(task?.chapterId ?: activity.getSharedPreferences("vigil_today_quick_add",0).getString("chapterId","All").orEmpty().takeIf { it!="All" } ?: "") }
-    var selectedTopicId by remember { mutableStateOf(task?.topicId ?: activity.getSharedPreferences("vigil_today_quick_add",0).getString("topicId","All").orEmpty().takeIf { it!="All" } ?: "") }
+    var selectedChapterId by remember { mutableStateOf(if(task!=null) task.chapterId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add",0).getString("chapterId","All").orEmpty().takeIf { it!="All" } ?: "") }
+    var selectedTopicId by remember { mutableStateOf(if(task!=null) task.topicId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add",0).getString("topicId","All").orEmpty().takeIf { it!="All" } ?: "") }
     var taskType by remember { mutableStateOf(task?.taskType ?: "practice") }
     var taskTypeOpen by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
@@ -2853,11 +2853,14 @@ private fun VigilCalendarDialog(
                     AtelierButton("+",compact=true,onClick={shownYear=(shownYear+1).coerceAtMost(2100)})
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    (0..11).forEach { m ->
-                        if(m%4==0 && m>0) Spacer(Modifier.width(0.dp))
-                        AtelierButton(SimpleDateFormat("MMM",Locale.getDefault()).format(Calendar.getInstance().apply{set(Calendar.MONTH,m)}.time),
-                            modifier=Modifier.weight(1f),compact=true,accent=shownMonth==m,onClick={shownMonth=m;pickerOpen=false})
+                    (0..11).toList().chunked(4).forEach { monthRow ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        monthRow.forEach { m ->
+                            AtelierButton(SimpleDateFormat("MMM",Locale.getDefault()).format(Calendar.getInstance().apply{set(Calendar.MONTH,m)}.time),
+                                modifier=Modifier.weight(1f),compact=true,accent=shownMonth==m,onClick={shownMonth=m;pickerOpen=false})
+                        }
                     }
+                }
                 }
             }
             Spacer(Modifier.height(5.dp))
