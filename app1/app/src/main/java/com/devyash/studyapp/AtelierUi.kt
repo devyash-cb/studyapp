@@ -1189,80 +1189,123 @@ private fun ChapterTopicsScreen(activity:MainActivity) {
     var subject by remember { mutableStateOf("") }
     var chapter by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf("") }
+    var classLevel by remember { mutableIntStateOf(11) }
     var topic by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
-    val refreshRevision = LocalAtelierRevision.current
+    var seedReady by remember { mutableStateOf(false) }
+    var subjectFilter by remember { mutableStateOf("All") }
+    var classFilter by remember { mutableStateOf("All") }
+    var search by remember { mutableStateOf("") }
+    var topicSearch by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-    val chapters=remember(revision, refreshRevision) { StudyPlanningStore.chapters(activity) }
-    val topics=remember(revision, refreshRevision) { StudyTopicStore.all(activity) }
-    val active=chapters.firstOrNull { it.id==selected } ?: chapters.firstOrNull()
-    SectionTitle("SYLLABUS","Create chapters first, then add topics under each chapter.")
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }
+        seedReady=true
+    }
+    val refreshRevision=LocalAtelierRevision.current
+    val chapters=remember(revision,refreshRevision,seedReady){StudyPlanningStore.chapters(activity)}
+    val topics=remember(revision,refreshRevision,seedReady){StudyTopicStore.all(activity)}
+    val visible=chapters.filter {
+        (subjectFilter=="All"||it.subject==subjectFilter) &&
+        (classFilter=="All"||it.classLevel.toString()==classFilter) &&
+        (search.isBlank()||it.chapter.contains(search,true)||it.subject.contains(search,true))
+    }.sortedWith(compareBy<SyllabusChapter>{it.subject}.thenBy{it.classLevel}.thenBy{it.chapter})
+    val active=visible.firstOrNull{it.id==selected}?:visible.firstOrNull()
+    val linked=topics.filter{it.chapterId==active?.id&& (topicSearch.isBlank()||it.title.contains(topicSearch,true))}
+    SectionTitle("SYLLABUS","Full Class 11–12 JEE chapter and topic catalog. Progress is stored locally.")
     AtelierCard(compact=true) {
-        AText("New chapter",size=15,color=c.ink,weight=FontWeight.SemiBold)
+        AText("ADD A CUSTOM CHAPTER",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
         AtelierField(subject,{subject=it},"Subject")
         Spacer(Modifier.height(6.dp))
         AtelierField(chapter,{chapter=it},"Chapter name")
         Spacer(Modifier.height(6.dp))
-        AtelierField(weight,{weight=it.filter { ch -> ch.isDigit() || ch=='.' }.take(5)},"Optional weightage %",keyboard=KeyboardType.Decimal)
-        Spacer(Modifier.height(8.dp))
-        AtelierButton("Save chapter",modifier=Modifier.fillMaxWidth(),primary=true,onClick={
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            AtelierButton("Class 11",modifier=Modifier.weight(1f),compact=true,accent=classLevel==11,onClick={classLevel=11})
+            AtelierButton("Class 12",modifier=Modifier.weight(1f),compact=true,accent=classLevel==12,onClick={classLevel=12})
+        }
+        AtelierField(weight,{weight=it.filter{ch->ch.isDigit()||ch=='.'}.take(5)},"Optional weightage %",keyboard=KeyboardType.Decimal)
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Save chapter",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
             val w=if(weight.isBlank())null else weight.toDoubleOrNull()
-            if(weight.isNotBlank() && (w==null || w !in 0.0..100.0)) error="Weightage must be between 0 and 100."
-            else runCatching { StudyPlanningStore.saveChapter(activity,subject,chapter,w) }
-                .onSuccess { subject="";chapter="";weight="";error="";revision++;activity.refreshUi() }
-                .onFailure { error=it.message ?: "Could not save chapter." }
+            if(weight.isNotBlank()&&(w==null||w !in 0.0..100.0))error="Weightage must be between 0 and 100."
+            else runCatching{StudyPlanningStore.saveChapter(activity,subject,chapter,w,classLevel)}
+                .onSuccess{subject="";chapter="";weight="";error="";revision++;activity.refreshUi()}
+                .onFailure{error=it.message?:"Could not save chapter."}
         })
     }
-    if(chapters.isEmpty()) EmptyCard("No chapters yet","Add your first subject and chapter to build your syllabus.")
-    chapters.forEach { item ->
+    SectionTitle("CHAPTER LIBRARY",if(seedReady)chapters.size.toString()+" chapters · "+topics.size+" topics" else "Loading the syllabus catalog…")
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+        listOf("All","Physics","Chemistry","Maths","General").forEach{value->
+            AtelierButton(value,compact=true,accent=subjectFilter==value,onClick={subjectFilter=value;selected=""})
+        }
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+        listOf("All","11","12").forEach{value->
+            AtelierButton(if(value=="All")"Both Classes" else "Class "+value,modifier=Modifier.weight(1f),compact=true,
+                accent=classFilter==value,onClick={classFilter=value;selected=""})
+        }
+    }
+    AtelierField(search,{search=it},"Search chapters or subjects")
+    if(visible.isEmpty())EmptyCard("No matching chapters","Change the filters or add a custom chapter.")
+    visible.forEach{item->
+        val items=topics.filter{it.chapterId==item.id}
+        val mastered=items.count{it.status=="Mastered"}
         AtelierCard(compact=true) {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AText(item.subject,size=9,color=c.accent,weight=FontWeight.Bold)
+                Column(Modifier.weight(1f).clickable{selected=item.id}) {
+                    AText(item.subject.uppercase()+" · CLASS "+(if(item.classLevel==0)"—" else item.classLevel),size=8,color=c.accent,weight=FontWeight.Bold)
                     AText(item.chapter,size=13,color=c.ink,weight=FontWeight.SemiBold)
-                    AText(item.weightage?.let { "Weightage "+it+"%" } ?: "Weightage not set",size=9,color=c.muted)
+                    AText(mastered.toString()+" / "+items.size+" topics mastered"+(item.weightage?.let{" · "+it+"% weight"}?:""),size=9,color=c.muted)
                 }
-                AtelierButton(item.status,compact=true,onClick={StudyPlanningStore.cycleChapter(activity,item.id);revision++;activity.refreshUi()})
+                AtelierButton(item.status,compact=true,accent=item.status=="Mastered",onClick={
+                    StudyPlanningStore.cycleChapter(activity,item.id);revision++;activity.refreshUi()
+                })
             }
-            val linked=topics.filter { it.chapterId==item.id }
-            AText(linked.count { it.status=="Mastered" }.toString()+" / "+linked.size+" topics mastered",size=9,color=c.muted)
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                Box(Modifier.fillMaxWidth(if(items.isEmpty())0f else mastered.toFloat()/items.size).fillMaxHeight()
+                    .background(c.sage,RoundedCornerShape(8.dp)))
+            }
+            AtelierButton(if(active?.id==item.id)"Selected chapter" else "Open topics",modifier=Modifier.fillMaxWidth(),compact=true,
+                onClick={selected=item.id})
         }
     }
     if(active!=null) {
-        SectionTitle("TOPICS","Topics are stored against their parent chapter.")
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-            chapters.forEach { item ->
-                AtelierButton(item.chapter,modifier=Modifier.weight(1f),compact=true,accent=active.id==item.id,onClick={selected=item.id})
-            }
-        }
+        SectionTitle("TOPICS · "+active.chapter,active.subject+" · "+(if(active.classLevel==0)"Class not set" else "Class "+active.classLevel))
         AtelierCard(compact=true) {
-            AText(active.subject+" · "+active.chapter,size=13,color=c.ink,weight=FontWeight.SemiBold)
-            AtelierField(topic,{topic=it},"Topic / subtopic")
+            AtelierField(topic,{topic=it},"New topic / sub-topic")
             Spacer(Modifier.height(6.dp))
             AtelierField(note,{note=it},"Optional note")
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(7.dp))
             AtelierButton("＋ Add topic",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
-                runCatching { StudyTopicStore.add(activity,active,topic,note) }
-                    .onSuccess { topic="";note="";error="";revision++;activity.refreshUi() }
-                    .onFailure { error=it.message ?: "Could not add topic." }
+                runCatching{StudyTopicStore.add(activity,active,topic,note)}
+                    .onSuccess{topic="";note="";error="";revision++;activity.refreshUi()}
+                    .onFailure{error=it.message?:"Could not add topic."}
             })
-            topics.filter { it.chapterId==active.id }.forEach { item ->
+            AtelierField(topicSearch,{topicSearch=it},"Search topics")
+            linked.forEach{item->
                 Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         AText(item.title,size=10,color=c.ink,weight=FontWeight.SemiBold)
-                        if(item.note.isNotBlank()) AText(item.note,size=8,color=c.muted)
+                        AText(item.status+(if(item.lectureDone)" · Lecture complete" else "")+
+                            (if(item.note.isNotBlank())" · "+item.note else ""),size=8,color=c.muted)
                     }
-                    AtelierButton(item.status,compact=true,onClick={StudyTopicStore.cycle(activity,item.id);revision++;activity.refreshUi()})
-                    AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{StudyTopicStore.remove(activity,item.id);revision++;activity.refreshUi()}.padding(6.dp))
+                    AtelierButton(item.status,compact=true,accent=item.status=="Mastered",onClick={
+                        StudyTopicStore.cycle(activity,item.id);revision++;activity.refreshUi()
+                    })
+                    AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{
+                        StudyTopicStore.remove(activity,item.id);revision++;activity.refreshUi()
+                    }.padding(6.dp))
                 }
             }
+            if(linked.isEmpty())EmptyCard("No topics yet","Add the first topic for this chapter.")
         }
     }
-    if(error.isNotBlank()) AText(error,size=10,color=c.crimson)
+    if(error.isNotBlank())AText(error,size=10,color=c.crimson)
     Spacer(Modifier.height(8.dp))
 }
+
 
 @Composable
 private fun PlannerTasksPanel(
