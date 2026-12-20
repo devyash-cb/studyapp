@@ -397,6 +397,9 @@ fun VigilAtelierApp(
     }
     }
 
+    if (FocusTimerStore.snapshot(activity).let { it.active && it.extendedShieldLock && it.phase != "break" }) {
+        ExtendedShieldLockOverlay(activity)
+    }
     if (themeOpen) {
         ThemePopover(
             selectedTheme = LocalContext.current.getSharedPreferences("vigil_appearance", 0)
@@ -951,6 +954,55 @@ private fun TodayTimerCard(activity: MainActivity) {
             FocusTimerStore.finish(activity,confirmAction);confirmAction="";timer=FocusTimerStore.snapshot(activity);activity.refreshUi()
         })
         AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick={confirmAction=""})
+    }
+}
+
+@Composable
+private fun ExtendedShieldLockOverlay(activity:MainActivity) {
+    var timer by remember { mutableStateOf(FocusTimerStore.snapshot(activity)) }
+    var finishAsk by remember { mutableStateOf(false) }
+    LaunchedEffect(timer.active,timer.phase,timer.paused) {
+        while(timer.active&&timer.extendedShieldLock&&timer.phase!="break") {
+            delay(1000L)
+            timer=FocusTimerStore.snapshot(activity)
+        }
+    }
+    val seconds=FocusTimerStore.displaySeconds(timer)
+    val digits=(if(seconds<0||timer.phase=="overtime")"+" else "")+
+        "%02d:%02d".format(kotlin.math.abs(seconds)/60L,kotlin.math.abs(seconds)%60L)
+    Dialog(onDismissRequest={},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=false,dismissOnClickOutside=false)) {
+        Column(Modifier.fillMaxSize().background(Color(0xFF030407)).padding(24.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+            AText("VIGIL · EXTENDED SHIELD",size=9,color=Color(0xFF8B93A7),family=Technical,weight=FontWeight.Bold,tracking=1.2f)
+            Spacer(Modifier.height(30.dp))
+            AText(digits,size=58,color=Color.White,family=Editorial,weight=FontWeight.SemiBold)
+            AText(FocusTimerStore.phaseLabel(timer),size=10,color=Color(0xFF9CA3AF),family=Technical)
+            Spacer(Modifier.height(15.dp))
+            val task=PlannerStore.all(activity).firstOrNull{it.id==timer.boundTaskId}
+            AText(task?.title?:"General Focus Session",size=13,color=Color.White,weight=FontWeight.SemiBold,align=TextAlign.Center)
+            AText("Only essential apps are available. Vigil controls unlock during a break.",size=10,color=Color(0xFF8B93A7),align=TextAlign.Center)
+            Spacer(Modifier.height(30.dp))
+            if(timer.phase=="break") {
+                AtelierButton("Resume Study",modifier=Modifier.fillMaxWidth(),accent=true,onClick={timer=FocusTimerStore.resumeStudy(activity)})
+            } else if(timer.phase=="unexpected") {
+                AtelierButton("End Unexpected & Resume",modifier=Modifier.fillMaxWidth(),accent=true,onClick={timer=FocusTimerStore.endUnexpected(activity,"Unplanned interruption")})
+            } else {
+                AtelierButton("Take Break",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+                    timer=FocusTimerStore.takeBreak(activity);activity.refreshUi()
+                })
+                if(timer.paused) AtelierButton("Resume Timer",modifier=Modifier.fillMaxWidth(),onClick={timer=FocusTimerStore.resume(activity)})
+                else AtelierButton("Pause Timer",modifier=Modifier.fillMaxWidth(),onClick={timer=FocusTimerStore.pause(activity)})
+            }
+            Spacer(Modifier.height(8.dp))
+            AtelierButton("Finish Task & Record",modifier=Modifier.fillMaxWidth(),onClick={finishAsk=true})
+        }
+    }
+    if(finishAsk) AtelierDialog("Finish focus session?",onDismiss={finishAsk=false}) {
+        AText("Record the study phases and finish the bound task. Linked syllabus completion rules will be applied.",size=11,color=LocalAtelier.current.muted)
+        AtelierButton("Confirm finish",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+            FocusTimerStore.finish(activity,"finish");finishAsk=false;activity.refreshUi()
+        })
+        AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick={finishAsk=false})
     }
 }
 
