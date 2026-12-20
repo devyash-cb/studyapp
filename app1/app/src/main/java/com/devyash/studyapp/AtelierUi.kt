@@ -2958,12 +2958,14 @@ fun StudyBrowserScreen(
     web: WebView,
     initialUrl: String,
     isLoading: Boolean,
+    onAddressChange: (String) -> Unit,
     onRefresh: () -> Unit,
     onBack: () -> Unit
 ) {
     val c = LocalAtelier.current
     var currentAddress by remember { mutableStateOf(initialUrl) }
     LaunchedEffect(initialUrl) { currentAddress = initialUrl }
+    LaunchedEffect(currentAddress) { onAddressChange(currentAddress) }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxWidth().background(c.elevated).padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
