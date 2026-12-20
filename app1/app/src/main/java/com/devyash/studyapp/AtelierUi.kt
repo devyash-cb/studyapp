@@ -1656,7 +1656,7 @@ private fun PlannerTasksPanel(
                     if (horizon == "Past") activity.showNotice("Past tasks cannot be edited.")
                     else onEdit(task)
                 }, showEdit = horizon != "Past", readOnly = horizon == "Past")
-                if (horizon != "Today" && task.status != "completed") {
+                if (horizon == "Future" && task.status != "completed") {
                     AtelierButton("→ Move to Today", compact = true, onClick = {
                         activity.updateTask(task.copy(plannedDate = today))
                         activity.showNotice("Task moved to Today.")
