@@ -243,7 +243,8 @@ object StudyTopicStore {
         val changed=updated.firstOrNull{it.id==id}
         if(part=="mastery" && changed!=null) {
             val chapterTopics=updated.filter{it.chapterId==changed.chapterId}
-            if(status=="done") StudyPlanningStore.setChapterStatus(c,changed.chapterId,"Mastered")
+            if(status=="done" && chapterTopics.isNotEmpty() && chapterTopics.all{it.masteryStatus=="done"})
+                StudyPlanningStore.setChapterStatus(c,changed.chapterId,"Mastered")
             else if(StudyPlanningStore.chapters(c).firstOrNull{it.id==changed.chapterId}?.status=="Mastered")
                 StudyPlanningStore.setChapterStatus(c,changed.chapterId,"Learning")
         }
@@ -315,7 +316,7 @@ object StudyTopicStore {
             for(part in validParts) {
                 val value=progress.optString(part,"not_started").lowercase()
                 require(value in validProgress) { "Invalid ${part} progress for ${title}." }
-                if(value!="not_started") setProgress(c,topic.id,part,value)
+                if(progress.has(part)) setProgress(c,topic.id,part,value)
             }
             topicList=all(c)
         }
