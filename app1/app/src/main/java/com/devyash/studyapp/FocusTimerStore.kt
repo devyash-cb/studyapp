@@ -24,7 +24,7 @@ data class FocusSessionRecord(
     val studyMinutes:Int,val rawStudySeconds:Long,val estimatedMinutes:Int,
     val breakMinutes:Int,val plannedBreakMinutes:Int,val unexpectedMinutes:Int,
     val extendedShieldLock:Boolean,val endedReason:String,val focusScore:Int,val efficiency:Int,
-    val phases:List<FocusPhaseLog>
+    val phases:List<FocusPhaseLog>,val appsUsedDuringSession:List<String> = emptyList()
 )
 data class FocusTimerState(
     val active:Boolean=false,val paused:Boolean=false,val mode:String="pomodoro",
@@ -34,7 +34,7 @@ data class FocusTimerState(
     val plannedBreakSec:Long=0L,val totalUnexpectedSec:Long=0L,val breaksUsed:Int=0,
     val overtimeNotified:Boolean=false,val breakEndNotified:Boolean=false,
     val lastTickWallMs:Long=0L,val config:FocusTimerConfig=FocusTimerConfig(),
-    val phaseLogs:List<FocusPhaseLog> = emptyList()
+    val phaseLogs:List<FocusPhaseLog> = emptyList(),val sessionAppsUsed:List<String> = emptyList()
 )
 
 object FocusTimerStore {
@@ -60,6 +60,8 @@ object FocusTimerStore {
         a.optJSONObject(i)?.let{o->FocusPhaseLog(o.optString("kind"),o.optString("label"),
             o.optLong("durationSec").coerceAtLeast(0),o.optLong("endedAt"))}
     }
+    private fun readStrings(a:JSONArray)=(0 until a.length()).mapNotNull{a.optString(it).takeIf{v->v.isNotBlank()}}.distinct()
+    private fun stringsJson(items:List<String>)=JSONArray().also{a->items.forEach{a.put(it)}}
     private fun phasesJson(items:List<FocusPhaseLog>)=JSONArray().also{a->items.forEach{a.put(
         JSONObject().put("kind",it.kind).put("label",it.label).put("durationSec",it.durationSec).put("endedAt",it.endedAt))}}
     private fun parseState(c:Context):FocusTimerState {
@@ -75,7 +77,7 @@ object FocusTimerStore {
             plannedBreakSec=o.optLong("plannedBreakSec").coerceIn(0,MAX_SEC),totalUnexpectedSec=o.optLong("totalUnexpectedSec").coerceIn(0,MAX_SEC),
             breaksUsed=o.optInt("breaksUsed").coerceAtLeast(0),overtimeNotified=o.optBoolean("overtimeNotified"),
             breakEndNotified=o.optBoolean("breakEndNotified"),lastTickWallMs=o.optLong("lastTickWallMs"),
-            config=cfg,phaseLogs=readPhases(o.optJSONArray("phaseLogs")?:JSONArray())
+            config=cfg,phaseLogs=readPhases(o.optJSONArray("phaseLogs")?:JSONArray()),sessionAppsUsed=readStrings(o.optJSONArray("sessionAppsUsed")?:JSONArray())
         )
     }
     private fun save(c:Context,s:FocusTimerState) {
@@ -87,7 +89,7 @@ object FocusTimerStore {
             .put("plannedBreakSec",s.plannedBreakSec).put("totalUnexpectedSec",s.totalUnexpectedSec)
             .put("breaksUsed",s.breaksUsed).put("overtimeNotified",s.overtimeNotified)
             .put("breakEndNotified",s.breakEndNotified).put("lastTickWallMs",s.lastTickWallMs)
-            .put("config",configJson(s.config)).put("phaseLogs",phasesJson(s.phaseLogs)).toString()).apply()
+            .put("config",configJson(s.config)).put("phaseLogs",phasesJson(s.phaseLogs)).put("sessionAppsUsed",stringsJson(s.sessionAppsUsed)).toString()).apply()
     }
     private fun appendPhase(s:FocusTimerState,kind:String=s.phase,label:String?=null):FocusTimerState {
         if(s.phaseElapsedSec<=0)return s
@@ -136,6 +138,13 @@ object FocusTimerStore {
     }
     fun setExtendedShield(context:Context,enabled:Boolean){val s=snapshot(context);save(context,s.copy(extendedShieldLock=enabled))}
     fun bindTask(context:Context,id:String?){val s=snapshot(context);save(context,s.copy(boundTaskId=id))}
+    fun recordUsage(context:Context,label:String) {
+        val clean=label.trim().take(180)
+        if(clean.isBlank())return
+        val s=snapshot(context)
+        if(!s.active||clean in s.sessionAppsUsed)return
+        save(context,s.copy(sessionAppsUsed=(s.sessionAppsUsed+clean).takeLast(100)))
+    }
     fun start(context:Context,phase:String=mode(context)):FocusTimerState {
         var s=snapshot(context)
         if(s.active){if(s.phase=="unexpected")return s;return if(s.paused)resume(context) else pause(context)}
@@ -143,7 +152,7 @@ object FocusTimerStore {
             s=s.copy(active=true,paused=false,phase="break",phaseIndex=1,phaseElapsedSec=0,
                 phaseTargetSec=(if(phase=="long_break")p(context).getInt("legacy_long_minutes",15) else s.config.pomoBreak)*60L,
                 totalStudySec=0,totalBreakSec=0,plannedBreakSec=0,totalUnexpectedSec=0,breaksUsed=1,
-                lastTickWallMs=System.currentTimeMillis(),phaseLogs=emptyList())
+                lastTickWallMs=System.currentTimeMillis(),phaseLogs=emptyList(),sessionAppsUsed=emptyList())
             save(context,s);return s
         }
         s=s.copy(active=true,paused=false,phase="study",phaseIndex=1,phaseElapsedSec=0,
@@ -198,7 +207,7 @@ object FocusTimerStore {
         val abandoned=reason=="stop_short"||reason=="dont_record"
         val denom=max(studyMins,10)
         val excess=max(0,breakMins-planned)
-        val d=.9*(excess.toDouble()/denom)+.7*(unexpected.toDouble()/denom)
+        val d=.9*(excess.toDouble()/denom)+.7*(unexpected.toDouble()/denom)+.18*s.sessionAppsUsed.size
         val score=if(abandoned) (100.0/(1+1.15*Math.pow(d+.45,1.6))).roundToInt().coerceIn(5,100)
             else if(d<=0)100 else (100.0/(1+1.15*Math.pow(d,1.6))).roundToInt().coerceIn(5,100)
         val est=task?.plannedMinutes?:when(s.mode){"deep"->s.config.deepMins;"pomodoro"->s.config.pomoWork;else->max(25,s.config.breakCapTargetMins)}
@@ -207,7 +216,7 @@ object FocusTimerStore {
         val record=FocusSessionRecord(UUID.randomUUID().toString(),today(),System.currentTimeMillis(),s.mode,
             task?.id,task?.title?:"Free Focus Session",task?.subject?:"General",task?.chapter.orEmpty(),StudyTopicStore.all(context).firstOrNull{it.id==task?.topicId}?.title.orEmpty(),
             if(abandoned)0 else studyMins,s.totalStudySec,est,breakMins,planned,unexpected,
-            s.extendedShieldLock,reason,score,efficiency,s.phaseLogs)
+            s.extendedShieldLock,reason,score,efficiency,s.phaseLogs,s.sessionAppsUsed)
         val arr=JSONArray(p(context).getString(SESSIONS,"[]"))
         arr.put(sessionJson(record))
         val keep=JSONArray();for(i in max(0,arr.length()-119) until arr.length())keep.put(arr.get(i))
@@ -221,7 +230,7 @@ object FocusTimerStore {
         }
         val reset=s.copy(active=false,paused=false,phase="study",phaseIndex=1,phaseElapsedSec=0,phaseTargetSec=targetFor(s,context),
             totalStudySec=0,totalBreakSec=0,plannedBreakSec=0,totalUnexpectedSec=0,breaksUsed=0,
-            lastTickWallMs=0,phaseLogs=emptyList())
+            lastTickWallMs=0,phaseLogs=emptyList(),sessionAppsUsed=emptyList())
         save(context,reset)
         StudyEventLedger.record(context,"timer_session_finished",JSONObject().put("reason",reason).put("studyMinutes",record.studyMinutes)
             .put("focusScore",score).put("efficiency",efficiency))
@@ -232,13 +241,13 @@ object FocusTimerStore {
         .put("chapter",r.chapter).put("topic",r.topic).put("studyMinutes",r.studyMinutes).put("rawStudySeconds",r.rawStudySeconds)
         .put("estimatedMinutes",r.estimatedMinutes).put("breakMinutes",r.breakMinutes).put("plannedBreakMinutes",r.plannedBreakMinutes)
         .put("unexpectedMinutes",r.unexpectedMinutes).put("extendedShieldLock",r.extendedShieldLock).put("endedReason",r.endedReason)
-        .put("focusScore",r.focusScore).put("efficiency",r.efficiency).put("phases",phasesJson(r.phases))
+        .put("focusScore",r.focusScore).put("efficiency",r.efficiency).put("phases",phasesJson(r.phases)).put("appsUsedDuringSession",stringsJson(r.appsUsedDuringSession))
     private fun parseSession(o:JSONObject)=FocusSessionRecord(o.optString("id"),o.optString("date"),o.optLong("endedAt"),
         o.optString("mode"),o.optString("taskId").takeIf{it.isNotBlank()&&it!="null"},o.optString("taskTitle"),
         o.optString("subject"),o.optString("chapter"),o.optString("topic"),o.optInt("studyMinutes"),
         o.optLong("rawStudySeconds"),o.optInt("estimatedMinutes"),o.optInt("breakMinutes"),o.optInt("plannedBreakMinutes"),
         o.optInt("unexpectedMinutes"),o.optBoolean("extendedShieldLock"),o.optString("endedReason"),o.optInt("focusScore"),
-        o.optInt("efficiency"),readPhases(o.optJSONArray("phases")?:JSONArray()))
+        o.optInt("efficiency"),readPhases(o.optJSONArray("phases")?:JSONArray()),readStrings(o.optJSONArray("appsUsedDuringSession")?:JSONArray()))
     fun recentSessions(context:Context,limit:Int=20):List<FocusSessionRecord> = runCatching {
         val a=JSONArray(p(context).getString(SESSIONS,"[]"))
         (0 until a.length()).mapNotNull{a.optJSONObject(it)?.let(::parseSession)}.sortedByDescending{it.endedAt}.take(limit)
