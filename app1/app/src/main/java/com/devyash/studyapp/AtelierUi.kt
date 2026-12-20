@@ -591,8 +591,10 @@ private fun BottomNavigation(page: String, onNavigate: (String) -> Unit) {
                                     drawCircle(Color.White,2.2.dp.toPx(),center)
                                     listOf(0f,90f,180f,270f).forEach { angle ->
                                         val rad=Math.toRadians(angle.toDouble())
-                                        val start=Offset(center.x+(4.dp.toPx()*kotlin.math.cos(rad)).toFloat(),center.y+(4.dp.toPx()*kotlin.math.sin(rad)).toFloat())
-                                        val end=Offset(center.x+(6.dp.toPx()*kotlin.math.cos(rad)).toFloat(),center.y+(6.dp.toPx()*kotlin.math.sin(rad)).toFloat())
+                                        val dx=kotlin.math.cos(rad).toFloat()
+                                        val dy=kotlin.math.sin(rad).toFloat()
+                                        val start=Offset(center.x+4.dp.toPx()*dx,center.y+4.dp.toPx()*dy)
+                                        val end=Offset(center.x+6.dp.toPx()*dx,center.y+6.dp.toPx()*dy)
                                         drawLine(Color.White,start,end,1.2.dp.toPx(),cap=StrokeCap.Round)
                                     }
                                 }
