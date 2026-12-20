@@ -964,6 +964,75 @@ private fun TimerMiniMetric(label:String,value:String) {
 }
 
 @Composable
+private fun TodayQueueCard(activity:MainActivity) {
+    val c=LocalAtelier.current
+    val revision=LocalAtelierRevision.current
+    var showAll by remember { mutableStateOf(false) }
+    var deleteTask by remember { mutableStateOf<StudyTask?>(null) }
+    val today=StudyPlanningStore.today()
+    val allToday=remember(revision) { PlannerStore.all(activity).filter { it.plannedDate==today } }
+    val pending=allToday.filter { it.status!="completed" }.sortedWith(
+        compareByDescending<StudyTask>{it.priority}.thenByDescending{it.createdAt})
+    val done=allToday.filter { it.status=="completed" }.sortedByDescending { it.createdAt }
+    var shownPending=pending
+    var shownDone=done
+    if(!showAll&&allToday.size>7) {
+        var pCount=minOf(5,pending.size);var dCount=minOf(2,done.size)
+        var remaining=7-pCount-dCount
+        if(remaining>0){val extra=minOf(remaining,pending.size-pCount);pCount+=extra;remaining-=extra}
+        if(remaining>0)dCount+=minOf(remaining,done.size-dCount)
+        shownPending=pending.take(pCount);shownDone=done.take(dCount)
+    }
+    SectionTitle("TODAY'S QUEUE",pending.size.toString()+" pending · "+done.size+" completed")
+    if(allToday.isEmpty()) {
+        EmptyCard("No tasks scheduled for today","Add tasks in Plan. They will appear here automatically.")
+        AtelierButton("＋ Quick Add Task",modifier=Modifier.fillMaxWidth(),accent=true,onClick={activity.navigateTo("Planner")})
+    } else {
+        (shownPending+shownDone).forEach { task ->
+            val completed=task.status=="completed"
+            AtelierCard(compact=true) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText(task.subject.ifBlank{"General"}+" · "+task.taskType.replace('_',' ').uppercase(),size=8,color=c.accent,weight=FontWeight.Bold)
+                        AText(task.title,size=12,color=if(completed)c.muted else c.ink,weight=FontWeight.SemiBold)
+                        AText(task.chapter+(if(task.topicId!=null)" · topic linked" else ""),size=9,color=c.muted)
+                        AText(task.loggedMinutes.toString()+"m logged / "+task.plannedMinutes+"m estimated · Priority "+task.priority,size=9,color=c.muted,family=Technical)
+                    }
+                    if(!completed) AtelierButton("Done",compact=true,accent=true,onClick={
+                        activity.updateTask(task.copy(status="completed"))
+                        StudyTopicStore.applyTaskCompletion(activity,task)
+                        activity.refreshUi()
+                    })
+                    else AtelierStamp("Finished","sage")
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    if(!completed) {
+                        AtelierButton("▶ Focus",modifier=Modifier.weight(1f),compact=true,onClick={
+                            if(FocusTimerStore.snapshot(activity).active)activity.showNotice("Finish or pause the current focus session before switching tasks.")
+                            else {FocusTimerStore.bindTask(activity,task.id);FocusTimerStore.start(activity);activity.refreshUi()}
+                        })
+                        AtelierButton("→ Backlog",modifier=Modifier.weight(1f),compact=true,onClick={
+                            StudyBacklogStore.add(activity,task.title,"deferred",task.subject,task.chapter,task.notes)
+                            activity.removeTask(task.id)
+                        })
+                    }
+                    AtelierButton("Delete",modifier=Modifier.weight(1f),compact=true,onClick={deleteTask=task})
+                }
+                if(completed) AText("Finished tasks can only be deleted.",size=8,color=c.muted)
+            }
+        }
+        if(allToday.size>7) AtelierButton(if(showAll)"Show Compact Top 7" else "Show All "+allToday.size+" Today Tasks",
+            modifier=Modifier.fillMaxWidth(),compact=true,onClick={showAll=!showAll})
+        AtelierButton("＋ Quick Add Task",modifier=Modifier.fillMaxWidth(),compact=true,onClick={activity.navigateTo("Planner")})
+    }
+    deleteTask?.let { task ->
+        ConfirmDialog(if(task.status=="completed")"Delete finished task?" else "Delete pending task?",
+            "Permanently remove “"+task.title+"” from today's queue.","Delete",
+            onDismiss={deleteTask=null},onConfirm={activity.removeTask(task.id);deleteTask=null})
+    }
+}
+
+@Composable
 private fun DashboardScreen(activity: MainActivity) {
     val c = LocalAtelier.current
     val refreshRevision = LocalAtelierRevision.current
@@ -982,40 +1051,7 @@ private fun DashboardScreen(activity: MainActivity) {
     }
     TodayTimerCard(activity)
 
-    val queueTasks = PlannerStore.all(activity).filter {
-        it.plannedDate.isBlank() || it.plannedDate == StudyPlanningStore.today()
-    }
-    val queuePending = queueTasks.filter { it.status != "completed" }
-        .sortedWith(compareByDescending<StudyTask> { it.priority }.thenBy { it.createdAt }).take(5)
-    val queueDone = queueTasks.filter { it.status == "completed" }
-        .sortedByDescending { it.createdAt }.take(2)
-    SectionTitle("TODAY'S QUEUE", "${queuePending.size} priority tasks · ${queueDone.size} recently completed")
-    if (queuePending.isEmpty() && queueDone.isEmpty()) {
-        EmptyCard("Your queue is clear", "Add a task in Plan and it will appear here.")
-        AtelierButton("Open Plan", accent = true) { activity.navigateTo("Planner") }
-    } else {
-        queuePending.forEach { task ->
-            AtelierCard(compact = true) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        AText(task.title, size = 13, color = c.ink, weight = FontWeight.SemiBold)
-                        AText("${task.subject.ifBlank { "General" }} · ${task.plannedMinutes} min · Priority ${task.priority}", size = 10, color = c.muted)
-                    }
-                    AtelierButton("Done", modifier = Modifier.width(72.dp), compact = true, accent = true) {
-                        activity.updateTask(task.copy(status = "completed"))
-                    }
-                }
-            }
-        }
-        queueDone.forEach { task ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                AtelierStamp("Done", "sage")
-                Spacer(Modifier.width(8.dp))
-                AText(task.title, size = 11, color = c.muted, maxLines = 1, modifier = Modifier.weight(1f))
-            }
-        }
-        AtelierButton("View full plan", modifier = Modifier.fillMaxWidth(), onClick = { activity.navigateTo("Planner") })
-    }
+    TodayQueueCard(activity)
 
 
 }
@@ -1435,137 +1471,19 @@ private fun TaskCard(task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit,
 }
 
 @Composable
-private fun FocusScreen(activity: MainActivity) {
-    val c = LocalAtelier.current
-    val refreshRevision = LocalAtelierRevision.current
-    var phase by remember { mutableStateOf(FocusTimerStore.mode(activity)) }
-    var running by remember { mutableStateOf(FocusTimerStore.isRunning(activity)) }
-    var remaining by remember {
-        mutableLongStateOf(
-            if (FocusTimerStore.isRunning(activity) || FocusTimerStore.isPaused(activity))
-                FocusTimerStore.remainingMs(activity)
-            else FocusTimerStore.durationMinutes(activity, phase) * 60_000L
-        )
-    }
-    var focusMinutes by remember { mutableStateOf(FocusTimerStore.durationMinutes(activity, "focus").toString()) }
-    var shortMinutes by remember { mutableStateOf(FocusTimerStore.durationMinutes(activity, "short_break").toString()) }
-    var longMinutes by remember { mutableStateOf(FocusTimerStore.durationMinutes(activity, "long_break").toString()) }
-
-    LaunchedEffect(running, phase) {
-        while (running) {
-            remaining = FocusTimerStore.remainingMs(activity)
-            if (remaining <= 0L) {
-                phase = FocusTimerStore.completePhase(activity)
-                remaining = FocusTimerStore.remainingMs(activity)
-            }
-            delay(1000L)
-        }
-    }
-
-    val totalSeconds = (remaining / 1000L).coerceAtLeast(0L)
-    val clock = "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
-    val phaseTitle = when (phase) {
-        "short_break" -> "SHORT BREAK"
-        "long_break" -> "LONG BREAK"
-        else -> "FOCUS BLOCK"
-    }
-    val phaseDuration = FocusTimerStore.durationMinutes(activity, phase) * 60_000L
-    val progress = if (phaseDuration <= 0L) 0f else
-        (1f - remaining.toFloat() / phaseDuration.toFloat()).coerceIn(0f, 1f)
-
-    AtelierCard {
-        AtelierStamp(if (running) "Pomodoro running" else if (FocusTimerStore.isPaused(activity)) "Paused" else "Focus session", "accent")
-        AText("Make the next block count.", size = 23, color = c.ink, family = Editorial,
-            weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-        AText("Focus sessions automatically alternate with short breaks. Every fourth completed focus block starts a long break.",
-            size = 11, color = c.muted)
-        Spacer(Modifier.height(20.dp))
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(218.dp)) {
-                drawArc(c.surface2, -90f, 360f, false, style = Stroke(11.dp.toPx(), cap = StrokeCap.Round))
-                drawArc(c.accent, -90f, progress * 360f, false, style = Stroke(11.dp.toPx(), cap = StrokeCap.Round))
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                AText(clock, size = 43, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-                AText(phaseTitle, size = 9, color = c.muted, family = Technical, tracking = 1f)
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            if (running) {
-                AtelierButton("Pause", modifier = Modifier.weight(1f), onClick = {
-                    FocusTimerStore.pause(activity)
-                    running = false
-                    remaining = FocusTimerStore.remainingMs(activity)
-                })
-            } else if (FocusTimerStore.isPaused(activity)) {
-                AtelierButton("Resume", modifier = Modifier.weight(1f), accent = true, onClick = {
-                    FocusTimerStore.resume(activity)
-                    running = true
-                })
-            } else {
-                AtelierButton(if (phase == "focus") "Start focus" else "Start break",
-                    modifier = Modifier.weight(1f), accent = true, onClick = {
-                        FocusTimerStore.start(activity, phase)
-                        running = true
-                        remaining = FocusTimerStore.remainingMs(activity)
-                    })
-            }
-            AtelierButton("Reset", modifier = Modifier.weight(1f), onClick = {
-                FocusTimerStore.stop(activity)
-                phase = "focus"
-                running = false
-                remaining = FocusTimerStore.durationMinutes(activity, "focus") * 60_000L
-            })
-        }
-        AText("Completed focus blocks: ${FocusTimerStore.sessions(activity)}",
-            size = 10, color = c.muted, modifier = Modifier.padding(top = 10.dp))
-    }
-
-    SectionTitle("POMODORO SETTINGS", "Defaults: 25 minutes focus · 5 minutes short break · 15 minutes long break.")
-    AtelierCard {
-        AText("Cycle durations", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Column(Modifier.weight(1f)) {
-                AText("FOCUS (MIN)", size = 8, color = c.muted, family = Technical)
-                AtelierField(focusMinutes, { focusMinutes = it.filter(Char::isDigit).take(3) }, "25", keyboard = KeyboardType.Number)
-            }
-            Column(Modifier.weight(1f)) {
-                AText("SHORT BREAK", size = 8, color = c.muted, family = Technical)
-                AtelierField(shortMinutes, { shortMinutes = it.filter(Char::isDigit).take(2) }, "5", keyboard = KeyboardType.Number)
-            }
-            Column(Modifier.weight(1f)) {
-                AText("LONG BREAK", size = 8, color = c.muted, family = Technical)
-                AtelierField(longMinutes, { longMinutes = it.filter(Char::isDigit).take(2) }, "15", keyboard = KeyboardType.Number)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        AtelierButton("Save Pomodoro cycle", accent = true, onClick = {
-            val focus = focusMinutes.toIntOrNull()
-            val short = shortMinutes.toIntOrNull()
-            val long = longMinutes.toIntOrNull()
-            if (focus == null || short == null || long == null || focus !in 1..180 || short !in 1..60 || long !in 1..90) {
-                activity.showNotice("Use focus 1–180 min, short break 1–60 min and long break 1–90 min.")
-            } else {
-                FocusTimerStore.setDurations(activity, focus, short, long)
-                activity.showNotice("Pomodoro cycle saved.")
-            }
-        })
-    }
+private fun FocusScreen(activity:MainActivity) {
+    TodayTimerCard(activity)
     CoachingScheduleCard(activity)
-
     AtelierCard {
-        AText("App & website restrictions", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("Tier gates, proportional recovery breaks and the restricted study browser are enabled through Accessibility.",
-            size = 11, color = c.muted)
+        AText("App & website restrictions",size=16,color=LocalAtelier.current.ink,family=Editorial,weight=FontWeight.SemiBold)
+        AText("Tier gates and the restricted study browser are managed through Accessibility.",size=11,color=LocalAtelier.current.muted)
         Spacer(Modifier.height(9.dp))
-        AtelierButton("Open study browser", accent = true, onClick = { activity.openBrowser() })
-        Spacer(Modifier.height(7.dp))
-        AtelierButton("Manage installed app tiers", onClick = { activity.navigateTo("Settings") })
-        Spacer(Modifier.height(7.dp))
-        AtelierButton("Accessibility settings", onClick = { activity.openAccessibilitySettings() })
+        AtelierButton("Open study browser",accent=true,onClick={activity.openBrowser()})
+        AtelierButton("Manage installed app tiers",onClick={activity.navigateTo("Settings")})
+        AtelierButton("Accessibility settings",onClick={activity.openAccessibilitySettings()})
     }
 }
+
 
 @Composable
 private fun ReportsScreen(activity: MainActivity) {
