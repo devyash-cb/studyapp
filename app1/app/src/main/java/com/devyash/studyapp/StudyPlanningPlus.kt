@@ -168,7 +168,13 @@ fun StudyPlanningPlusScreen(activity:MainActivity, externalRevision:Int){
  }
 }
 
-data class StudyTopic(val id:String,val chapterId:String,val subject:String,val chapter:String,val title:String,val status:String,val note:String,val lectureDone:Boolean=false)
+data class StudyTopic(
+    val id:String,val chapterId:String,val subject:String,val chapter:String,val title:String,val status:String,val note:String,
+    val lectureDone:Boolean=false,
+    val lectureStatus:String="not_started",val notesStatus:String="not_started",val practiceStatus:String="not_started",
+    val chapterTestStatus:String="not_started",val revisionStatus:String="not_started",val masteryStatus:String="not_started",
+    val backlogParts:Set<String> = emptySet()
+)
 
 object StudyTopicStore {
     private const val PREF="vigil_chapter_topics"
@@ -177,13 +183,21 @@ object StudyTopicStore {
         val a=JSONArray(p(c).getString("topics","[]"))
         (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { o ->
             StudyTopic(o.optString("id"),o.optString("chapterId"),o.optString("subject"),o.optString("chapter"),
-                o.optString("title"),o.optString("status","Not started"),o.optString("note"),o.optBoolean("lectureDone"))
+                o.optString("title"),o.optString("status","Not started"),o.optString("note"),o.optBoolean("lectureDone"),
+                o.optString("lectureStatus",if(o.optBoolean("lectureDone"))"done" else "not_started"),
+                o.optString("notesStatus","not_started"),o.optString("practiceStatus","not_started"),
+                o.optString("chapterTestStatus","not_started"),o.optString("revisionStatus","not_started"),
+                o.optString("masteryStatus",o.optString("status","not_started").lowercase().replace(" ","_")),
+                (0 until (o.optJSONArray("backlogParts")?.length()?:0)).mapNotNull{j->o.optJSONArray("backlogParts")?.optString(j)}.toSet())
         }}.filter { it.title.isNotBlank() }
     }.getOrDefault(emptyList())
     private fun save(c:Context,items:List<StudyTopic>) {
         val a=JSONArray()
         items.distinctBy { it.id }.forEach { t -> a.put(JSONObject().put("id",t.id).put("chapterId",t.chapterId)
-            .put("subject",t.subject).put("chapter",t.chapter).put("title",t.title).put("status",t.status).put("note",t.note).put("lectureDone",t.lectureDone)) }
+            .put("subject",t.subject).put("chapter",t.chapter).put("title",t.title).put("status",t.status).put("note",t.note).put("lectureDone",t.lectureDone)
+            .put("lectureStatus",t.lectureStatus).put("notesStatus",t.notesStatus).put("practiceStatus",t.practiceStatus)
+            .put("chapterTestStatus",t.chapterTestStatus).put("revisionStatus",t.revisionStatus).put("masteryStatus",t.masteryStatus)
+            .put("backlogParts",JSONArray(t.backlogParts.toList()))) }
         p(c).edit().putString("topics",a.toString()).apply()
     }
     fun add(c:Context,ch:SyllabusChapter,title:String,note:String) {
@@ -208,6 +222,76 @@ object StudyTopicStore {
     fun setStatus(c:Context,id:String,status:String,lectureDone:Boolean?=null) {
         require(status in listOf("Not started","Learning","Practised","Mastered"))
         save(c,all(c).map { t -> if(t.id==id)t.copy(status=status,lectureDone=lectureDone?:t.lectureDone) else t })
+    }
+    fun setProgress(c:Context,id:String,part:String,status:String) {
+        require(part in listOf("lecture","notes","practice","chapter_test","revision","mastery"))
+        require(status in listOf("not_started","done","backlog"))
+        val updated=all(c).map { topic ->
+            if(topic.id!=id) topic else {
+                val backlog=topic.backlogParts.toMutableSet().apply { if(status=="backlog")add(part) else remove(part) }
+                when(part) {
+                    "lecture"->topic.copy(lectureStatus=status,lectureDone=status=="done",backlogParts=backlog)
+                    "notes"->topic.copy(notesStatus=status,backlogParts=backlog)
+                    "practice"->topic.copy(practiceStatus=status,backlogParts=backlog)
+                    "chapter_test"->topic.copy(chapterTestStatus=status,backlogParts=backlog)
+                    "revision"->topic.copy(revisionStatus=status,backlogParts=backlog)
+                    else->topic.copy(masteryStatus=status,backlogParts=backlog,status=if(status=="done")"Mastered" else if(topic.status=="Mastered")"Learning" else topic.status)
+                }
+            }
+        }
+        save(c,updated)
+    }
+    fun applyCoachProgressJson(c:Context,raw:String):Int {
+        val root=JSONObject(raw)
+        require(root.optString("schema")=="vigil.syllabus-progress.v1") { "Unsupported syllabus progress schema." }
+        val chapterRows=root.optJSONArray("chapters")?:JSONArray()
+        val topicRows=root.optJSONArray("topics")?:JSONArray()
+        require(chapterRows.length()<=300 && topicRows.length()<=5000) { "Progress update is too large." }
+        val validStates=setOf("not_started","learning","revision","mastered")
+        val validParts=setOf("lecture","notes","practice","chapter_test","revision","mastery")
+        val validProgress=setOf("not_started","done","backlog")
+        var chapterList=StudyPlanningStore.chapters(c)
+        var topicList=all(c)
+        for(i in 0 until chapterRows.length()) {
+            val row=chapterRows.getJSONObject(i)
+            val subject=row.optString("subject").trim().take(60)
+            val name=row.optString("chapter").trim().take(120)
+            val status=row.optString("status","learning").lowercase().replace(" ","_")
+            require(subject.isNotBlank()&&name.isNotBlank()&&status in validStates) { "Invalid chapter update at row ${i+1}." }
+            val existing=chapterList.firstOrNull{it.subject.equals(subject,true)&&it.chapter.equals(name,true)}
+            if(existing==null) {
+                StudyPlanningStore.saveChapter(c,subject,name,null,0)
+                chapterList=StudyPlanningStore.chapters(c)
+            }
+            val target=chapterList.first{it.subject.equals(subject,true)&&it.chapter.equals(name,true)}
+            StudyPlanningStore.setChapterStatus(c,target.id,status.replace("_"," ").replaceFirstChar{it.uppercase()})
+            chapterList=StudyPlanningStore.chapters(c)
+        }
+        for(i in 0 until topicRows.length()) {
+            val row=topicRows.getJSONObject(i)
+            val subject=row.optString("subject").trim().take(60)
+            val chapterName=row.optString("chapter").trim().take(120)
+            val title=row.optString("topic").trim().take(120)
+            require(subject.isNotBlank()&&chapterName.isNotBlank()&&title.isNotBlank()) { "Invalid topic update at row ${i+1}." }
+            var chapter=StudyPlanningStore.chapters(c).firstOrNull{it.subject.equals(subject,true)&&it.chapter.equals(chapterName,true)}
+            if(chapter==null) {
+                StudyPlanningStore.saveChapter(c,subject,chapterName,null,0)
+                chapter=StudyPlanningStore.chapters(c).first{it.subject.equals(subject,true)&&it.chapter.equals(chapterName,true)}
+            }
+            var topic=all(c).firstOrNull{it.chapterId==chapter.id&&it.title.equals(title,true)}
+            if(topic==null) {
+                add(c,chapter,title,"")
+                topic=all(c).first{it.chapterId==chapter.id&&it.title.equals(title,true)}
+            }
+            val progress=row.optJSONObject("progress")?:JSONObject()
+            for(part in validParts) {
+                val value=progress.optString(part,"not_started").lowercase()
+                require(value in validProgress) { "Invalid ${part} progress for ${title}." }
+                if(value!="not_started") setProgress(c,topic.id,part,value)
+            }
+            topicList=all(c)
+        }
+        return chapterRows.length()+topicRows.length()
     }
     fun applyTaskCompletion(c:Context,task:StudyTask) {
         val chapter=StudyPlanningStore.chapters(c).firstOrNull { it.id==task.chapterId } ?:
