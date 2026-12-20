@@ -2945,6 +2945,7 @@ fun StudyBrowserScreen(
     var siteMenuOpen by remember { mutableStateOf(false) }
     var newAllowedSite by remember { mutableStateOf("") }
     var allowedRevision by remember { mutableIntStateOf(0) }
+    val approvedSites=remember(allowedRevision) { (SitePolicy.studyDomains + SitePolicy.customBrowserSites(web.context).toList()).distinct().sorted() }
     LaunchedEffect(initialUrl) { address = initialUrl }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -2993,7 +2994,7 @@ fun StudyBrowserScreen(
         }
         if(siteMenuOpen) AtelierDialog("Choose or add a website",onDismiss={siteMenuOpen=false}) {
             AText("APPROVED STUDY DESTINATIONS",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
-            (SitePolicy.studyDomains + SitePolicy.customBrowserSites(web.context).toList()).distinct().sorted().forEach { domain ->
+            approvedSites.forEach { domain ->
                 Row(Modifier.fillMaxWidth().padding(vertical=3.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         AText(domain,size=11,color=c.ink,weight=FontWeight.SemiBold)
