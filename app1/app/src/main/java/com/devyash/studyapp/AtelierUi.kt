@@ -741,8 +741,15 @@ private fun TodayTimerCard(activity: MainActivity) {
         (pickerTopic=="All"||task.topicId==pickerTopic) &&
         (pickerSearch.isBlank()||listOf(task.title,task.subject,task.chapter,task.notes).any{it.contains(pickerSearch,true)})
     }
-    val seconds=FocusTimerStore.displaySeconds(timer)
-    val clock=(if(seconds<0||timer.phase=="overtime")"+" else "")+"%02d:%02d".format(kotlin.math.abs(seconds)/60L,kotlin.math.abs(seconds)%60L)
+    val idleSeconds=when(timer.mode) {
+        "pomodoro"->timer.config.pomoWork*60L
+        "deep"->timer.config.deepMins*60L
+        "breakcap"->timer.config.breakCapTargetMins*60L
+        "onego"->if(timer.config.oneGoStyle=="est")(bound?.plannedMinutes?:45)*60L else 0L
+        else->timer.config.pomoWork*60L
+    }
+    val seconds=if(timer.active)FocusTimerStore.displaySeconds(timer) else idleSeconds
+    val clock=(if(timer.active&&(seconds<0||timer.phase=="overtime"))"+" else "")+"%02d:%02d".format(kotlin.math.abs(seconds)/60L,kotlin.math.abs(seconds)%60L)
     val progress=when {
         timer.phase=="overtime"->1f
         timer.mode=="onego"&&timer.config.oneGoStyle=="stopwatch"->(timer.phaseElapsedSec.toFloat()/(timer.config.deepMins*60f)).coerceIn(0f,1f)
