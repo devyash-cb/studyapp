@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Editable 30-layer focus gate. Add, remove or edit layer objects without changing Kotlin code.",
+  "description": "Bundled 30-layer focus gate prompts. These prompts are app-owned; there is no in-app layer editor.",
   "minimumSpeechMatchPercent": 70,
   "initialPauseSeconds": 10,
   "maximumPauseSeconds": 60,

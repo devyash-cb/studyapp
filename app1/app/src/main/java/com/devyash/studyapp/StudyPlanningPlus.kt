@@ -33,7 +33,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-data class SyllabusChapter(val id:String,val subject:String,val chapter:String,val status:String,val weightage:Double?)
+data class SyllabusChapter(val id:String,val subject:String,val chapter:String,val status:String,val weightage:Double?,val classLevel:Int=0)
 data class StudyExam(val id:String,val title:String,val date:String,val note:String)
 data class AvailabilityBlock(val id:String,val day:Int,val start:Int,val end:Int,val label:String)
 data class BacklogMove(val title:String,val fromDate:String,val toDate:String,val movedAt:Long)
@@ -43,11 +43,38 @@ object StudyPlanningStore {
     private fun p(c:Context)=c.getSharedPreferences(PREF,0)
     private fun read(c:Context,key:String):JSONArray=runCatching { JSONArray(p(c).getString(key,"[]")) }.getOrDefault(JSONArray())
     private fun write(c:Context,key:String,a:JSONArray)=p(c).edit().putString(key,a.toString()).apply()
+    private fun shiftDate(value:String,days:Int):String {
+        val parsed=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply{isLenient=false}.parse(value) ?: Date()
+        val cal=Calendar.getInstance().apply{time=parsed;add(Calendar.DAY_OF_MONTH,days)}
+        return SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(cal.time)
+    }
+    fun today(c:Context):String {
+        val cal=Calendar.getInstance()
+        val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
+        val boundary=VigilSettingsStore.dayConcludeMinute(c)
+        val raw=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(cal.time)
+        return if(boundary<6*60 && minute<boundary) shiftDate(raw,-1) else raw
+    }
     fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(Date())
     private fun validDate(s:String)=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply{isLenient=false}.parse(s)!=null }.getOrDefault(false) && s.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))
-    fun chapters(c:Context):List<SyllabusChapter>{ val a=read(c,"chapters"); return (0 until a.length()).mapNotNull { i->a.optJSONObject(i)?.let{o->SyllabusChapter(o.optString("id"),o.optString("subject"),o.optString("chapter"),o.optString("status","Not started"),if(o.isNull("weightage"))null else o.optDouble("weightage"))} } }
-    fun saveChapter(c:Context,s:String,ch:String,w:Double?){ require(s.isNotBlank()&&ch.isNotBlank()); require(w==null||w in 0.0..100.0); val old=chapters(c); val found=old.firstOrNull{it.subject.equals(s.trim(),true)&&it.chapter.equals(ch.trim(),true)}; val item=SyllabusChapter(found?.id?:UUID.randomUUID().toString(),s.trim(),ch.trim(),found?.status?:"Not started",w); val a=JSONArray(); (old.filterNot{it.id==item.id}+item).forEach{a.put(JSONObject().put("id",it.id).put("subject",it.subject).put("chapter",it.chapter).put("status",it.status).put("weightage",it.weightage?:JSONObject.NULL))}; write(c,"chapters",a) }
-    fun cycleChapter(c:Context,id:String){ val a=JSONArray(); val states=listOf("Not started","Learning","Revision","Mastered"); chapters(c).forEach{val s=if(it.id==id)states[(states.indexOf(it.status).coerceAtLeast(0)+1)%states.size] else it.status;a.put(JSONObject().put("id",it.id).put("subject",it.subject).put("chapter",it.chapter).put("status",s).put("weightage",it.weightage?:JSONObject.NULL))};write(c,"chapters",a) }
+    fun chapters(c:Context):List<SyllabusChapter>{ val a=read(c,"chapters"); return (0 until a.length()).mapNotNull { i->a.optJSONObject(i)?.let{o->SyllabusChapter(o.optString("id"),o.optString("subject"),o.optString("chapter"),o.optString("status","Not started"),if(o.isNull("weightage"))null else o.optDouble("weightage"),o.optInt("classLevel",0))} } }
+    fun saveChapter(c:Context,s:String,ch:String,w:Double?,classLevel:Int=0){ require(s.isNotBlank()&&ch.isNotBlank()); require(w==null||w in 0.0..100.0); val old=chapters(c); val found=old.firstOrNull{it.subject.equals(s.trim(),true)&&it.chapter.equals(ch.trim(),true)}; val item=SyllabusChapter(found?.id?:UUID.randomUUID().toString(),s.trim(),ch.trim(),found?.status?:"Not started",w,classLevel.takeIf{it in 11..12}?:found?.classLevel?:0); val a=JSONArray(); (old.filterNot{it.id==item.id}+item).forEach{a.put(JSONObject().put("id",it.id).put("subject",it.subject).put("chapter",it.chapter).put("status",it.status).put("weightage",it.weightage?:JSONObject.NULL).put("classLevel",it.classLevel))}; write(c,"chapters",a) }
+    fun cycleChapter(c:Context,id:String){ val a=JSONArray(); val states=listOf("Not started","Learning","Revision","Mastered"); chapters(c).forEach{val s=if(it.id==id)states[(states.indexOf(it.status).coerceAtLeast(0)+1)%states.size] else it.status;a.put(JSONObject().put("id",it.id).put("subject",it.subject).put("chapter",it.chapter).put("status",s).put("weightage",it.weightage?:JSONObject.NULL).put("classLevel",it.classLevel))};write(c,"chapters",a) }
+    fun removeChapter(c:Context,id:String) {
+        val a=JSONArray()
+        chapters(c).filterNot{it.id==id}.forEach{item->a.put(JSONObject().put("id",item.id)
+            .put("subject",item.subject).put("chapter",item.chapter).put("status",item.status)
+            .put("weightage",item.weightage?:JSONObject.NULL).put("classLevel",item.classLevel))}
+        write(c,"chapters",a)
+    }
+    fun setChapterStatus(c:Context,id:String,status:String) {
+        require(status in listOf("Not started","Learning","Revision","Mastered"))
+        val a=JSONArray();chapters(c).forEach{item->a.put(JSONObject().put("id",item.id).put("subject",item.subject)
+            .put("chapter",item.chapter).put("status",if(item.id==id)status else item.status)
+            .put("weightage",item.weightage?:JSONObject.NULL).put("classLevel",item.classLevel))}
+        write(c,"chapters",a)
+    }
+
     fun exams(c:Context):List<StudyExam>{val a=read(c,"exams");return (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->StudyExam(o.optString("id"),o.optString("title"),o.optString("date"),o.optString("note"))}}.sortedBy{it.date}}
     fun addExam(c:Context,t:String,d:String,n:String){require(t.isNotBlank()&&validDate(d)){"Enter an exam name and valid YYYY-MM-DD date."};val a=read(c,"exams");a.put(JSONObject().put("id",UUID.randomUUID().toString()).put("title",t.trim()).put("date",d).put("note",n.trim()));write(c,"exams",a)}
     fun saveExam(c:Context,id:String?,t:String,d:String,n:String){require(t.isNotBlank()&&validDate(d)){"Enter an exam name and valid YYYY-MM-DD date."};val a=JSONArray();var found=false;exams(c).forEach{item->if(item.id==id){a.put(JSONObject().put("id",item.id).put("title",t.trim()).put("date",d).put("note",n.trim()));found=true}else a.put(JSONObject().put("id",item.id).put("title",item.title).put("date",item.date).put("note",item.note))};if(!found)a.put(JSONObject().put("id",UUID.randomUUID().toString()).put("title",t.trim()).put("date",d).put("note",n.trim()));write(c,"exams",a)}
@@ -66,7 +93,34 @@ object StudyPlanningStore {
         return blocks.any{it.day==day&&start>=it.start&&start+duration<=it.end}
     }
     fun rollovers(c:Context):List<BacklogMove>{val a=read(c,"rollovers");return (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->BacklogMove(o.optString("title"),o.optString("from"),o.optString("to"),o.optLong("at"))}}.sortedByDescending{it.movedAt}}
-    fun rollover(c:Context){val today=today();if(p(c).getString("last_rollover","")==today)return;val tasks=PlannerStore.all(c);val due=tasks.filter{it.status!="completed"&&validDate(it.plannedDate)&&it.plannedDate<today};if(due.isNotEmpty()){val h=JSONArray();(rollovers(c).take(400).reversed()+due.map{BacklogMove(it.title,it.plannedDate,today,System.currentTimeMillis())}).forEach{h.put(JSONObject().put("title",it.title).put("from",it.fromDate).put("to",it.toDate).put("at",it.movedAt))};write(c,"rollovers",h);val ids=due.map{it.id}.toSet();PlannerStore.save(c,tasks.map{if(it.id in ids)it.copy(plannedDate=today,plannedStartMinute=null)else it})};p(c).edit().putString("last_rollover",today).apply()}
+    fun rollover(c:Context) {
+        val logicalToday=today(c)
+        val boundary=VigilSettingsStore.dayConcludeMinute(c)
+        val cal=Calendar.getInstance()
+        val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
+        if(minute<boundary)return
+        val sourceDate=if(boundary<6*60) shiftDate(logicalToday,-1) else logicalToday
+        val targetDate=shiftDate(sourceDate,1)
+        val state=p(c)
+        if(state.getString("last_rollover_target","")==targetDate)return
+        val tasks=PlannerStore.all(c)
+        val processed=runCatching { JSONArray(state.getString("rolled_task_ids","[]")) }.getOrDefault(JSONArray())
+        val processedIds=(0 until processed.length()).mapNotNull{processed.optString(it).takeIf(String::isNotBlank)}.toMutableSet()
+        val due=tasks.filter{it.status!="completed" && it.plannedDate==sourceDate && it.id !in processedIds}
+        if(due.isNotEmpty()) {
+            StudyEventLedger.record(c,"backlog_rollover",JSONObject().put("count",due.size).put("logicalDate",sourceDate))
+            val history=JSONArray()
+            (rollovers(c).take(400).reversed()+due.map{BacklogMove(it.title,it.plannedDate,targetDate,System.currentTimeMillis())})
+                .forEach{history.put(JSONObject().put("title",it.title).put("from",it.fromDate).put("to",it.toDate).put("at",it.movedAt))}
+            write(c,"rollovers",history)
+            val copies=due.map{it.copy(id=UUID.randomUUID().toString(),plannedDate=targetDate,plannedStartMinute=null,status="pending",completedAt=null,loggedMinutes=0,createdAt=System.currentTimeMillis())}
+            PlannerStore.save(c,tasks+copies)
+            processedIds.addAll(due.map{it.id})
+            val packed=JSONArray();processedIds.toList().takeLast(2000).forEach{packed.put(it)}
+            state.edit().putString("rolled_task_ids",packed.toString()).apply()
+        }
+        state.edit().putString("last_rollover_target",targetDate).apply()
+    }
     fun reminders(c:Context)=p(c).getBoolean("reminders",false)
     fun setReminders(c:Context,v:Boolean)=p(c).edit().putBoolean("reminders",v).apply()
 }
@@ -95,11 +149,11 @@ private val SP_BG=Color(0xFF17120F);private val SP_CARD=Color(0xFF241D17);privat
 @Composable private fun SPCard(content:@Composable ColumnScope.()->Unit){Column(Modifier.fillMaxWidth().padding(bottom=11.dp).clip(RoundedCornerShape(15.dp)).background(SP_CARD).border(1.dp,SP_LINE,RoundedCornerShape(15.dp)).padding(13.dp),content=content)}
 
 @Composable
-fun StudyPlanningPlusScreen(activity:MainActivity){
+fun StudyPlanningPlusScreen(activity:MainActivity, externalRevision:Int){
  var rev by remember{mutableIntStateOf(0)};var subject by remember{mutableStateOf("")};var chapter by remember{mutableStateOf("")};var weight by remember{mutableStateOf("")};var exam by remember{mutableStateOf("")};var examDate by remember{mutableStateOf("")};var examNote by remember{mutableStateOf("")};var editingExamId by remember{mutableStateOf<String?>(null)};var day by remember{mutableStateOf("1")};var from by remember{mutableStateOf("16:00")};var until by remember{mutableStateOf("18:00")};var label by remember{mutableStateOf("Study")};var error by remember{mutableStateOf("")}
  val chapters=StudyPlanningStore.chapters(activity);val exams=StudyPlanningStore.exams(activity);val availability=StudyPlanningStore.availability(activity);val tasks=PlannerStore.all(activity);val tests=tasks.filter{it.category=="test"&&it.testScore!=null&&(it.testMaximum?:0.0)>0}.sortedBy{it.plannedDate};val complete=chapters.count{it.status=="Mastered"}
  fun refresh(){rev++;error=""};fun parseTime(s:String):Int?{val a=s.split(":");if(a.size!=2)return null;val h=a[0].toIntOrNull()?:return null;val m=a[1].toIntOrNull()?:return null;return if(h in 0..23&&m in 0..59)h*60+m else null}
- Column(Modifier.fillMaxWidth().padding(top=(rev % 1).dp)){
+ Column(Modifier.fillMaxWidth().padding(top=((rev + externalRevision) % 1).dp)){
  SPCard{SPText("STUDY STRUCTURE",10,SP_MUTED,true);SPText("Syllabus progress",22,SP_TEXT,true);SPText(if(chapters.isEmpty())"Add your own chapters. Coverage is never guessed." else complete.toString()+" of "+chapters.size+" chapters mastered",11,SP_MUTED)
  Spacer(Modifier.height(8.dp));SPField(subject,{subject=it},"Subject",Modifier.fillMaxWidth());Spacer(Modifier.height(6.dp));SPField(chapter,{chapter=it},"Chapter",Modifier.fillMaxWidth());Spacer(Modifier.height(6.dp));SPField(weight,{weight=it},"Optional weightage %",Modifier.fillMaxWidth());Spacer(Modifier.height(8.dp))
  SPButton("Add / update chapter"){val parsedWeight=if(weight.isBlank())null else weight.toDoubleOrNull();if(weight.isNotBlank()&&parsedWeight==null)error="Weightage must be a number from 0 to 100." else runCatching{StudyPlanningStore.saveChapter(activity,subject,chapter,parsedWeight)}.onSuccess{subject="";chapter="";weight="";refresh()}.onFailure{error=it.message?:"Could not save."}}
@@ -112,4 +166,218 @@ fun StudyPlanningPlusScreen(activity:MainActivity){
  SPCard{SPText("SMART FOCUS NOTIFICATIONS",10,SP_MUTED,true);SPText("Deterministic local reminders",22,SP_TEXT,true);SPText("One reminder when a task with a planned start time becomes due. Checked locally about once per minute; no AI trigger decisions.",11,SP_MUTED);Spacer(Modifier.height(8.dp));SPButton(if(StudyPlanningStore.reminders(activity))"Disable reminders" else "Enable reminders"){val on=!StudyPlanningStore.reminders(activity);StudyPlanningStore.setReminders(activity,on);if(on)activity.requestNotificationPermission();refresh()}}
  if(error.isNotBlank())SPText(error,11,Color(0xFFFF8A80));Spacer(Modifier.height(18.dp))
  }
+}
+
+data class StudyTopic(
+    val id:String,val chapterId:String,val subject:String,val chapter:String,val title:String,val status:String,val note:String,
+    val lectureDone:Boolean=false,
+    val lectureStatus:String="not_started",val notesStatus:String="not_started",val practiceStatus:String="not_started",
+    val chapterTestStatus:String="not_started",val revisionStatus:String="not_started",val masteryStatus:String="not_started",
+    val backlogParts:Set<String> = emptySet()
+)
+
+object StudyTopicStore {
+    private const val PREF="vigil_chapter_topics"
+    private fun p(c:Context)=c.getSharedPreferences(PREF,0)
+    fun all(c:Context):List<StudyTopic> = runCatching {
+        val a=JSONArray(p(c).getString("topics","[]"))
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { o ->
+            StudyTopic(o.optString("id"),o.optString("chapterId"),o.optString("subject"),o.optString("chapter"),
+                o.optString("title"),o.optString("status","Not started"),o.optString("note"),o.optBoolean("lectureDone"),
+                o.optString("lectureStatus",if(o.optBoolean("lectureDone"))"done" else "not_started"),
+                o.optString("notesStatus","not_started"),o.optString("practiceStatus","not_started"),
+                o.optString("chapterTestStatus","not_started"),o.optString("revisionStatus","not_started"),
+                o.optString("masteryStatus",o.optString("status","not_started").lowercase().replace(" ","_")),
+                (0 until (o.optJSONArray("backlogParts")?.length()?:0)).mapNotNull{j->o.optJSONArray("backlogParts")?.optString(j)}.toSet())
+        }}.filter { it.title.isNotBlank() }
+    }.getOrDefault(emptyList())
+    private fun save(c:Context,items:List<StudyTopic>) {
+        val a=JSONArray()
+        items.distinctBy { it.id }.forEach { t -> a.put(JSONObject().put("id",t.id).put("chapterId",t.chapterId)
+            .put("subject",t.subject).put("chapter",t.chapter).put("title",t.title).put("status",t.status).put("note",t.note).put("lectureDone",t.lectureDone)
+            .put("lectureStatus",t.lectureStatus).put("notesStatus",t.notesStatus).put("practiceStatus",t.practiceStatus)
+            .put("chapterTestStatus",t.chapterTestStatus).put("revisionStatus",t.revisionStatus).put("masteryStatus",t.masteryStatus)
+            .put("backlogParts",JSONArray(t.backlogParts.toList()))) }
+        p(c).edit().putString("topics",a.toString()).apply()
+    }
+    fun add(c:Context,ch:SyllabusChapter,title:String,note:String) {
+        val clean=title.trim()
+        require(clean.isNotEmpty() && clean.length<=120) { "Enter a topic title up to 120 characters." }
+        require(all(c).none { it.chapterId==ch.id && it.title.equals(clean,true) }) { "This topic already exists." }
+        save(c,all(c)+StudyTopic(UUID.randomUUID().toString(),ch.id,ch.subject,ch.chapter,clean,"Not started",note.trim().take(300),false))
+        if(ch.status=="Mastered")StudyPlanningStore.setChapterStatus(c,ch.id,"Learning")
+    }
+    fun cycle(c:Context,id:String) {
+        val states=listOf("Not started","Learning","Practised","Mastered")
+        val before=all(c)
+        val target=before.firstOrNull{it.id==id}?:return
+        val updated=before.map { t -> if(t.id==id)t.copy(status=states[(states.indexOf(t.status).coerceAtLeast(0)+1)%states.size]) else t }
+        save(c,updated)
+        val chapterTopics=updated.filter{it.chapterId==target.chapterId}
+        if(chapterTopics.isNotEmpty()&&chapterTopics.all{it.status=="Mastered"})
+            StudyPlanningStore.setChapterStatus(c,target.chapterId,"Mastered")
+        else if(StudyPlanningStore.chapters(c).firstOrNull{it.id==target.chapterId}?.status=="Mastered")
+            StudyPlanningStore.setChapterStatus(c,target.chapterId,"Learning")
+    }
+    fun setStatus(c:Context,id:String,status:String,lectureDone:Boolean?=null) {
+        require(status in listOf("Not started","Learning","Practised","Mastered"))
+        save(c,all(c).map { t ->
+            if(t.id!=id)t else t.copy(status=status,lectureDone=lectureDone?:t.lectureDone,
+                masteryStatus=if(status=="Mastered")"done" else if(status=="Not started")"not_started" else t.masteryStatus,
+                backlogParts=if(status=="Mastered"||status=="Not started")t.backlogParts-"mastery" else t.backlogParts)
+        })
+    }
+    fun setProgress(c:Context,id:String,part:String,status:String) {
+        require(part in listOf("lecture","notes","practice","chapter_test","revision","mastery"))
+        require(status in listOf("not_started","done","backlog"))
+        val updated=all(c).map { topic ->
+            if(topic.id!=id) topic else {
+                val backlog=topic.backlogParts.toMutableSet().apply { if(status=="backlog")add(part) else remove(part) }
+                when(part) {
+                    "lecture"->topic.copy(lectureStatus=status,lectureDone=status=="done",backlogParts=backlog)
+                    "notes"->topic.copy(notesStatus=status,backlogParts=backlog)
+                    "practice"->topic.copy(practiceStatus=status,backlogParts=backlog)
+                    "chapter_test"->topic.copy(chapterTestStatus=status,backlogParts=backlog)
+                    "revision"->topic.copy(revisionStatus=status,backlogParts=backlog)
+                    else->topic.copy(masteryStatus=status,backlogParts=backlog,status=if(status=="done")"Mastered" else if(topic.status=="Mastered")"Learning" else topic.status)
+                }
+            }
+        }
+        save(c,updated)
+        val changed=updated.firstOrNull{it.id==id}
+        if(part=="mastery" && changed!=null) {
+            val chapterTopics=updated.filter{it.chapterId==changed.chapterId}
+            if(status=="done" && chapterTopics.isNotEmpty() && chapterTopics.all{it.masteryStatus=="done"})
+                StudyPlanningStore.setChapterStatus(c,changed.chapterId,"Mastered")
+            else if(StudyPlanningStore.chapters(c).firstOrNull{it.id==changed.chapterId}?.status=="Mastered")
+                StudyPlanningStore.setChapterStatus(c,changed.chapterId,"Learning")
+        }
+    }
+    fun previewCoachProgressJson(raw:String):Int {
+        val root=JSONObject(raw)
+        require(root.optString("schema")=="vigil.syllabus-progress.v1") { "Unsupported syllabus progress schema." }
+        val chapters=root.optJSONArray("chapters")?:JSONArray()
+        val topics=root.optJSONArray("topics")?:JSONArray()
+        require(chapters.length()<=300 && topics.length()<=5000) { "Progress update is too large." }
+        val chapterStates=setOf("not_started","learning","revision","mastered")
+        val parts=setOf("lecture","notes","practice","chapter_test","revision","mastery")
+        val values=setOf("not_started","done","backlog")
+        for(i in 0 until chapters.length()) {
+            val row=chapters.getJSONObject(i)
+            require(row.optString("subject").isNotBlank()&&row.optString("chapter").isNotBlank()) { "Chapter row ${i+1} needs subject and chapter." }
+            require(row.optString("status","learning").lowercase().replace(" ","_") in chapterStates) { "Invalid chapter status at row ${i+1}." }
+        }
+        for(i in 0 until topics.length()) {
+            val row=topics.getJSONObject(i);val progress=row.optJSONObject("progress")?:JSONObject()
+            require(row.optString("subject").isNotBlank()&&row.optString("chapter").isNotBlank()&&row.optString("topic").isNotBlank()) { "Topic row ${i+1} needs subject, chapter and topic." }
+            for(part in parts) require(progress.optString(part,"not_started").lowercase() in values) { "Invalid $part status at topic row ${i+1}." }
+        }
+        return chapters.length()+topics.length()
+    }
+    fun applyCoachProgressJson(c:Context,raw:String):Int {
+        val root=JSONObject(raw)
+        require(root.optString("schema")=="vigil.syllabus-progress.v1") { "Unsupported syllabus progress schema." }
+        val chapterRows=root.optJSONArray("chapters")?:JSONArray()
+        val topicRows=root.optJSONArray("topics")?:JSONArray()
+        require(chapterRows.length()<=300 && topicRows.length()<=5000) { "Progress update is too large." }
+        val validStates=setOf("not_started","learning","revision","mastered")
+        val validParts=setOf("lecture","notes","practice","chapter_test","revision","mastery")
+        val validProgress=setOf("not_started","done","backlog")
+        var chapterList=StudyPlanningStore.chapters(c)
+        var topicList=all(c)
+        for(i in 0 until chapterRows.length()) {
+            val row=chapterRows.getJSONObject(i)
+            val subject=row.optString("subject").trim().take(60)
+            val name=row.optString("chapter").trim().take(120)
+            val status=row.optString("status","learning").lowercase().replace(" ","_")
+            require(subject.isNotBlank()&&name.isNotBlank()&&status in validStates) { "Invalid chapter update at row ${i+1}." }
+            val existing=chapterList.firstOrNull{it.subject.equals(subject,true)&&it.chapter.equals(name,true)}
+            if(existing==null) {
+                StudyPlanningStore.saveChapter(c,subject,name,null,0)
+                chapterList=StudyPlanningStore.chapters(c)
+            }
+            val target=chapterList.first{it.subject.equals(subject,true)&&it.chapter.equals(name,true)}
+            StudyPlanningStore.setChapterStatus(c,target.id,status.replace("_"," ").replaceFirstChar{it.uppercase()})
+            chapterList=StudyPlanningStore.chapters(c)
+        }
+        for(i in 0 until topicRows.length()) {
+            val row=topicRows.getJSONObject(i)
+            val subject=row.optString("subject").trim().take(60)
+            val chapterName=row.optString("chapter").trim().take(120)
+            val title=row.optString("topic").trim().take(120)
+            require(subject.isNotBlank()&&chapterName.isNotBlank()&&title.isNotBlank()) { "Invalid topic update at row ${i+1}." }
+            var chapter=StudyPlanningStore.chapters(c).firstOrNull{it.subject.equals(subject,true)&&it.chapter.equals(chapterName,true)}
+            if(chapter==null) {
+                StudyPlanningStore.saveChapter(c,subject,chapterName,null,0)
+                chapter=StudyPlanningStore.chapters(c).first{it.subject.equals(subject,true)&&it.chapter.equals(chapterName,true)}
+            }
+            var topic=all(c).firstOrNull{it.chapterId==chapter.id&&it.title.equals(title,true)}
+            if(topic==null) {
+                add(c,chapter,title,"")
+                topic=all(c).first{it.chapterId==chapter.id&&it.title.equals(title,true)}
+            }
+            val progress=row.optJSONObject("progress")?:JSONObject()
+            for(part in validParts) {
+                val value=progress.optString(part,"not_started").lowercase()
+                require(value in validProgress) { "Invalid ${part} progress for ${title}." }
+                if(progress.has(part)) setProgress(c,topic.id,part,value)
+            }
+            topicList=all(c)
+        }
+        return chapterRows.length()+topicRows.length()
+    }
+    fun applyTaskCompletion(c:Context,task:StudyTask) {
+        val chapter=StudyPlanningStore.chapters(c).firstOrNull{it.id==task.chapterId}
+            ?:StudyPlanningStore.chapters(c).firstOrNull{it.subject.equals(task.subject,true)&&it.chapter.equals(task.chapter,true)}
+            ?:return
+        val linked=all(c).filter{it.chapterId==chapter.id}
+        val target=linked.firstOrNull{it.id==task.topicId}
+        when(task.taskType.ifBlank{"practice"}) {
+            "chapter_mastery" -> {
+                linked.forEach{setProgress(c,it.id,"mastery","done")}
+                StudyPlanningStore.setChapterStatus(c,chapter.id,"Mastered")
+            }
+            "lecture" -> target?.let{setProgress(c,it.id,"lecture","done")}
+            "notes","short_notes" -> target?.let{setProgress(c,it.id,"notes","done")}
+            "revision" -> target?.let{setProgress(c,it.id,"revision","done")}
+            "test" -> linked.forEach{setProgress(c,it.id,"chapter_test","done")}
+            "practice","question_practice" -> target?.let{setProgress(c,it.id,"practice","done")}
+        }
+    }
+    fun remove(c:Context,id:String) {
+        val target=all(c).firstOrNull{it.id==id}?:return
+        val updated=all(c).filterNot{it.id==id}
+        save(c,updated)
+        val left=updated.filter{it.chapterId==target.chapterId}
+        if(left.isNotEmpty()&&left.all{it.status=="Mastered"})StudyPlanningStore.setChapterStatus(c,target.chapterId,"Mastered")
+        else if(StudyPlanningStore.chapters(c).firstOrNull{it.id==target.chapterId}?.status=="Mastered")
+            StudyPlanningStore.setChapterStatus(c,target.chapterId,"Learning")
+    }
+    fun removeChapter(c:Context,id:String)=save(c,all(c).filterNot { it.chapterId==id })
+    fun exportJson(c:Context):String = JSONArray().also { a ->
+        all(c).forEach { t -> a.put(JSONObject().put("id",t.id).put("chapterId",t.chapterId)
+            .put("subject",t.subject).put("chapter",t.chapter).put("title",t.title)
+            .put("status",t.status).put("note",t.note).put("lectureDone",t.lectureDone)
+            .put("lectureStatus",t.lectureStatus).put("notesStatus",t.notesStatus).put("practiceStatus",t.practiceStatus)
+            .put("chapterTestStatus",t.chapterTestStatus).put("revisionStatus",t.revisionStatus).put("masteryStatus",t.masteryStatus)
+            .put("backlogParts",JSONArray(t.backlogParts.toList()))) }
+    }.toString()
+    fun importJson(c:Context,raw:String) {
+        val a=JSONArray(raw)
+        require(a.length()<=10000) { "Backup contains too many topics." }
+        val parsed=(0 until a.length()).map { i ->
+            val o=a.getJSONObject(i); val title=o.optString("title").trim()
+            val status=o.optString("status","Not started")
+            require(title.isNotBlank() && title.length<=120 && status in listOf("Not started","Learning","Practised","Mastered")) {
+                "Invalid topic at row "+(i+1)+"."
+            }
+            StudyTopic(o.optString("id").ifBlank{UUID.randomUUID().toString()},o.optString("chapterId"),
+                o.optString("subject").take(60),o.optString("chapter").take(100),title,status,o.optString("note").take(300),o.optBoolean("lectureDone"),
+                o.optString("lectureStatus",if(o.optBoolean("lectureDone"))"done" else "not_started"),o.optString("notesStatus","not_started"),
+                o.optString("practiceStatus","not_started"),o.optString("chapterTestStatus","not_started"),o.optString("revisionStatus","not_started"),
+                o.optString("masteryStatus","not_started"),
+                (0 until (o.optJSONArray("backlogParts")?.length()?:0)).mapNotNull{j->o.optJSONArray("backlogParts")?.optString(j)}.toSet())
+        }
+        save(c,parsed)
+    }
 }

@@ -1,209 +1,126 @@
 # Vigil
 
-**Vigil is an Android app that helps you protect study time and organise study tasks.**
+Vigil is a local-first Android study workspace: a focus timer, app/site guard, planner, syllabus tracker, reports dashboard and optional AI study coach. The app UI is native Kotlin + Jetpack Compose (the HTML prototype ZIP is a behaviour/design reference, not a WebView screen).
 
-Think of it as three simple tools in one app:
+## Navigation at a glance
 
-1. **Focus guard** — applies the app and website rules you choose.
-2. **Study planner** — keeps a list of the work you want to finish.
-3. **AI study helper** — can review the information you have saved and suggest what to do next.
-
-Vigil is built with Kotlin and Jetpack Compose. Your planner and usage records are stored on your phone.
-
-## Start using Vigil
-
-### 1. Set up your study tasks
-
-Open **Planner** and tap **Create a task**.
-
-For every task, you can enter:
-- **Title:** what you need to do, such as “Finish Chemical Bonding questions”.
-- **Subject:** Physics, Chemistry, Maths, etc.
-- **Chapter:** the chapter this task belongs to.
-- **Category:** lecture, notes, question practice, revision, test, analysis, assignment or other.
-- **Date:** when you plan to do it.
-- **Minutes:** how long you think it will take.
-- **Priority:** 1 (normal) to 3 (highest).
-- **Status:** pending, in progress or completed.
-
-**How to enter your syllabus:** Open **Study Setup** from the utility hub and add your subjects and chapters. You can set each chapter's progress and optionally enter its weightage. Planner tasks remain useful for individual lectures, practice sets and revisions within each chapter.
-- Chemistry · Chemical Bonding · Watch remaining lectures
-- Chemistry · Chemical Bonding · Finish module questions
-- Chemistry · Chemical Bonding · Revise mistakes
-
-Mark a task completed only when that particular piece of work is actually finished. This gives the AI a more honest picture of your progress.
-
-### 2. Enter your backlog
-
-A backlog is simply work you still need to do.
-
-- Add each unfinished chapter or activity as a task.
-- Put its subject and chapter in the matching fields.
-- Give it a realistic duration and priority.
-- Leave it **Pending** if you have not started, or set it to **In progress** if you have started.
-- Add a planned date if you have chosen one.
-
-The Planner shows pending and completed totals. It does not yet calculate a separate, automatic chapter-backlog dashboard or infer unfinished syllabus from your video history.
-
-### 3. Record test marks
-
-Create a task with the **Test** category. Open its marks action and enter:
-- Marks obtained
-- Maximum marks
-
-Vigil saves these numbers with that task. The AI can use saved marks, but chapter-wise test analysis is only as complete as the marks and chapter names you enter.
-
-### 4. Protect sleep and rest
-
-In Planner, use the **Protected time** card:
-- Set your daily sleep start and end time. Sleep can cross midnight.
-- Add up to 12 separate rest slots.
-- Rest slots cannot overlap one another.
-- Set recurring coaching days and hours on the **Focus** page (days 1–7 mean Monday–Sunday).
-- Keep **Coaching → Plan** OFF to omit coaching sessions from adaptive timetable drafts, or turn it ON to insert them as fixed blocks. Study tasks will not overlap those blocks.
-- Sleep and rest remain protected regardless of the coaching toggle.
-
-### 5. Understand what the AI can see
-
-Vigil builds a small context from the information already stored on your phone.
-
-It can currently send:
-- Your saved task titles, subjects, chapters, categories, dates, planned minutes, priorities and statuses.
-- Test marks saved on tasks.
-- Your sleep and rest windows.
-- A weekly app/website usage summary for Performance Analyst and Weekly Coach only.
-
-It does **not** automatically know:
-- Your official syllabus or chapter weightage unless you enter the chapters and optional weightage yourself.
-- Which lectures you have watched or understood.
-- Your exam dates unless you include them in a request or task note.
-- Your school/coaching timetable or free hours.
-- Whether app-open time was genuine study.
-
-Do not expect it to guess missing facts. Add the information to your tasks or request, and check its suggestions.
-
-## Structured study setup
-
-Open **Study Setup** from the utility hub to maintain information that previously had to be typed into AI requests:
-
-- **Syllabus:** add subjects and chapters, optionally enter chapter weightage, and cycle each chapter through Not started → Learning → Revision → Mastered. Progress is based only on the chapters you entered.
-- **Exam calendar:** save, edit and remove exam names, dates and notes.
-- **Weekly availability:** save and remove non-overlapping day/time blocks for school, coaching or available study time. AI timetable drafts are checked against these blocks when a date and start time are supplied.
-- **Test trends:** recorded test marks appear in a score trend and average.
-- **Backlog rollover:** pending/in-progress tasks with past dates move to today when Vigil opens. A local history records the previous and new date.
-- **Smart Focus Notifications:** opt in to a local reminder when a task with a planned start time becomes due. Android notification permission is required. The trigger is deterministic and does not depend on AI.
-
-These records are stored locally in a dedicated SharedPreferences store. The existing planner JSON v1 remains compatible as a task-only interchange format. Use Study Intelligence → Backup & Restore for the separate version 2 full study backup, which includes Study Setup records, coaching days/hours and protected sleep/rest settings.
-
-## AI tools
-
-The AI Studio currently shows six request modes:
-
-| Tool | What it is meant to help with |
+| Destination | What it does |
 |---|---|
-| AI Study Planner | Suggest a study timetable and tasks |
-| AI Performance Analyst | Review planned work, completion and usage patterns |
-| Smart Focus Notifications | Deterministic local reminders for scheduled tasks; AI can separately suggest supportive wording |
-| AI Study Assistant | Answer study-planning questions and suggest task changes |
-| AI Test Analyst | Review the test marks you entered |
-| AI Weekly Coach | Review the last week and suggest realistic changes |
+| **Home / Today** | Daily study summary, timer, task queue and recorded sessions |
+| **Planner** | Today’s Plan, Chapters & Topics, Backlog & Syllabus |
+| **Focus** | Timer, coaching schedule, browser and app-tier/accessibility shortcuts |
+| **Reports** | Study, plan, syllabus, backlog, usage, session and event analytics |
+| **AI Studio / AI Coach** | User-triggered AI tools, reviewable proposals, chat and reports |
+| **Settings / Controls** | Profile, lock, day boundary, theme, providers, tiers, gates and backup |
+| **Study Browser** | Restricted YouTube-focused browser with approved-domain controls |
 
-AI requests are started by tapping a tool. AI-generated task lists are checked locally and kept as drafts. You must tap **Approve & import** before those draft tasks are added to your planner. You can discard a draft instead.
+The hamburger drawer provides the additional workspaces and controls. Some actions open Android Settings because Android owns those permissions.
 
-**Feature status:** Study Setup now stores user-entered syllabus chapters, exams and weekly availability, displays test-score trends, records backlog rollovers and provides opt-in local reminders. These records are not an automatically imported official syllabus. Reminders require Android notification permission and periodic checks from the Accessibility service. Opening Vigil performs a one-time check; if the service is stopped, background reminders are not guaranteed.
+## Home / Today
 
-## Connecting an AI provider
+- Daily metrics include study time from recorded timer sessions, efficiency and focus score. App-open time is not counted as confirmed learning.
+- The timer supports **Pomodoro**, **Deep**, **One Go** and **Break Cap** modes. Mode-specific settings are local. Tap the idle clock to start; active timer controls provide pause/resume, finish/record/discard and supported break/overtime flows.
+- Timer sessions can be bound to a planner task or left unbound. Unbound recorded sessions are named `Recorded session N dd-MM-yyyy`; saved session details can be edited.
+- The Today queue shows individual planner task cards with task actions and syllabus links. Recorded sessions are listed separately and can be edited.
+- Extended Shield is an optional stricter focus state. Its information control explains the effect; the Accessibility service must be enabled for app/site enforcement.
 
-Vigil supports provider settings for three workload types. Each provider entry has a name, endpoint, model ID and API key. The app stores configured keys encrypted on the device using Android Keystore. Settings exports deliberately leave keys out.
+## Planner
 
-Google Gemini endpoints exist in the generic provider layer, but they are **not an appropriate provider for this teen-focused app**: Google AI Studio and Gemini API use require the developer to be 18+, and Google's API terms restrict use in apps directed at or likely to be accessed by under-18s. A parent's account does not remove that restriction for Vigil. Do not configure a parent's key in this app as a workaround. Keep AI in mock/offline test mode or use a provider whose terms explicitly permit this app and its audience. See Google's [AI Studio age requirements](https://support.google.com/googleone/answer/16105039) and [Gemini API terms](https://ai.google.dev/gemini-api/terms).
+### Today’s Plan
+- **＋ Create a task** opens the task editor.
+- Tasks support title, subject, chapter, topic, category/type, date, start time, planned duration, priority, status and notes.
+- Subject/chapter/topic can be selected from the local syllabus or set to **General / no syllabus**.
+- **Edit** changes a task; **Delete** removes it; **Record test result** stores marks and optional correct/incorrect/skipped counts and test duration.
+- **Import JSON** validates a version-1 planner task file (1–500 tasks).
+- **Copy / export** opens a choice: copy JSON to clipboard or export/share a JSON file.
+- The task horizon filters Today, Past and Future. Past tasks are read-only; task creation and date selection are restricted to today and future dates.
+- At the configured day-conclude boundary, unfinished tasks are copied to the next logical day as new pending tasks. The original task is retained. The boundary determines the logical date; if set from midnight to before 06:00, that early-morning time belongs to the previous logical day.
 
-Never post an API key in a chat, screenshot, issue, README or Git commit. Never put a shared secret directly into the APK source code.
+### Chapters & Topics
+- The bundled JEE catalogue contains 67 chapters and 247 topics across Physics, Chemistry and Mathematics. General/custom subject, chapter and topic records are editable by the user.
+- Filter by subject/class and search the chapter library. Only one chapter expands at a time; its topic list is shown inline.
+- Add/edit chapter and topic records, set chapter status, create a task from a chapter/topic, or delete user records.
+- Each topic has separate Lecture, Notes, Practice, Chapter Test, Revision and Mastery progress. Each component can be Not started, Done or Backlog; overall topic completion is separate.
+- Changing a task's chapter/topic updates the syllabus association; stale links are cleared when the association is removed.
+- **AI progress JSON** accepts the local `vigil.syllabus-progress.v1` schema. It validates and previews proposed chapter/topic changes before the user applies them. No endpoint or background sync exists.
 
-## How the app is built
+### Backlog & Syllabus
+- Six manual backlog lanes: Deferred Tasks, Lectures / Theory, Notes & Revision, DPPs / Modules / PYQs, Test Analysis & Doubts, and Chapter Debt.
+- Add, complete/reopen and delete backlog items. Topic-component backlogs from the Chapter Library are also surfaced.
+- AI may propose backlog/syllabus changes, but local validation and user approval are required.
 
-Imagine Vigil as a small school:
+### Calendar and protected time
+- The themed calendar has a visible `‹ Month Year ▾ ›` header, month navigation and a date grid. Task dates cannot be set in the past.
+- Planner protected time includes daily sleep and up to 12 non-overlapping rest slots.
+- Focus coaching days/hours are configurable. **Coaching → Plan** controls whether coaching is inserted as fixed blocks in eligible adaptive drafts; sleep/rest remain protected.
+- **Day Conclude** defines the logical day boundary and rollover time.
 
-- **Screens (Jetpack Compose):** the classrooms you see and tap.
-- **PlannerStore:** the notebook where study tasks are saved.
-- **UsageTracker:** the diary of app and website sessions.
-- **VigilSettingsStore:** the settings cupboard, including encrypted provider credentials.
-- **StudyScheduleSettings:** the calendar that remembers sleep and rest windows.
-- **AiContextBuilder:** the messenger that selects relevant saved information for an AI request.
-- **AiRequestExecutor:** the part that sends a request to the selected provider and receives its answer.
-- **SiteGuardService:** the Android accessibility service that observes app/site activity and applies focus rules.
+## Focus, app tiers and browser
 
-### Where the data lives
+- Focus exposes the timer, coaching schedule, **Open study browser**, **Manage installed app tiers** and **Accessibility settings**.
+- Installed apps can be assigned to Free/Tier 1/Tier 2/Tier 3. YouTube remains Tier 3 as a fallback. Uninstalled apps are not shown in the installed-app manager. App icons are cached locally.
+- The friction gate uses configurable layers and pause duration before access is granted.
+- Site policy includes built-in study domains and user-approved custom domains.
+- The in-app Study Browser is intended for YouTube study videos, not as a replacement for Chrome. The URL field is controlled by the browser; site navigation is limited by policy. Direct video links are supported. Shorts and obvious non-educational content are filtered on a best-effort basis.
+- YouTube's home/feed surfaces are not guaranteed to be fully educational. Accessibility text and page structure vary; filtering is heuristic and may miss or hide videos. It is not a network-level filter.
+- Browser usage reporting counts browser app time once; recognized domains are nested beneath it as a non-additive breakdown.
 
-| Data | Current storage |
-|---|---|
-| Study tasks and test marks | Local JSON in Android SharedPreferences |
-| App and website sessions | Local SQLite database |
-| Provider settings | SharedPreferences; API keys encrypted with Android Keystore |
-| Sleep, rest and Coaching → Plan | Local SharedPreferences |
-| AI task drafts awaiting approval | Local SharedPreferences |
+## Reports
 
-This is a local-first design. An AI provider receives information only when you explicitly start a request. Review the prompt/context before sending.
+Reports provide a set of overview and detail sections, including:
+- Study distribution by subject and 7-day plan execution.
+- AI multi-score, recent reports and coaching history.
+- Test score and subject/chapter breakdown.
+- Scheduled and due tests.
+- Weak/strong chapters and topics, Class 11–12 mastery and mastery by subject.
+- Six-category backlog breakdown and plan execution/manual moves.
+- App and website usage.
+- Session/phase ledger and local event audit.
 
-## Study Intelligence additions
+Metrics depend on records entered by the user. App usage does not prove study or understanding.
 
-Open **Study Intelligence** from the utility hub.
+## AI Studio and AI Coach
 
-- **Subtopic hierarchy:** add subject → chapter → topic/subtopic records and cycle each through Not started, Learning, Revision and Mastered. These are user-entered records; Vigil does not claim to import the official JEE/CBSE syllabus.
-- **Chapter performance:** planner test marks are grouped by subject and chapter. The test-entry dialog also accepts correct, incorrect and skipped question counts plus test duration. The dashboard derives accuracy from correct/incorrect attempts and average seconds per question from the entered counts and duration. These metrics appear only when those optional fields are supplied.
-- **Weekly intelligence report:** planned tasks, completed tasks, completion percentage, overdue count, rollover count and completed planned minutes by subject. App-open time is never treated as proof of learning.
-- **Adaptive timetable draft:** generates a local, deterministic draft from pending tasks and saved weekly availability. When Coaching → Plan is ON, saved coaching sessions are inserted as fixed blocks and study tasks cannot overlap them. Sleep/rest windows remain protected. The draft is review-only and does not silently edit the planner.
-- **Full study backup:** copy a versioned JSON backup containing planner tasks, marks, question counts, test duration, syllabus chapters, subtopics, exams, availability, rollover history and sleep/rest settings. Restore through the file picker. Restoring merges imported planner tasks with existing tasks; it replaces the structured Study Setup collections. API keys are excluded.
+AI Studio exposes six modes:
+1. AI Study Planner
+2. AI Performance Analyst
+3. Smart Focus Notifications
+4. AI Study Assistant
+5. AI Test Analyst
+6. AI Weekly Coach
 
-### AI data review
+AI Coach adds a conversational workspace, active task queue, approval queue, coach tools, recent reports, revision priorities, follow-up practice and structured syllabus progress proposals.
 
-Every provider-backed AI action now opens a review dialog showing the exact prompt and context before sending. Canceling the dialog sends nothing. Requests remain user-triggered; API keys are not included in prompt context.
+- Before a provider-backed request, Vigil shows the exact prompt/context. **Send reviewed prompt** sends it; **Cancel** sends nothing.
+- AI task proposals are locally validated and placed in an approval queue. **Approve & import** / **Approve & add** applies them; **Discard** rejects them.
+- Copy actions copy the corresponding prompt, brief or result. AI cannot silently mark work complete or change settings.
+- Context can include planner tasks, test marks, protected time, syllabus/topic progress, exams, availability, rollover history and (for Performance Analyst / Weekly Coach) qualifying aggregated usage.
+- Missing information is treated as unknown. Usage is not evidence of learning.
 
-### YouTube policy correction
+## Settings, providers and data
 
-The PW channel allowlist is now consulted by the live accessibility filter. Explicitly blocked channels take precedence; a matched allowlisted channel bypasses title-based entertainment cues. The same visible-text policy applies to feed and search-result text when YouTube exposes it to Android accessibility. Channel matching is still name-based rather than verified channel-ID matching.
+Settings/Controls include profile name, focus lock date, friction-gate defaults, daily time windows, day-conclude time, notifications, AI providers, theme and backup/restore. Provider tiers are **High** and **Low**, with up to 10 provider accounts per tier. API keys are encrypted using Android Keystore and excluded from exports. Quota/rate-limit fallback stays within the selected tier.
 
-### Test analytics update
+Local records include planner/task JSON, study setup and syllabus records, timer/session data, SQLite app/site usage, event history, settings, provider metadata and encrypted keys. AI requests are user-triggered; no automatic background AI request is intended.
 
-Test tasks now support optional question-level records: correct, incorrect, skipped and total test duration. Chapter analytics aggregate those records and calculate:
-- Marks percentage average across recorded tests.
-- Accuracy = correct ÷ (correct + incorrect); skipped questions are excluded from the accuracy denominator.
-- Average time per question = recorded duration ÷ (correct + incorrect + skipped).
-- The app does not infer missing question counts or duration. Older tests remain valid and continue contributing marks averages.
+### Backup formats
+- Planner task interchange: version 1 JSON, described in [AI_BACKLOG_SCHEMA.md](app1/app/src/main/assets/AI_BACKLOG_SCHEMA.md).
+- Full study backup: version 2, includes planner and Study Setup collections, protected time and coaching settings; API keys are excluded.
+- Settings export: version 1, described in [VIGIL_SETTINGS_SCHEMA.md](app1/app/src/main/assets/VIGIL_SETTINGS_SCHEMA.md).
+- Syllabus progress proposal: `vigil.syllabus-progress.v1`, described in [AI_SYLLABUS_PROGRESS_SCHEMA.md](app1/app/src/main/assets/AI_SYLLABUS_PROGRESS_SCHEMA.md).
 
-## Remaining work and verification status
+## Permissions and limitations
 
-The following items are intentionally not described as complete:
+Vigil's app/site enforcement depends on Android Accessibility being explicitly enabled. Notification reminders need notification permission and periodic service checks; exact delivery is not guaranteed. Package visibility, browser domain detection, YouTube content filtering, PiP/split-screen behaviour and service uptime vary by Android version and manufacturer. Review Android permission prompts before enabling them.
 
-- **Official syllabus data:** JEE/CBSE chapter imports, verified weightage datasets and automatic syllabus updates are not bundled. Chapters and subtopics are user-entered.
-- **Deeper test analysis:** Marks averages, optional question accuracy and time-per-question are available when entered. Historical trend charts, individual-question error categories and repeated-mistake detection still need question-level identity/error capture.
-- **Timetable intelligence:** Drafts are deterministic, use saved weekly availability and protected time, and require review. Automatic school/coaching timetable import, task dependencies, workload balancing and learned rescheduling remain future work.
-- **YouTube filtering:** Channel names and title cues are matched from Android accessibility text. Verified channel IDs, reliable per-card removal, complete multilingual semantic classification and physical-device regression testing remain outstanding. YouTube stays in Tier 3 as a fallback.
-- **Reminders:** Notification permission and periodic Accessibility checks are required. Android may stop the service; exact-time delivery is not guaranteed.
-- **AI providers:** Provider endpoint compatibility, quotas, live response quality and age/audience eligibility must be validated with a provider whose terms permit this app and its users. No provider should be configured by bypassing age restrictions.
-- **Android window behavior:** PiP and split-screen handling varies by Android version and manufacturer; Vigil cannot guarantee control over another app's window modes.
+Google Gemini/AI Studio credentials must not be configured as a workaround for age or audience restrictions. Use mock/offline mode or a provider whose terms explicitly permit the app and its intended audience. Never commit API keys.
 
-A successful GitHub Actions build verifies compilation and APK packaging only. It does not replace physical-device testing of accessibility filtering, reminders, AI provider behavior or manufacturer-specific window handling.
+## Build
 
-## Browser usage reporting
+- Package: `com.devyash.studyapp`
+- Minimum SDK: 26; target SDK: 35
+- Kotlin / Java target: 17
+- APK workflow: [build-apk.yml](.github/workflows/build-apk.yml)
+- Current development PR: [PR #9](https://github.com/devyash-cb/studyapp/pull/9)
 
-The Reports page shows each browser's combined app time (including its home page and websites) once. Website domains appear indented beneath that browser as a breakdown of the combined time; they are not added again to the app total. Domain recognition depends on what the browser exposes through Android Accessibility, so some pages or private browser modes may not reveal a domain.
-
-## Important limits
-
-- App usage is not proof that you studied or learned.
-- YouTube filtering depends on Android accessibility information and is best-effort. It is not a network-level YouTube filter.
-- Shorts and picture-in-picture behaviour can vary by YouTube and Android version.
-- Vigil cannot guarantee that it can pause another app's media.
-- Keep Android Accessibility enabled only if you understand and accept the access it gives the app.
-
-## Build information
-
-- Android application ID: `com.devyash.studyapp`
-- Minimum SDK: 26
-- Target SDK: 35
-- Java/Kotlin target: 17
-- APK workflow: [Build Vigil APK](.github/workflows/build-apk.yml)
-- Current feature work: [PR #7](https://github.com/devyash-cb/studyapp/pull/7)
-
-A build is considered verified only when the Actions run for the latest PR commit succeeds and its APK artifact is available.
+A successful Actions run confirms compilation and APK packaging, not physical-device correctness. Accessibility, YouTube filtering, reminders, timers and manufacturer-specific behaviour still require device testing.

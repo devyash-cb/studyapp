@@ -163,6 +163,7 @@ class SiteGuardService : AccessibilityService() {
         val observedDomain = extractDomain(pageText)
         if (observedDomain != null) {
             UsageTracker.website(this, observedDomain, pkg)
+            FocusTimerStore.recordUsage(this, observedDomain)
         } else if (isBrowserPackage(pkg)) {
             // A browser home/new-tab page is still included in the browser app total,
             // but must not keep the previous website's timer running.
@@ -202,6 +203,30 @@ class SiteGuardService : AccessibilityService() {
             pkg.contains("honeyboard", ignoreCase = true)
         ) return
 
+        val focusState = FocusTimerStore.snapshot(this)
+        val essentialDuringFocus = setOf(
+            "com.android.phone", "com.android.dialer", "com.google.android.dialer",
+            "com.android.contacts", "com.google.android.contacts",
+            "com.android.mms", "com.google.android.apps.messaging", "com.samsung.android.messaging",
+            "com.android.camera", "com.google.android.GoogleCamera", "com.sec.android.app.camera",
+            "com.android.emergency", "com.android.systemui"
+        )
+        if (focusState.active && focusState.extendedShieldLock && focusState.phase != "break" &&
+            pkg != packageName && pkg !in essentialDuringFocus
+        ) {
+            UsageTracker.closeAppSession(this)
+            UsageTracker.closeSiteSession(this)
+            if (!gateShowing && System.currentTimeMillis() - lastGateAt >= 1_000L) {
+                lastGateAt = System.currentTimeMillis()
+                gateShowing = true
+                startActivity(Intent(this, BlockedSiteActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra("domain", "Extended Shield Lock · It's time to focus — no distractions."))
+                handler.postDelayed({ gateShowing = false }, 900L)
+            }
+            return
+        }
+
         if (pkg == packageName) {
             UsageTracker.closeAppSession(this)
             TierSessionManager.leaveForeground(this)
@@ -214,6 +239,7 @@ class SiteGuardService : AccessibilityService() {
         }
 
         UsageTracker.foregroundApp(this, pkg)
+        FocusTimerStore.recordUsage(this, pkg)
 
         val emergencyPause = getSharedPreferences("boot", 0)
             .getBoolean("emergency_pause", false)

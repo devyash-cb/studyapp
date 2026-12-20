@@ -1,93 +1,67 @@
-# Vigil planner data — simple format guide
+# Planner tasks and backlog — JSON v1
 
-Vigil saves study work as a list of tasks. A task is one small piece of work, not necessarily an entire chapter.
+This contract describes planner task interchange. It is separate from the syllabus progress contract and the full study backup.
 
-## How to represent your syllabus
+## Task model
 
-Use **Study Setup** for the chapter catalogue and progress. Use Planner tasks for individual activities within each chapter.
-
-Example:
-- Physics · Laws of Motion · Finish lectures
-- Physics · Laws of Motion · Solve module questions
-- Physics · Laws of Motion · Revise mistakes
-
-Use the task status to show what is really happening:
-- `pending`: not started / still to do.
-- `in_progress`: started but not finished.
-- `completed`: finished by you.
-
-A collection of pending or in-progress tasks is your current backlog. Vigil does not infer syllabus progress from YouTube history.
-
-## JSON format
-
-Use this format to import or export planner tasks:
+A task is a specific unit of work. A chapter may have many tasks (lecture, notes, practice, revision, test, analysis, assignment).
 
 ```json
 {
   "version": 1,
-  "tasks": [
-    {
-      "title": "Finish Chemical Bonding PYQs",
-      "subject": "Chemistry",
-      "chapter": "Chemical Bonding",
-      "category": "question_practice",
-      "plannedDate": "2026-12-18",
-      "plannedStartMinute": 540,
-      "plannedMinutes": 45,
-      "priority": 3,
-      "status": "pending",
-      "notes": "Review incorrect questions"
-    }
-  ]
+  "tasks": [{
+    "title": "Finish Chemical Bonding PYQs",
+    "subject": "Chemistry",
+    "chapter": "Chemical Bonding",
+    "category": "question_practice",
+    "plannedDate": "2026-12-22",
+    "plannedStartMinute": 540,
+    "plannedMinutes": 45,
+    "priority": 3,
+    "status": "pending",
+    "notes": "Review incorrect questions"
+  }]
 }
 ```
 
-## Field meanings
+## Fields and validation
 
-| Field | Meaning |
+| Field | Meaning / constraint |
 |---|---|
-| `version` | Must be the number 1 |
-| `tasks` | A list of 1–500 tasks for normal planner import |
-| `title` | Required task name, 1–120 characters |
-| `subject` | Optional subject, up to 60 characters |
-| `chapter` | Optional chapter/topic, up to 100 characters |
-| `category` | One of the categories below |
-| `plannedDate` | Optional date in YYYY-MM-DD format |
-| `plannedStartMinute` | Optional local time as minutes after midnight; 540 means 09:00. Must be 0–1439 |
-| `plannedMinutes` | Optional task duration, 1–1440 minutes |
-| `priority` | 1 (normal), 2 (higher), 3 (highest) |
-| `status` | `pending`, `in_progress` or `completed` |
-| `notes` | Optional note, up to 1,000 characters |
+| `version` | Required integer 1 |
+| `tasks` | Required array containing 1–500 task objects |
+| `title` | Required, 1–120 characters |
+| `subject` | Optional, up to 60 characters; General/custom values are allowed |
+| `chapter` | Optional, up to 100 characters; General/custom values are allowed |
+| `category` | `lecture`, `notes`, `question_practice`, `short_notes`, `revision`, `test`, `analysis`, `assignment`, `other` |
+| `plannedDate` | Optional `YYYY-MM-DD`; UI creation is today/future only |
+| `plannedStartMinute` | Optional local minute after midnight, 0–1439 |
+| `plannedMinutes` | 1–1440 |
+| `priority` | 1 normal, 2 higher, 3 highest |
+| `status` | `pending`, `in_progress`, `completed` |
+| `notes` | Optional, up to 1,000 characters |
 
-Categories:
-`lecture`, `notes`, `question_practice`, `short_notes`, `revision`, `test`, `analysis`, `assignment`, `other`.
+The app may also export `testScore`, `testMaximum`, `correctAnswers`, `incorrectAnswers`, `skippedQuestions`, `testDurationMinutes`, `chapterId`, `topicId`, `taskType`, `loggedMinutes` and `completedAt`. Older files without these fields remain valid.
 
-Normal planner JSON import adds validated tasks to the planner. AI-generated task drafts use a separate flow: they must be locally validated and then explicitly approved by the user before they are added.
+## Planner actions
 
-## Test marks
+- Create, edit, delete and change status on current/future tasks.
+- Past tasks are read-only and cannot be selected as a new task date.
+- Record test marks and optional question counts/duration.
+- Copy JSON to clipboard or export/share JSON through the explicit Copy / export choice.
+- Import validates before adding tasks.
+- AI-generated tasks use a separate draft queue and require explicit approval; normal import does not bypass AI approval.
 
-A task can also store `testScore` and `testMaximum`. These are entered manually in the app's Record test result action. They are saved with the task, but are not part of the normal JSON import example above.
+## Logical-day rollover
 
-## AI timetable rules
+The user-configured Day Conclude time defines the logical date. Unfinished tasks due on the concluded logical day are copied to the next logical day as new pending tasks; the original remains. A boundary from 00:00 through 05:59 assigns times before the boundary to the previous logical date. The app guards against duplicate rollover processing.
 
-- AI timetable proposals must include `plannedStartMinute`.
-- Sleep and rest windows are checked locally for the whole task duration.
-- Sleep may cross midnight.
-- Up to 12 separate, non-overlapping rest slots are supported.
-- Coaching → Plan allows only Weekly Coach proposals to use protected time when the setting is ON.
-- Old version 1 JSON files without `plannedStartMinute` remain valid.
+## Six backlog categories
 
-## What is not represented yet
+`deferred`, `lecture`, `notes`, `practice`, `test_doubts`, `chapter_debt`.
 
-The planner task JSON remains task-only. Separate Study Setup records now store user-entered chapter progress, optional weightage, exams, weekly availability and backlog rollover history. These records are saved locally and can be included in AI context, but are not part of planner JSON import/export. Vigil does not import an official syllabus or infer free hours.
+Backlog items have title, type, optional subject/chapter/note, done state and creation time. Topic component backlogs (lecture, notes, practice, chapter_test, revision, mastery) are tracked with syllabus progress and surfaced in the Backlog hub.
 
-## Additional structured records
+## What this file does not represent
 
-The planner task JSON v1 format remains task-only for backwards compatibility. Newer Study Setup records are stored separately on the device:
-
-- Syllabus chapters: subject, chapter, progress status and optional user-entered weightage.
-- Exams: title, date and note.
-- Weekly availability: day number (1 Monday through 7 Sunday), start minute, end minute and label.
-- Rollover history: task title and previous/new planned dates.
-
-The app's AI context can include these records. They are not yet included in planner JSON import/export.
+Planner JSON v1 does not include the entire syllabus catalogue, per-topic component progress, exams, availability, timer sessions, usage records, provider settings or API keys. Use the full study backup for supported Study Setup collections. Use `AI_SYLLABUS_PROGRESS_SCHEMA.md` for AI Coach syllabus updates.

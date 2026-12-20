@@ -1,48 +1,43 @@
-# Vigil Settings JSON — Version 1
+# Vigil Settings JSON — version 1
 
-Settings export/import is local and versioned. API keys are never exported.
+Settings import/export is local and versioned. Provider API keys are never exported and must be entered again after restoring provider metadata.
+
+## Example
 
 ```json
 {
   "version": 1,
   "profile": { "name": "Student" },
   "providers": [
-    {
-      "type": 1,
-      "accounts": [
-        { "name": "OpenAI", "endpoint": "https://api.openai.com/v1", "model": "model-id" },
-        { "name": "Another provider", "endpoint": "https://provider.example/v1", "model": "model-id" }
-      ]
-    },
-    { "type": 2, "accounts": [] },
-    { "type": 3, "accounts": [] }
+    { "type": 1, "accounts": [{ "name": "High provider", "endpoint": "https://provider.example/v1", "model": "model-id" }] },
+    { "type": 2, "accounts": [{ "name": "Low provider", "endpoint": "https://provider.example/v1", "model": "model-id" }] }
   ],
   "tierWindows": { "tier1Minutes": 10, "tier2Minutes": 10 },
   "focusTimer": { "focusMinutes": 25, "shortBreakMinutes": 5, "longBreakMinutes": 15 },
-  "appTiers": [
-    { "package": "com.example.app", "label": "Example", "tier": 1 }
-  ],
+  "appTiers": [{ "package": "com.example.app", "label": "Example", "tier": 1 }],
+  "frictionGate": { "layers": 3, "pauseSeconds": 10 },
+  "dayConcludeMinute": 1350,
   "theme": "paper"
 }
 ```
 
-## Rules
+## Fields
 
-- `version` must be `1`.
-- Provider `type` is 1, 2 or 3. Each type supports up to 10 independent provider accounts. Every account has its own name, endpoint, model ID and encrypted API key.
-- Up to 10 independent provider accounts per type are stored in fallback order. Each API key is encrypted individually with Android Keystore. Provider names, endpoints and model IDs are exported; API keys are intentionally omitted from exports/imports.
-- AI Studio uses explicit, user-triggered HTTPS requests for supported OpenAI-compatible and Gemini endpoints. Type 1 requests use saved Type 1 accounts in order; only HTTP 429 quota/rate-limit responses trigger fallback. No request is sent automatically or in the background. Imports restore provider metadata but require API keys to be entered again.
-- Tier windows accept 5, 10, 30 or 60 minutes.
-- Focus duration accepts 1–180 minutes; short break 1–60; long break 1–90.
-- App tiers accept 0 (Free), 1, 2 or 3. YouTube remains Tier 3.
-- Theme is `paper` or `espresso`.
-- Planner/backlog tasks use the separate version 1 schema in `AI_BACKLOG_SCHEMA.md`.
+- `version`: required integer 1.
+- `profile.name`: optional profile display name.
+- `providers`: High type 1 and Low type 2. Up to 10 account entries per active tier; each entry has name, HTTPS endpoint and model. API key is deliberately omitted.
+- Legacy provider type 3 is accepted on import and mapped to spare Low-tier fallback capacity.
+- `tierWindows`: configured Tier 1/Tier 2 duration minutes.
+- `focusTimer`: focus, short-break and long-break durations.
+- `appTiers`: package, display label and tier 0–3. YouTube remains Tier 3 as a fallback policy.
+- `frictionGate`: number of gate layers and pause seconds.
+- `dayConcludeMinute`: local minute after midnight, 0–1439; controls the logical day and rollover.
+- `theme`: `paper` or `espresso`.
 
+## Security and compatibility
 
-## Workload routing for current AI features
-
-- Type 1: planning, complex reasoning, revision priorities, follow-up practice and AI Weekly Coach.
-- Type 2: routine summaries.
-- Type 3: short notifications.
-- The three new study features use Type 1. Each provider entry must have a name, HTTPS endpoint, model ID and API key.
-- Supported request formats: OpenAI-compatible chat-completions endpoints and Google Gemini generateContent endpoints. Other proprietary formats are not assumed.
+- API keys are encrypted at rest with Android Keystore; exports include provider metadata only.
+- Imported provider metadata does not restore credentials. Enter keys locally in Settings.
+- High requests use High accounts; Low requests use Low accounts. Quota/rate-limit fallback stays within the same tier.
+- Planner task JSON and syllabus progress JSON are separate contracts; see `AI_BACKLOG_SCHEMA.md` and `AI_SYLLABUS_PROGRESS_SCHEMA.md`.
+- Use providers whose terms permit this app and its intended audience. Never place credentials in source control.

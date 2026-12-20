@@ -28,6 +28,28 @@ object VigilSettingsStore {
     fun profileName(context: Context): String =
         context.getSharedPreferences(PREFS, 0).getString("profile_name", "").orEmpty()
 
+    fun frictionLayers(context: Context): Int =
+        context.getSharedPreferences(PREFS, 0).getInt("friction_layers", 3).coerceIn(1, 30)
+
+    fun frictionPauseSeconds(context: Context): Int =
+        context.getSharedPreferences(PREFS, 0).getInt("friction_pause_seconds", 10).coerceIn(1, 60)
+
+    fun setFrictionGate(context: Context, layers: Int, pauseSeconds: Int) {
+        require(layers in 1..30 && pauseSeconds in 1..60)
+        context.getSharedPreferences(PREFS, 0).edit()
+            .putInt("friction_layers", layers)
+            .putInt("friction_pause_seconds", pauseSeconds)
+            .apply()
+    }
+
+    fun dayConcludeMinute(context: Context): Int =
+        context.getSharedPreferences(PREFS, 0).getInt("day_conclude_minute", 22 * 60 + 30).coerceIn(0, 1439)
+
+    fun setDayConcludeMinute(context: Context, minute: Int) {
+        require(minute in 0..1439)
+        context.getSharedPreferences(PREFS, 0).edit().putInt("day_conclude_minute", minute).apply()
+    }
+
     fun setProfileName(context: Context, value: String) {
         context.getSharedPreferences(PREFS, 0).edit()
             .putString("profile_name", value.trim().take(60)).apply()
@@ -67,8 +89,7 @@ object VigilSettingsStore {
         return decryptProviderKey(legacy).takeIf { it.isNotBlank() }?.let(::listOf) ?: emptyList()
     }
 
-    fun providerAccounts(context: Context, type: Int): List<ProviderAccount> {
-        if (type !in 1..3) return emptyList()
+    private fun readProviderAccounts(context: Context, type: Int): List<ProviderAccount> {
         val prefs = context.getSharedPreferences(PREFS, 0)
         val packed = prefs.getString("provider_accounts_$type", null)
         if (packed != null) {
@@ -97,8 +118,22 @@ object VigilSettingsStore {
         }
     }
 
+    fun providerAccounts(context: Context, type: Int): List<ProviderAccount> {
+        if (type !in 1..2) return emptyList()
+        val primary = readProviderAccounts(context, type)
+        if (type != 2 || primary.size >= 10) return primary.take(10)
+        val migrated = context.getSharedPreferences(PREFS, 0)
+            .getBoolean("legacy_type3_migrated", false)
+        if (migrated) return primary.take(10)
+
+        // Type 3 was the old economical/notification tier. Keep its encrypted entries
+        // intact and expose them as Low-tier fallback slots until the user saves Low settings.
+        val legacyLow = readProviderAccounts(context, 3)
+        return (primary + legacyLow).take(10)
+    }
+
     fun setProviderAccounts(context: Context, type: Int, accounts: List<ProviderAccount>) {
-        if (type !in 1..3) return
+        if (type !in 1..2) return
         val cleaned = accounts.take(10).filter {
             it.name.isNotBlank() || it.endpoint.isNotBlank() || it.model.isNotBlank() || it.apiKey.isNotBlank()
         }
@@ -110,11 +145,12 @@ object VigilSettingsStore {
                 .put("model", account.model.trim().take(120))
                 .put("key", if (account.apiKey.isBlank()) "" else encryptProviderKey(account.apiKey.trim())))
         }
-        context.getSharedPreferences(PREFS, 0).edit()
+        val editor = context.getSharedPreferences(PREFS, 0).edit()
             .putString("provider_accounts_$type", packed.toString())
             .remove("provider_keys_$type")
             .remove("provider_key_$type")
-            .apply()
+        if (type == 2) editor.putBoolean("legacy_type3_migrated", true)
+        editor.apply()
     }
 
     fun providerKey(context: Context, type: Int): String =
@@ -126,14 +162,15 @@ object VigilSettingsStore {
     }
 
     fun setProviderKeys(context: Context, type: Int, keys: List<String>) {
-        if (type !in 1..3) return
+        if (type !in 1..2) return
         val cleaned = keys.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(10)
         val packed = JSONArray()
         cleaned.forEach { key -> packed.put(encryptProviderKey(key)) }
-        context.getSharedPreferences(PREFS, 0).edit()
+        val editor = context.getSharedPreferences(PREFS, 0).edit()
             .putString("provider_keys_$type", packed.toString())
             .remove("provider_key_$type")
-            .apply()
+        if (type == 2) editor.putBoolean("legacy_type3_migrated", true)
+        editor.apply()
     }
 
     private fun encryptProviderKey(key: String): String {
@@ -171,15 +208,15 @@ object VigilSettingsStore {
     }
 
     fun defaultEndpoint(type: Int): String = when (type) {
-        1 -> "https://api.openai.com/v1"
-        2 -> "https://generativelanguage.googleapis.com/v1beta"
-        else -> "https://api.groq.com/openai/v1"
+        1 -> "https://provider.example/v1"
+        2 -> "https://provider.example/v1"
+        else -> "https://provider.example/v1"
     }
 
     /** Export excludes API keys by design. */
     fun exportJson(context: Context): String {
         val providers = JSONArray()
-        for (type in 1..3) {
+        for (type in 1..2) {
             val accounts = JSONArray()
             providerAccounts(context, type).forEach { account ->
                 accounts.put(JSONObject()
@@ -207,7 +244,12 @@ object VigilSettingsStore {
             .put("tierWindows", tierWindows)
             .put("focusTimer", focusTimer)
             .put("appTiers", appTiers)
-            .put("theme", if (context.getSharedPreferences("vigil_appearance", 0).getBoolean("espresso", false)) "espresso" else "paper")
+            .put("frictionGate", JSONObject()
+                .put("layers", frictionLayers(context))
+                .put("pauseSeconds", frictionPauseSeconds(context)))
+            .put("dayConcludeMinute", dayConcludeMinute(context))
+            .put("theme", context.getSharedPreferences("vigil_appearance", 0)
+                .getString("theme", if (context.getSharedPreferences("vigil_appearance", 0).getBoolean("espresso", false)) "obsidian" else "paper"))
             .toString(2)
     }
 
@@ -218,29 +260,38 @@ object VigilSettingsStore {
         profile?.optString("name")?.takeIf { it.isNotBlank() }?.let { setProfileName(context, it) }
         val providers = root.optJSONArray("providers")
         if (providers != null) {
+            // Accept legacy three-tier exports. Old Type 3 entries become Low-tier
+            // fallbacks, while the combined active Low tier remains capped at 10.
             require(providers.length() <= 3) { "The providers array is invalid." }
+            val imported = mutableMapOf(1 to mutableListOf<ProviderAccount>(), 2 to mutableListOf<ProviderAccount>())
             for (i in 0 until providers.length()) {
                 val item = providers.getJSONObject(i)
-                val type = item.optInt("type")
-                require(type in 1..3) { "Provider type must be 1, 2 or 3." }
+                val oldType = item.optInt("type")
+                require(oldType in 1..3) { "Provider type must be 1, 2 or legacy 3." }
+                val targetType = if (oldType == 3) 2 else oldType
                 val accounts = item.optJSONArray("accounts")
                 if (accounts != null) {
-                    require(accounts.length() <= 10) { "Each provider type can contain at most 10 provider entries." }
-                    val imported = (0 until accounts.length()).map { index ->
+                    for (index in 0 until accounts.length()) {
+                        if (imported.getValue(targetType).size >= 10) break
                         val account = accounts.getJSONObject(index)
-                        ProviderAccount(
+                        imported.getValue(targetType).add(ProviderAccount(
                             name = account.optString("name"),
                             endpoint = account.optString("endpoint"),
                             model = account.optString("model"),
                             apiKey = ""
-                        )
+                        ))
                     }
-                    setProviderAccounts(context, type, imported)
-                } else {
-                    setProviderEndpoint(context, type, item.optString("endpoint", defaultEndpoint(type)))
-                    setProviderModel(context, type, item.optString("model"))
+                } else if (imported.getValue(targetType).size < 10) {
+                    imported.getValue(targetType).add(ProviderAccount(
+                        name = item.optString("name", "Imported provider"),
+                        endpoint = item.optString("endpoint", defaultEndpoint(targetType)),
+                        model = item.optString("model"),
+                        apiKey = ""
+                    ))
                 }
             }
+            setProviderAccounts(context, 1, imported.getValue(1))
+            setProviderAccounts(context, 2, imported.getValue(2))
         }
         val appTiers = root.optJSONArray("appTiers")
         if (appTiers != null) {
@@ -272,10 +323,20 @@ object VigilSettingsStore {
             }
             FocusTimerStore.setDurations(context, focus, short, long)
         }
+        root.optJSONObject("frictionGate")?.let { gate ->
+            val layers = gate.optInt("layers", frictionLayers(context))
+            val pause = gate.optInt("pauseSeconds", frictionPauseSeconds(context))
+            setFrictionGate(context, layers, pause)
+        }
+        if (root.has("dayConcludeMinute")) {
+            setDayConcludeMinute(context, root.optInt("dayConcludeMinute", dayConcludeMinute(context)))
+        }
         val theme = root.optString("theme")
-        if (theme == "paper" || theme == "espresso") {
+        if (theme in setOf("obsidian", "paper", "nordic", "matcha", "eink", "espresso")) {
+            val normalized = if (theme == "espresso") "obsidian" else theme
             context.getSharedPreferences("vigil_appearance", 0).edit()
-                .putBoolean("espresso", theme == "espresso").apply()
+                .putString("theme", normalized)
+                .putBoolean("espresso", normalized == "obsidian" || normalized == "matcha").apply()
         }
     }
 }

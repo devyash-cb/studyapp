@@ -9,6 +9,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import org.json.JSONObject
 
 data class UsageTotal(val label: String, val durationMs: Long, val launches: Int)
 data class UsageActivity(val title: String, val durationMs: Long, val startedAt: Long, val kind: String)
@@ -16,6 +17,8 @@ data class BrowserSiteTotal(val browserPackage: String, val domain: String, val 
 
 private class UsageDatabase(context: Context) :
     SQLiteOpenHelper(context.applicationContext, "vigil_usage.db", null, 1) {
+
+    private val appContext = context.applicationContext
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -55,6 +58,9 @@ private class UsageDatabase(context: Context) :
             put("duration_ms", duration)
         }
         writableDatabase.insert("app_sessions", null, values)
+        StudyEventLedger.record(appContext, "app_session_closed", JSONObject()
+            .put("appLabel", label.take(100)).put("package", pkg.take(160))
+            .put("durationMs", duration).put("startedAt", start))
     }
 
     fun addSite(domain: String, browser: String, start: Long, end: Long, measuredDuration: Long) {
@@ -68,6 +74,9 @@ private class UsageDatabase(context: Context) :
             put("duration_ms", duration)
         }
         writableDatabase.insert("site_sessions", null, values)
+        StudyEventLedger.record(appContext, "website_session_closed", JSONObject()
+            .put("domain", domain.take(253)).put("browser", browser.take(160))
+            .put("durationMs", duration).put("startedAt", start))
     }
 
     fun appDuration(since: Long): Long =

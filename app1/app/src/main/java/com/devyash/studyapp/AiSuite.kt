@@ -22,6 +22,14 @@ object AiContextBuilder {
             syllabus.put(JSONObject().put("subject", item.subject).put("chapter", item.chapter)
                 .put("status", item.status).put("weightagePercent", item.weightage ?: JSONObject.NULL))
         }
+        val topicProgress = JSONArray()
+        StudyTopicStore.all(context).forEach { topic ->
+            topicProgress.put(JSONObject().put("subject",topic.subject).put("chapter",topic.chapter).put("topic",topic.title)
+                .put("overallStatus",topic.status).put("progress",JSONObject()
+                    .put("lecture",topic.lectureStatus).put("notes",topic.notesStatus).put("practice",topic.practiceStatus)
+                    .put("chapter_test",topic.chapterTestStatus).put("revision",topic.revisionStatus).put("mastery",topic.masteryStatus))
+                .put("backlogParts",JSONArray(topic.backlogParts.toList())))
+        }
         val exams = JSONArray()
         StudyPlanningStore.exams(context).forEach { item ->
             exams.put(JSONObject().put("title", item.title).put("date", item.date).put("note", item.note))
@@ -39,9 +47,17 @@ object AiContextBuilder {
                 .put("testScore", t.testScore ?: JSONObject.NULL).put("testMaximum", t.testMaximum ?: JSONObject.NULL)
                 .put("plannedStartMinute", t.plannedStartMinute ?: JSONObject.NULL))
         }
+        val recordedSessions = JSONArray()
+        FocusTimerStore.recentSessions(context, 25).forEach { session ->
+            recordedSessions.put(JSONObject().put("name", session.displayName).put("specification", session.specification)
+                .put("date", session.date).put("subject", session.subject).put("chapter", session.chapter)
+                .put("topic", session.topic).put("studyMinutes", session.studyMinutes).put("mode", session.mode)
+                .put("focusScore", session.focusScore).put("efficiency", session.efficiency))
+        }
         return JSONObject().put("feature", feature.name)
             .put("today", SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()))
-            .put("tasks", tasks).put("syllabus", syllabus).put("exams", exams)
+            .put("tasks", tasks).put("recordedSessions", recordedSessions).put("syllabus", syllabus)
+            .put("topicProgress",topicProgress).put("exams", exams)
             .put("weeklyAvailability", availability).put("backlogRolloverHistory", JSONArray().also { history ->
                 StudyPlanningStore.rollovers(context).take(30).forEach { move -> history.put(JSONObject()
                     .put("title", move.title).put("fromDate", move.fromDate).put("toDate", move.toDate)) }
@@ -84,8 +100,9 @@ object AiFeaturePrompts {
             AiSuiteFeature.TEST_ANALYST -> "Analyse manually entered marks, accuracy trends and weak chapters. Use chapter weightage only if supplied. Propose practice tasks."
             AiSuiteFeature.WEEKLY_COACH -> "Review the last seven days and suggest realistic next-week changes without punitive language."
         }
-        val contract = "If proposing tasks, return ONLY raw JSON: {\"version\":1,\"tasks\":[{\"title\":\"...\",\"subject\":\"...\",\"chapter\":\"...\",\"category\":\"question_practice\",\"plannedDate\":\"YYYY-MM-DD\",\"plannedStartMinute\":540,\"plannedMinutes\":45,\"priority\":2,\"status\":\"pending\",\"notes\":\"\"}]}. No markdown fences. Tasks are drafts requiring user approval."
-        return "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nLOCAL CONTEXT:\n${AiContextBuilder.build(context, feature).toString(2)}"
+        val contract = "If proposing tasks, return ONLY raw JSON: {\"version\":1,\"tasks\":[{\"title\":\"...\",\"subject\":\"...\",\"chapter\":\"...\",\"category\":\"question_practice\",\"plannedDate\":\"YYYY-MM-DD\",\"plannedStartMinute\":540,\"plannedMinutes\":45,\"priority\":2,\"status\":\"pending\",\"notes\":\"\"}]}. No markdown fences. Tasks are drafts requiring user approval. When asked to update syllabus position, return a separate raw JSON object using schema vigil.syllabus-progress.v1 with chapters:[{subject,chapter,status}] and topics:[{subject,chapter,topic,progress:{lecture,notes,practice,chapter_test,revision,mastery}}]. Each progress value must be not_started, done or backlog. Never infer completion; unknown items remain not_started. This is a proposed update requiring preview and approval in Vigil."
+        val syllabus = runCatching { context.assets.open("jee-syllabus.md").bufferedReader().use { it.readText() } }.getOrDefault("")
+        return "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nLOCAL CONTEXT:\n${AiContextBuilder.build(context, feature).toString(2)}\n\nCANONICAL SYLLABUS (subject|class|chapter|topics):\n$syllabus"
     }
 }
 
@@ -153,6 +170,7 @@ object AiDraftApproval {
         val existing = PlannerStore.all(context).map { it.id }.toSet()
         require(tasks.none { it.id in existing }) { "This draft was already imported." }
         PlannerStore.save(context, PlannerStore.all(context) + tasks)
+        StudyEventLedger.record(context, "ai_draft_approved", JSONObject().put("taskCount", tasks.size))
         discard(context); return tasks.size
     }
     fun discard(context: Context) { context.getSharedPreferences(PREFS, 0).edit().remove("pending").apply() }

@@ -1,9 +1,9 @@
 package com.devyash.studyapp
 
 /**
- * Provider boundary for a future opt-in AI integration.
- * Implementations must receive only the prompt/context explicitly approved by the user.
- * Stage 2 intentionally ships with no network provider and no automatic data upload.
+ * Prompt-building helpers retained for manual copy workflows.
+ * Live provider requests are handled by AiRequestExecutor and receive only the
+ * exact prompt the user reviewed and explicitly approved. No background upload runs.
  */
 interface VigilAiProvider {
     val displayName: String
@@ -73,13 +73,27 @@ enum class AiWorkload {
 
 /** Central routing policy: expensive reasoning is isolated from routine generation. */
 object AiProviderRouting {
+    /**
+     * Provider tier IDs are stable storage IDs:
+     * 1 = High capability, 2 = Low cost.
+     * Legacy Type 3 notification accounts are read as additional Low-tier fallbacks.
+     */
     fun providerTypeFor(workload: AiWorkload): Int = when (workload) {
-        AiWorkload.PLANNING, AiWorkload.COMPLEX_REASONING,
-        AiWorkload.REVISION_PRIORITIES, AiWorkload.FOLLOW_UP_PRACTICE,
+        AiWorkload.PLANNING,
+        AiWorkload.COMPLEX_REASONING,
+        AiWorkload.REVISION_PRIORITIES,
+        AiWorkload.FOLLOW_UP_PRACTICE,
         AiWorkload.WEEKLY_COACH -> 1
-        AiWorkload.SHORT_TASK, AiWorkload.SUMMARY -> 2
-        AiWorkload.NOTIFICATION -> 3
+        AiWorkload.SHORT_TASK,
+        AiWorkload.SUMMARY,
+        AiWorkload.NOTIFICATION -> 2
     }
+
+    fun tierLabel(workload: AiWorkload): String =
+        if (providerTypeFor(workload) == 1) "High" else "Low"
+
+    fun tierDescription(workload: AiWorkload): String =
+        if (providerTypeFor(workload) == 1) "High-capability AI" else "Low-cost AI"
 
     fun configured(context: android.content.Context, workload: AiWorkload): Boolean =
         providerAccountsInFallbackOrder(context, workload).isNotEmpty()
