@@ -2,125 +2,274 @@ package com.devyash.studyapp
 
 import android.content.Context
 import android.os.SystemClock
-import android.provider.Settings
+import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.roundToInt
 
-/**
- * Persistent timer state. elapsedRealtime is authoritative during the same boot;
- * a wall-clock deadline is retained only to recover safely after a device reboot.
- */
+data class FocusTimerConfig(
+    val pomoWork:Int=25, val pomoBreak:Int=5, val pomoCycles:Int=4,
+    val deepMins:Int=50, val oneGoStyle:String="stopwatch",
+    val breakCapAllowed:Int=2, val breakCapBreakMins:Int=5, val breakCapTargetMins:Int=60
+)
+
+data class FocusPhaseLog(val kind:String,val label:String,val durationSec:Long,val endedAt:Long)
+data class FocusSessionRecord(
+    val id:String,val date:String,val endedAt:Long,val mode:String,val taskId:String?,
+    val taskTitle:String,val subject:String,val chapter:String,val topic:String,
+    val studyMinutes:Int,val rawStudySeconds:Long,val estimatedMinutes:Int,
+    val breakMinutes:Int,val plannedBreakMinutes:Int,val unexpectedMinutes:Int,
+    val extendedShieldLock:Boolean,val endedReason:String,val focusScore:Int,val efficiency:Int,
+    val phases:List<FocusPhaseLog>
+)
+data class FocusTimerState(
+    val active:Boolean=false,val paused:Boolean=false,val mode:String="pomodoro",
+    val extendedShieldLock:Boolean=false,val boundTaskId:String?=null,
+    val phase:String="study",val phaseIndex:Int=1,val phaseElapsedSec:Long=0L,
+    val phaseTargetSec:Long=1500L,val totalStudySec:Long=0L,val totalBreakSec:Long=0L,
+    val plannedBreakSec:Long=0L,val totalUnexpectedSec:Long=0L,val breaksUsed:Int=0,
+    val overtimeNotified:Boolean=false,val breakEndNotified:Boolean=false,
+    val lastTickWallMs:Long=0L,val config:FocusTimerConfig=FocusTimerConfig(),
+    val phaseLogs:List<FocusPhaseLog> = emptyList()
+)
+
 object FocusTimerStore {
-    private const val PREFS = "vigil_focus_timer"
-    private const val MAX_TIMER_MS = 180L * 60_000L
-    private fun p(context: Context) = context.getSharedPreferences(PREFS, 0)
+    private const val PREFS="vigil_focus_timer"
+    private const val STATE="timer_state_v2"
+    private const val SESSIONS="timer_sessions_v2"
+    private const val MAX_SEC=24L*60L*60L
+    private fun p(c:Context)=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+    private fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(Date())
 
-    private fun bootCount(context: Context): Int =
-        runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1) }
-            .getOrDefault(-1)
-
-    fun mode(context: Context) = p(context).getString("mode", "focus").orEmpty()
-    fun sessions(context: Context) = p(context).getInt("focus_sessions", 0)
-    fun isRunning(context: Context) =
-        p(context).getLong("end_elapsed", 0L) > 0L && remainingMs(context) > 0L
-    fun isPaused(context: Context) = !isRunning(context) && p(context).getLong("paused_remaining", 0L) > 0L
-
-    fun remainingMs(context: Context): Long {
-        val prefs = p(context)
-        val endElapsed = prefs.getLong("end_elapsed", 0L)
-        if (endElapsed <= 0L) return prefs.getLong("paused_remaining", 0L).coerceIn(0L, MAX_TIMER_MS)
-
-        val nowElapsed = SystemClock.elapsedRealtime()
-        val savedBoot = prefs.getInt("boot_count", -1)
-        val currentBoot = bootCount(context)
-        val sameBoot = savedBoot == currentBoot || (savedBoot == -1 && endElapsed >= nowElapsed)
-        if (sameBoot) return (endElapsed - nowElapsed).coerceIn(0L, MAX_TIMER_MS)
-
-        // Device rebooted: recover from the persisted wall-clock deadline, bounded
-        // to the maximum timer duration so stale/corrupt values cannot create huge timers.
-        val endWall = prefs.getLong("end_wall", 0L)
-        return if (endWall > 0L) {
-            (endWall - System.currentTimeMillis()).coerceIn(0L, MAX_TIMER_MS)
-        } else 0L
+    private fun readConfig(o:JSONObject)=FocusTimerConfig(
+        o.optInt("pomoWork",25).coerceIn(5,120),o.optInt("pomoBreak",5).coerceIn(1,30),
+        o.optInt("pomoCycles",4).coerceIn(1,12),o.optInt("deepMins",50).coerceIn(15,240),
+        o.optString("oneGoStyle","stopwatch").takeIf{it=="est"}?:"stopwatch",
+        o.optInt("breakCapAllowed",2).coerceIn(1,5),o.optInt("breakCapBreakMins",5).coerceIn(1,30),
+        o.optInt("breakCapTargetMins",60).coerceIn(15,240)
+    )
+    private fun configJson(c:FocusTimerConfig)=JSONObject().put("pomoWork",c.pomoWork)
+        .put("pomoBreak",c.pomoBreak).put("pomoCycles",c.pomoCycles).put("deepMins",c.deepMins)
+        .put("oneGoStyle",c.oneGoStyle).put("breakCapAllowed",c.breakCapAllowed)
+        .put("breakCapBreakMins",c.breakCapBreakMins).put("breakCapTargetMins",c.breakCapTargetMins)
+    private fun readPhases(a:JSONArray):List<FocusPhaseLog>=(0 until a.length()).mapNotNull{i->
+        a.optJSONObject(i)?.let{o->FocusPhaseLog(o.optString("kind"),o.optString("label"),
+            o.optLong("durationSec").coerceAtLeast(0),o.optLong("endedAt"))}
     }
-
-    fun durationMinutes(context: Context, phase: String): Int {
-        val key = when (phase) {
-            "short_break" -> "short_minutes"
-            "long_break" -> "long_minutes"
-            else -> "focus_minutes"
+    private fun phasesJson(items:List<FocusPhaseLog>)=JSONArray().also{a->items.forEach{a.put(
+        JSONObject().put("kind",it.kind).put("label",it.label).put("durationSec",it.durationSec).put("endedAt",it.endedAt))}}
+    private fun parseState(c:Context):FocusTimerState {
+        val o=runCatching{JSONObject(p(c).getString(STATE,"{}"))}.getOrDefault(JSONObject())
+        val cfg=readConfig(o.optJSONObject("config")?:JSONObject())
+        return FocusTimerState(
+            active=o.optBoolean("active"),paused=o.optBoolean("paused"),mode=o.optString("mode","pomodoro"),
+            extendedShieldLock=o.optBoolean("extendedShieldLock"),boundTaskId=o.optString("boundTaskId").takeIf{it.isNotBlank()},
+            phase=o.optString("phase","study"),phaseIndex=o.optInt("phaseIndex",1).coerceAtLeast(1),
+            phaseElapsedSec=o.optLong("phaseElapsedSec").coerceIn(0,MAX_SEC),
+            phaseTargetSec=o.optLong("phaseTargetSec",cfg.pomoWork*60L).coerceIn(0,MAX_SEC),
+            totalStudySec=o.optLong("totalStudySec").coerceIn(0,MAX_SEC),totalBreakSec=o.optLong("totalBreakSec").coerceIn(0,MAX_SEC),
+            plannedBreakSec=o.optLong("plannedBreakSec").coerceIn(0,MAX_SEC),totalUnexpectedSec=o.optLong("totalUnexpectedSec").coerceIn(0,MAX_SEC),
+            breaksUsed=o.optInt("breaksUsed").coerceAtLeast(0),overtimeNotified=o.optBoolean("overtimeNotified"),
+            breakEndNotified=o.optBoolean("breakEndNotified"),lastTickWallMs=o.optLong("lastTickWallMs"),
+            config=cfg,phaseLogs=readPhases(o.optJSONArray("phaseLogs")?:JSONArray())
+        )
+    }
+    private fun save(c:Context,s:FocusTimerState) {
+        p(c).edit().putString(STATE,JSONObject().put("active",s.active).put("paused",s.paused)
+            .put("mode",s.mode).put("extendedShieldLock",s.extendedShieldLock)
+            .put("boundTaskId",s.boundTaskId?:JSONObject.NULL).put("phase",s.phase).put("phaseIndex",s.phaseIndex)
+            .put("phaseElapsedSec",s.phaseElapsedSec).put("phaseTargetSec",s.phaseTargetSec)
+            .put("totalStudySec",s.totalStudySec).put("totalBreakSec",s.totalBreakSec)
+            .put("plannedBreakSec",s.plannedBreakSec).put("totalUnexpectedSec",s.totalUnexpectedSec)
+            .put("breaksUsed",s.breaksUsed).put("overtimeNotified",s.overtimeNotified)
+            .put("breakEndNotified",s.breakEndNotified).put("lastTickWallMs",s.lastTickWallMs)
+            .put("config",configJson(s.config)).put("phaseLogs",phasesJson(s.phaseLogs)).toString()).apply()
+    }
+    private fun appendPhase(s:FocusTimerState,kind:String=s.phase,label:String?=null):FocusTimerState {
+        if(s.phaseElapsedSec<=0)return s
+        val phaseLabel=label?:when(kind) {
+            "break"->"Break ${s.breaksUsed.coerceAtLeast(1)}"
+            "unexpected"->"Unexpected Task"
+            "overtime"->"Study ${s.phaseIndex} (Overtime)"
+            else->"Study ${s.phaseIndex}"
         }
-        val fallback = when (phase) { "short_break" -> 5; "long_break" -> 15; else -> 25 }
-        return p(context).getInt(key, fallback).coerceIn(1, 180)
+        return s.copy(phaseLogs=s.phaseLogs+FocusPhaseLog(kind,phaseLabel,s.phaseElapsedSec,System.currentTimeMillis()))
     }
-
-    fun setDurations(context: Context, focus: Int, short: Int, long: Int) {
-        p(context).edit()
-            .putInt("focus_minutes", focus.coerceIn(1, 180))
-            .putInt("short_minutes", short.coerceIn(1, 60))
-            .putInt("long_minutes", long.coerceIn(1, 90))
-            .apply()
-        StudyEventLedger.record(context, "timer_durations_updated", JSONObject()
-            .put("focusMinutes", focus.coerceIn(1, 180))
-            .put("shortBreakMinutes", short.coerceIn(1, 60))
-            .put("longBreakMinutes", long.coerceIn(1, 90)))
+    private fun targetFor(s:FocusTimerState):Long=when(s.mode){
+        "pomodoro"->s.config.pomoWork*60L
+        "deep"->s.config.deepMins*60L
+        "onego"->if(s.config.oneGoStyle=="est") ((boundEstimate(s))*60L) else 0L
+        "breakcap"->max(60L,s.config.breakCapTargetMins*60L-s.totalStudySec)
+        else->s.config.pomoWork*60L
     }
-
-    fun start(context: Context, phase: String = mode(context)) {
-        val minutes = durationMinutes(context, phase)
-        val duration = minutes * 60_000L
-        p(context).edit()
-            .putString("mode", phase)
-            .putLong("end_elapsed", SystemClock.elapsedRealtime() + duration)
-            .putLong("end_wall", System.currentTimeMillis() + duration)
-            .putInt("boot_count", bootCount(context))
-            .putLong("paused_remaining", 0L)
-            .apply()
-        StudyEventLedger.record(context, "timer_started", JSONObject()
-            .put("phase", phase).put("durationMinutes", minutes))
-    }
-
-    fun pause(context: Context) {
-        val remaining = remainingMs(context)
-        p(context).edit().putLong("paused_remaining", remaining)
-            .putLong("end_elapsed", 0L).putLong("end_wall", 0L).apply()
-        StudyEventLedger.record(context, "timer_paused", JSONObject()
-            .put("phase", mode(context)).put("remainingMs", remaining))
-    }
-
-    fun resume(context: Context) {
-        val remaining = p(context).getLong("paused_remaining", 0L).coerceIn(0L, MAX_TIMER_MS)
-        if (remaining > 0L) {
-            p(context).edit()
-                .putLong("end_elapsed", SystemClock.elapsedRealtime() + remaining)
-                .putLong("end_wall", System.currentTimeMillis() + remaining)
-                .putInt("boot_count", bootCount(context))
-                .putLong("paused_remaining", 0L)
-                .apply()
-            StudyEventLedger.record(context, "timer_resumed", JSONObject()
-                .put("phase", mode(context)).put("remainingMs", remaining))
+    private fun boundEstimate(s:FocusTimerState):Int=45
+    private fun tickState(input:FocusTimerState,now:Long):FocusTimerState {
+        if(!input.active||input.paused||input.lastTickWallMs<=0)return input
+        val delta=((now-input.lastTickWallMs)/1000L).coerceIn(0,3600)
+        if(delta<=0)return input.copy(lastTickWallMs=now)
+        var s=input.copy(lastTickWallMs=now,phaseElapsedSec=input.phaseElapsedSec+delta)
+        when(s.phase){
+            "break"->s=s.copy(totalBreakSec=s.totalBreakSec+delta,
+                breakEndNotified=s.breakEndNotified||(s.phaseTargetSec>0&&s.phaseElapsedSec>=s.phaseTargetSec))
+            "unexpected"->s=s.copy(totalUnexpectedSec=s.totalUnexpectedSec+delta)
+            else->{
+                s=s.copy(totalStudySec=s.totalStudySec+delta)
+                if(s.mode=="pomodoro"&&s.phase=="study"&&s.phaseTargetSec>0&&s.phaseElapsedSec>=s.phaseTargetSec)
+                    s=s.copy(phase="overtime",overtimeNotified=true)
+            }
         }
+        return s
     }
-
-    fun stop(context: Context) {
-        val previousMode = mode(context)
-        val remaining = remainingMs(context)
-        p(context).edit().putString("mode", "focus")
-            .putLong("end_elapsed", 0L).putLong("end_wall", 0L)
-            .putLong("paused_remaining", 0L).apply()
-        StudyEventLedger.record(context, "timer_stopped", JSONObject()
-            .put("previousPhase", previousMode).put("remainingMs", remaining))
-    }
-
-    /** Advance to the next Pomodoro phase after a countdown finishes. */
-    fun completePhase(context: Context): String {
-        val current = mode(context)
-        StudyEventLedger.record(context, "timer_phase_completed", JSONObject().put("phase", current))
-        val next = if (current == "focus") {
-            val count = sessions(context) + 1
-            p(context).edit().putInt("focus_sessions", count).apply()
-            if (count % 4 == 0) "long_break" else "short_break"
-        } else "focus"
-        start(context, next)
+    fun snapshot(context:Context):FocusTimerState {
+        val old=parseState(context);val next=tickState(old,System.currentTimeMillis())
+        if(next!=old)save(context,next)
         return next
     }
+    fun configure(context:Context,mode:String?=null,config:FocusTimerConfig?=null):FocusTimerState {
+        val old=snapshot(context);if(old.active)return old
+        val next=old.copy(mode=mode?.takeIf{it in listOf("pomodoro","deep","onego","breakcap")}?:old.mode,
+            config=config?:old.config)
+        save(context,next);return next
+    }
+    fun setExtendedShield(context:Context,enabled:Boolean){val s=snapshot(context);save(context,s.copy(extendedShieldLock=enabled))}
+    fun bindTask(context:Context,id:String?){val s=snapshot(context);save(context,s.copy(boundTaskId=id))}
+    fun start(context:Context):FocusTimerState {
+        var s=snapshot(context)
+        if(s.active){if(s.phase=="unexpected")return s;return if(s.paused)resume(context) else pause(context)}
+        s=s.copy(active=true,paused=false,phase="study",phaseIndex=1,phaseElapsedSec=0,
+            phaseTargetSec=targetFor(s),totalStudySec=0,totalBreakSec=0,plannedBreakSec=0,
+            totalUnexpectedSec=0,breaksUsed=0,overtimeNotified=false,breakEndNotified=false,
+            lastTickWallMs=System.currentTimeMillis(),phaseLogs=emptyList())
+        save(context,s);StudyEventLedger.record(context,"timer_session_started",JSONObject().put("mode",s.mode)
+            .put("boundTaskId",s.boundTaskId?:JSONObject.NULL).put("extendedShieldLock",s.extendedShieldLock))
+        return s
+    }
+    fun pause(context:Context):FocusTimerState {val s=snapshot(context);if(!s.active)return s;return s.copy(paused=true,lastTickWallMs=0).also{save(context,it);StudyEventLedger.record(context,"timer_paused",JSONObject().put("phase",it.phase))}}
+    fun resume(context:Context):FocusTimerState {val s=parseState(context);if(!s.active)return s;return s.copy(paused=false,lastTickWallMs=System.currentTimeMillis()).also{save(context,it);StudyEventLedger.record(context,"timer_resumed",JSONObject().put("phase",it.phase))}}
+    fun takeBreak(context:Context):FocusTimerState {
+        var s=snapshot(context);if(!s.active||s.phase=="break"||s.phase=="unexpected")return s
+        if(s.mode=="breakcap"&&s.breaksUsed>=s.config.breakCapAllowed)return s
+        s=appendPhase(s)
+        val mins=if(s.mode=="breakcap")s.config.breakCapBreakMins else s.config.pomoBreak
+        s=s.copy(phase="break",paused=false,phaseElapsedSec=0,phaseTargetSec=mins*60L,
+            breaksUsed=s.breaksUsed+1,plannedBreakSec=s.plannedBreakSec+mins*60L,
+            breakEndNotified=false,lastTickWallMs=System.currentTimeMillis())
+        save(context,s);StudyEventLedger.record(context,"timer_break_started",JSONObject().put("breakNumber",s.breaksUsed).put("minutes",mins));return s
+    }
+    fun resumeStudy(context:Context):FocusTimerState {
+        var s=snapshot(context);if(!s.active||s.phase!="break")return s
+        s=appendPhase(s)
+        s=s.copy(phase="study",phaseIndex=s.phaseIndex+1,paused=false,phaseElapsedSec=0,
+            phaseTargetSec=targetFor(s),overtimeNotified=false,breakEndNotified=false,lastTickWallMs=System.currentTimeMillis())
+        save(context,s);return s
+    }
+    fun startUnexpected(context:Context):FocusTimerState {
+        var s=snapshot(context);if(!s.active||s.phase=="unexpected"||s.phase=="break")return s
+        s=appendPhase(s)
+        s=s.copy(phase="unexpected",phaseElapsedSec=0,phaseTargetSec=0,paused=false,lastTickWallMs=System.currentTimeMillis())
+        save(context,s);StudyEventLedger.record(context,"timer_unexpected_started",JSONObject());return s
+    }
+    fun endUnexpected(context:Context,note:String):FocusTimerState {
+        var s=snapshot(context);if(!s.active||s.phase!="unexpected")return s
+        s=appendPhase(s,"unexpected",note.ifBlank{"Unplanned interruption"})
+        s=s.copy(phase="study",phaseIndex=s.phaseIndex+1,phaseElapsedSec=0,phaseTargetSec=targetFor(s),
+            paused=false,lastTickWallMs=System.currentTimeMillis())
+        save(context,s);StudyEventLedger.record(context,"timer_unexpected_ended",JSONObject().put("note",note.take(200))
+            .put("durationSeconds",s.phaseLogs.lastOrNull()?.durationSec?:0));return s
+    }
+    fun finish(context:Context,reason:String):FocusSessionRecord? {
+        var s=snapshot(context);if(!s.active)return null
+        s=appendPhase(s)
+        val task=PlannerStore.all(context).firstOrNull{it.id==s.boundTaskId}
+        val studyMins=(s.totalStudySec/60.0).roundToInt().coerceAtLeast(if(reason=="finish")1 else 0)
+        val breakMins=(s.totalBreakSec/60.0).roundToInt()
+        val planned=(s.plannedBreakSec/60.0).roundToInt()
+        val unexpected=(s.totalUnexpectedSec/60.0).roundToInt()
+        val abandoned=reason=="stop_short"||reason=="dont_record"
+        val denom=max(studyMins,10)
+        val excess=max(0,breakMins-planned)
+        val d=.9*(excess.toDouble()/denom)+.7*(unexpected.toDouble()/denom)
+        val score=if(abandoned) (100.0/(1+1.15*Math.pow(d+.45,1.6))).roundToInt().coerceIn(5,100)
+            else if(d<=0)100 else (100.0/(1+1.15*Math.pow(d,1.6))).roundToInt().coerceIn(5,100)
+        val est=task?.plannedMinutes?:when(s.mode){"deep"->s.config.deepMins;"pomodoro"->s.config.pomoWork;else->max(25,s.config.breakCapTargetMins)}
+        val ratio=if(studyMins<=0||est<=0)1.0 else studyMins.toDouble()/est
+        val efficiency=if(ratio<=1)100 else (100.0/(1+.85*Math.pow(ratio-1,1.8))).roundToInt().coerceIn(10,100)
+        val record=FocusSessionRecord(UUID.randomUUID().toString(),today(),System.currentTimeMillis(),s.mode,
+            task?.id,task?.title?:"Free Focus Session",task?.subject?:"General",task?.chapter.orEmpty(),"",
+            if(abandoned)0 else studyMins,s.totalStudySec,est,breakMins,planned,unexpected,
+            s.extendedShieldLock,reason,score,efficiency,s.phaseLogs)
+        val arr=JSONArray(p(context).getString(SESSIONS,"[]"))
+        arr.put(sessionJson(record))
+        val keep=JSONArray();for(i in max(0,arr.length()-119) until arr.length())keep.put(arr.get(i))
+        p(context).edit().putString(SESSIONS,keep.toString()).apply()
+        if(!abandoned&&task!=null){
+            val logged=(task.notes.length*0)+studyMins
+            PlannerStore.update(context,task.copy(status=if(reason=="finish")"completed" else task.status,
+                notes=task.notes,plannedMinutes=task.plannedMinutes))
+            StudyEventLedger.record(context,"timer_task_time_logged",JSONObject().put("taskId",task.id).put("minutes",logged))
+            if(reason=="finish") StudyTopicStore.applyTaskCompletion(context,task)
+        }
+        val reset=s.copy(active=false,paused=false,phase="study",phaseIndex=1,phaseElapsedSec=0,phaseTargetSec=targetFor(s),
+            totalStudySec=0,totalBreakSec=0,plannedBreakSec=0,totalUnexpectedSec=0,breaksUsed=0,
+            lastTickWallMs=0,phaseLogs=emptyList())
+        save(context,reset)
+        StudyEventLedger.record(context,"timer_session_finished",JSONObject().put("reason",reason).put("studyMinutes",record.studyMinutes)
+            .put("focusScore",score).put("efficiency",efficiency))
+        return record
+    }
+    private fun sessionJson(r:FocusSessionRecord)=JSONObject().put("id",r.id).put("date",r.date).put("endedAt",r.endedAt)
+        .put("mode",r.mode).put("taskId",r.taskId?:JSONObject.NULL).put("taskTitle",r.taskTitle).put("subject",r.subject)
+        .put("chapter",r.chapter).put("topic",r.topic).put("studyMinutes",r.studyMinutes).put("rawStudySeconds",r.rawStudySeconds)
+        .put("estimatedMinutes",r.estimatedMinutes).put("breakMinutes",r.breakMinutes).put("plannedBreakMinutes",r.plannedBreakMinutes)
+        .put("unexpectedMinutes",r.unexpectedMinutes).put("extendedShieldLock",r.extendedShieldLock).put("endedReason",r.endedReason)
+        .put("focusScore",r.focusScore).put("efficiency",r.efficiency).put("phases",phasesJson(r.phases))
+    private fun parseSession(o:JSONObject)=FocusSessionRecord(o.optString("id"),o.optString("date"),o.optLong("endedAt"),
+        o.optString("mode"),o.optString("taskId").takeIf{it.isNotBlank()&&it!="null"},o.optString("taskTitle"),
+        o.optString("subject"),o.optString("chapter"),o.optString("topic"),o.optInt("studyMinutes"),
+        o.optLong("rawStudySeconds"),o.optInt("estimatedMinutes"),o.optInt("breakMinutes"),o.optInt("plannedBreakMinutes"),
+        o.optInt("unexpectedMinutes"),o.optBoolean("extendedShieldLock"),o.optString("endedReason"),o.optInt("focusScore"),
+        o.optInt("efficiency"),readPhases(o.optJSONArray("phases")?:JSONArray()))
+    fun recentSessions(context:Context,limit:Int=20):List<FocusSessionRecord> = runCatching {
+        val a=JSONArray(p(context).getString(SESSIONS,"[]"))
+        (0 until a.length()).mapNotNull{a.optJSONObject(it)?.let(::parseSession)}.sortedByDescending{it.endedAt}.take(limit)
+    }.getOrDefault(emptyList())
+    fun todaySessions(context:Context)=recentSessions(context,200).filter{it.date==today()}
+    fun mode(context:Context)=snapshot(context).mode
+    fun sessions(context:Context)=recentSessions(context,500).count{it.endedReason=="record"||it.endedReason=="finish"}
+    fun isRunning(context:Context)=snapshot(context).let{it.active&&!it.paused}
+    fun isPaused(context:Context)=snapshot(context).let{it.active&&it.paused}
+    fun remainingMs(context:Context):Long {val s=snapshot(context);return when(s.phase){
+        "overtime","unexpected"->0L
+        else->(s.phaseTargetSec-s.phaseElapsedSec).coerceAtLeast(0)*1000L
+    }}
+    fun displaySeconds(s:FocusTimerState):Long=when(s.phase){
+        "overtime"->(s.phaseElapsedSec-s.phaseTargetSec).coerceAtLeast(0)
+        "unexpected"->s.phaseElapsedSec
+        else->(s.phaseTargetSec-s.phaseElapsedSec)
+    }
+    fun phaseLabel(s:FocusTimerState):String=when(s.phase){
+        "overtime"->"Study ${s.phaseIndex} · Overtime"
+        "break"->"Break ${s.breaksUsed}"
+        "unexpected"->"Unexpected Task"
+        else->if(s.paused)"Paused" else "${s.mode.uppercase()} · Study ${s.phaseIndex}"
+    }
+    fun durationMinutes(context:Context,phase:String):Int {
+        val c=snapshot(context).config
+        return when(phase){"short_break"->c.pomoBreak;"long_break"->c.pomoBreak*3;else->c.pomoWork}
+    }
+    fun setDurations(context:Context,focus:Int,short:Int,long:Int) {
+        val s=snapshot(context)
+        val cfg=s.config.copy(pomoWork=focus.coerceIn(5,120),pomoBreak=short.coerceIn(1,30))
+        save(context,s.copy(config=cfg))
+        p(context).edit().putInt("legacy_long_minutes",long.coerceIn(1,90)).apply()
+        StudyEventLedger.record(context,"timer_durations_updated",JSONObject().put("focusMinutes",cfg.pomoWork)
+            .put("shortBreakMinutes",cfg.pomoBreak).put("longBreakMinutes",long.coerceIn(1,90)))
+    }
+    fun completePhase(context:Context):String {val s=snapshot(context);return if(s.phase=="break")resumeStudy(context).phase else takeBreak(context).phase}
+    fun stop(context:Context) {val s=snapshot(context);save(context,s.copy(active=false,paused=false,phase="study",phaseElapsedSec=0,
+        totalStudySec=0,totalBreakSec=0,plannedBreakSec=0,totalUnexpectedSec=0,breaksUsed=0,lastTickWallMs=0,phaseLogs=emptyList()))}
 }
