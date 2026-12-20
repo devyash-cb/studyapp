@@ -3501,6 +3501,28 @@ private fun BacklogHub(activity: MainActivity) {
             }
         }
     }
+    val syllabusBacklogs=StudyTopicStore.all(activity).flatMap { topic ->
+        topic.backlogParts.map { part -> Triple(topic,part,if(part=="chapter_test")"Chapter test" else part.replaceFirstChar{it.uppercase()}) }
+    }
+    if(syllabusBacklogs.isNotEmpty()) {
+        SectionTitle("SYLLABUS BACKLOG","${syllabusBacklogs.size} unfinished topic milestones")
+        syllabusBacklogs.forEach { (topic,part,label) ->
+            AtelierCard(compact=true) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText(topic.title,size=11,color=c.ink,weight=FontWeight.SemiBold)
+                        AText(topic.subject+" · "+topic.chapter+" · "+label,size=9,color=c.muted)
+                    }
+                    AText("Done",size=10,color=c.sage,weight=FontWeight.Bold,modifier=Modifier.clickable{
+                        StudyTopicStore.setProgress(activity,topic.id,part,"done");activity.refreshUi()
+                    }.padding(7.dp))
+                    AText("Clear",size=9,color=c.muted,modifier=Modifier.clickable{
+                        StudyTopicStore.setProgress(activity,topic.id,part,"not_started");activity.refreshUi()
+                    }.padding(7.dp))
+                }
+            }
+        }
+    }
     if (items.isEmpty()) EmptyCard("No backlog items yet", "Add an item when work is deferred or a chapter needs recovery.")
 
     if (addOpen) AtelierDialog("Add backlog item", onDismiss = { addOpen = false }) {
