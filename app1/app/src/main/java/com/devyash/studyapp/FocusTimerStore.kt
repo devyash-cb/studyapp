@@ -252,10 +252,11 @@ object FocusTimerStore {
         "overtime","unexpected"->0L
         else->(s.phaseTargetSec-s.phaseElapsedSec).coerceAtLeast(0)*1000L
     }}
-    fun displaySeconds(s:FocusTimerState):Long=when(s.phase){
-        "overtime"->(s.phaseElapsedSec-s.phaseTargetSec).coerceAtLeast(0)
-        "unexpected"->s.phaseElapsedSec
-        else->(s.phaseTargetSec-s.phaseElapsedSec)
+    fun displaySeconds(s:FocusTimerState):Long=when {
+        s.phase=="overtime" -> (s.phaseElapsedSec-s.phaseTargetSec).coerceAtLeast(0)
+        s.phase=="unexpected" -> s.phaseElapsedSec
+        s.mode=="onego"&&s.config.oneGoStyle=="stopwatch"&&s.phase=="study" -> s.phaseElapsedSec
+        else -> s.phaseTargetSec-s.phaseElapsedSec
     }
     fun phaseLabel(s:FocusTimerState):String=when(s.phase){
         "overtime"->"Study ${s.phaseIndex} · Overtime"
