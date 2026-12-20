@@ -43,6 +43,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.viewinterop.AndroidView
 import android.os.SystemClock
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.webkit.WebView
 import androidx.core.graphics.drawable.toBitmap
 import java.text.DateFormat
@@ -118,6 +120,7 @@ private val EInk = AtelierPalette(
 )
 
 private val LocalAtelier = staticCompositionLocalOf { Paper }
+private val LocalAtelierRevision = staticCompositionLocalOf { 0 }
 
 @Composable
 fun VigilAtelierTheme(dark: Boolean, content: @Composable () -> Unit) {
@@ -316,6 +319,7 @@ fun VigilAtelierApp(
     var siteDialog by remember { mutableStateOf(false) }
     var tierDialog by remember { mutableStateOf(false) }
 
+    CompositionLocalProvider(LocalAtelierRevision provides revision) {
     Column(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(
             Modifier.fillMaxWidth().background(c.elevated)
@@ -383,6 +387,7 @@ fun VigilAtelierApp(
         }
 
         BottomNavigation(page = page, onNavigate = onNavigate)
+    }
     }
 
     if (themeOpen) {
@@ -635,17 +640,12 @@ private fun HubRow(title: String, detail: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DashboardScreen(activity: MainActivity) {
+@Composable
+private fun ExamLockCard(activity: MainActivity) {
     val c = LocalAtelier.current
     val lock = AppPolicy.end(activity)
-    val tracking = activity.trackingEnabled()
     val days = if (lock > 0L) ceil((lock - System.currentTimeMillis()).coerceAtLeast(0L) / 86400000.0).toInt() else null
     val target = if (lock > 0L) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(lock)) else "Not configured"
-
-    if (!tracking) AtelierNotice("Accessibility service is off", "Enable SiteGuardService to record local app and website activity.", "Setup", "crimson") { activity.openAccessibilitySettings() }
-    val pause = activity.getSharedPreferences("boot", 0).getBoolean("emergency_pause", false)
-    if (pause) AtelierNotice("Emergency pause active", "Monitoring was paused after repeated restarts. Review Controls when ready.", "Review", "ochre") { activity.navigateTo("Settings") }
-
     AtelierCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AtelierStamp(if (AppPolicy.active(activity)) "Exam lock · Active" else "Exam lock · Inactive", if (AppPolicy.active(activity)) "accent" else "neutral")
@@ -661,7 +661,6 @@ private fun DashboardScreen(activity: MainActivity) {
         Spacer(Modifier.height(13.dp))
         Canvas(Modifier.fillMaxWidth().height(8.dp)) {
             drawRoundRect(c.surface2, cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
-
         }
         Spacer(Modifier.height(13.dp))
         Canvas(Modifier.fillMaxWidth().height(13.dp)) {
@@ -675,12 +674,23 @@ private fun DashboardScreen(activity: MainActivity) {
             }
             Column(Modifier.weight(1f)) {
                 AText("ACCESSIBILITY", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
-                AText(if (tracking) "On · Local" else "Needs setup", size = 12, color = if (tracking) c.sage else c.crimson, weight = FontWeight.SemiBold)
+                AText(if (activity.trackingEnabled()) "On · Local" else "Needs setup", size = 12, color = if (activity.trackingEnabled()) c.sage else c.crimson, weight = FontWeight.SemiBold)
             }
         }
         Spacer(Modifier.height(9.dp))
         AtelierButton("Review lock date", accent = true) { activity.navigateTo("Settings") }
     }
+}
+
+private fun DashboardScreen(activity: MainActivity) {
+    val c = LocalAtelier.current
+    val tracking = activity.trackingEnabled()
+    if (!tracking) {
+        AtelierNotice("Accessibility service is off", "Enable SiteGuardService to record local app and website activity.", "Setup", "crimson") { activity.openAccessibilitySettings() }
+        ExamLockCard(activity)
+    }
+    val pause = activity.getSharedPreferences("boot", 0).getBoolean("emergency_pause", false)
+    if (pause) AtelierNotice("Emergency pause active", "Monitoring was paused after repeated restarts. Review Controls when ready.", "Review", "ochre") { activity.navigateTo("Settings") }
 
     SectionTitle("TODAY AT A GLANCE")
     Row(Modifier.fillMaxWidth()) {
@@ -815,6 +825,8 @@ private fun TimelineEntry(title: String, duration: String, time: String, kind: S
 
 @Composable
 private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit,onMarks:(StudyTask)->Unit,onDelete:(StudyTask)->Unit) {
+    val refreshRevision = LocalAtelierRevision.current
+    ExamLockCard(activity)
     var tab by remember { mutableStateOf("Today’s Plan") }
     SectionTitle("PLANNER WORKSPACE","Tasks, syllabus structure and unfinished work.")
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
@@ -2073,24 +2085,55 @@ private fun TierDialog(activity: MainActivity, onDismiss: () -> Unit) {
     val c = LocalAtelier.current
     val revision = activity.uiRevision
     var query by remember { mutableStateOf("") }
-    val apps = activity.installedApps()
-    AtelierDialog("Manage app tiers", onDismiss) {
+    var apps by remember { mutableStateOf<List<AppPolicy.Entry>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var rotation by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(revision) {
+        loading = true
+        apps = withContext(Dispatchers.IO) { activity.installedApps() }
+        loading = false
+    }
+    LaunchedEffect(loading) {
+        while (loading) {
+            rotation = (rotation + 24f) % 360f
+            delay(45L)
+        }
+    }
+
+    AtelierDialog("Manage App Tiers", onDismiss) {
         AText("Choose a tier for each installed launchable app.", size = 11, color = c.muted)
         Spacer(Modifier.height(9.dp))
         AtelierField(query, { query = it }, "Search installed apps")
         Spacer(Modifier.height(8.dp))
-        apps.filter { it.label.contains(query, true) || it.pkg.contains(query, true) }.forEach { entry ->
-            Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-                AText(entry.label, size = 12, color = c.ink, weight = FontWeight.SemiBold)
-                AText(entry.pkg, size = 8, color = c.muted, family = Technical, maxLines = 1)
-                Spacer(Modifier.height(5.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("Free", "T1", "T2", "T3").forEachIndexed { tier, label ->
-                        val selected = entry.tier == tier
-                        Box(Modifier.weight(1f).background(if (selected) c.accentSoft else c.surface2, RoundedCornerShape(8.dp))
-                            .border(1.dp, if (selected) c.accent else c.border, RoundedCornerShape(8.dp))
-                            .clickable { activity.setAppTier(entry.copy(tier = tier)) }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                            AText(label, size = 9, color = if (selected) c.accent else c.ink2, weight = FontWeight.Bold)
+        if (loading) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Canvas(Modifier.size(34.dp)) {
+                    drawArc(c.surface2, 0f, 360f, false, style = Stroke(3.dp.toPx()))
+                    drawArc(c.accent, rotation, 105f, false, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                }
+                Spacer(Modifier.height(12.dp))
+                AText("Loading installed apps…", size = 11, color = c.muted)
+            }
+        } else {
+            val filtered = apps.filter { it.label.contains(query, true) || it.pkg.contains(query, true) }
+            if (filtered.isEmpty()) EmptyCard("No matching apps", "Try a different app name or package.")
+            filtered.forEach { entry ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                    AText(entry.label, size = 12, color = c.ink, weight = FontWeight.SemiBold)
+                    AText(entry.pkg, size = 8, color = c.muted, family = Technical, maxLines = 1)
+                    Spacer(Modifier.height(5.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("Free", "T1", "T2", "T3").forEachIndexed { tier, label ->
+                            val selected = entry.tier == tier
+                            Box(Modifier.weight(1f).background(if (selected) c.accentSoft else c.surface2, RoundedCornerShape(8.dp))
+                                .border(1.dp, if (selected) c.accent else c.border, RoundedCornerShape(8.dp))
+                                .clickable {
+                                    activity.setAppTier(entry.copy(tier = tier))
+                                    apps = apps.map { if (it.pkg == entry.pkg) it.copy(tier = tier) else it }
+                                }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                                AText(label, size = 9, color = if (selected) c.accent else c.ink2, weight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
