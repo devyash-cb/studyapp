@@ -115,7 +115,7 @@ object StudyPlanningStore {
             val copies=due.map{it.copy(id=UUID.randomUUID().toString(),plannedDate=targetDate,plannedStartMinute=null,status="pending",completedAt=null,loggedMinutes=0,createdAt=System.currentTimeMillis())}
             PlannerStore.save(c,tasks+copies)
             processedIds.addAll(due.map{it.id})
-            val packed=JSONArray();processedIds.takeLast(2000).forEach{packed.put(it)}
+            val packed=JSONArray();processedIds.toList().takeLast(2000).forEach{packed.put(it)}
             state.edit().putString("rolled_task_ids",packed.toString()).apply()
         }
         state.edit().putString("last_rollover_target",targetDate).apply()
