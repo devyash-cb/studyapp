@@ -694,6 +694,7 @@ private fun ExamLockCard(activity: MainActivity) {
 @Composable
 private fun TodayTimerCard(activity: MainActivity) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     var timer by remember { mutableStateOf(FocusTimerStore.snapshot(activity)) }
     var catalogReady by remember { mutableStateOf(false) }
     var pickerOpen by remember { mutableStateOf(false) }
@@ -704,6 +705,8 @@ private fun TodayTimerCard(activity: MainActivity) {
     var pickerChapter by remember { mutableStateOf("All") }
     var pickerTopic by remember { mutableStateOf("All") }
     var pickerSearch by remember { mutableStateOf("") }
+    var pickerChapterSearch by remember { mutableStateOf("") }
+    var pickerTopicSearch by remember { mutableStateOf("") }
     var pickerRevision by remember { mutableIntStateOf(0) }
     var pomoWork by remember { mutableStateOf(timer.config.pomoWork.toString()) }
     var pomoBreak by remember { mutableStateOf(timer.config.pomoBreak.toString()) }
@@ -735,11 +738,12 @@ private fun TodayTimerCard(activity: MainActivity) {
         }
     }
 
-    val tasks=remember(timer.boundTaskId) { PlannerStore.all(activity) }
+    val tasks=remember(timer.boundTaskId,refreshRevision) { PlannerStore.all(activity) }
     val pending=tasks.filter { it.status!="completed" }
     val bound=pending.firstOrNull { it.id==timer.boundTaskId } ?: tasks.firstOrNull { it.id==timer.boundTaskId }
-    val chapters=remember(catalogReady,pickerRevision) { StudyPlanningStore.chapters(activity) }
-    val topics=remember(catalogReady,pickerRevision) { StudyTopicStore.all(activity) }
+    val chapters=remember(catalogReady,pickerRevision,refreshRevision) { StudyPlanningStore.chapters(activity) }
+    val topics=remember(catalogReady,pickerRevision,refreshRevision) { StudyTopicStore.all(activity) }
+    val chapter=chapters.firstOrNull { it.id==pickerChapter }
     val chapter=chapters.firstOrNull { it.id==pickerChapter }
     val filteredTasks=pending.filter { task ->
         (pickerSubject=="All"||task.subject==pickerSubject) &&
@@ -889,7 +893,8 @@ private fun TodayTimerCard(activity: MainActivity) {
         val pinPrefs=activity.getSharedPreferences("vigil_syllabus_pins",0)
         val pinnedChapters=pinPrefs.getStringSet("chapters",emptySet()).orEmpty()
         AText("CHAPTERS · SEARCH & PIN",size=8,color=c.muted,family=Technical,weight=FontWeight.Bold)
-        chapters.filter{pickerSubject=="All"||it.subject==pickerSubject}
+        AtelierField(pickerChapterSearch,{pickerChapterSearch=it},"Search chapters")
+        chapters.filter{(pickerSubject=="All"||it.subject==pickerSubject)&&(pickerChapterSearch.isBlank()||it.chapter.contains(pickerChapterSearch,true))}
             .sortedWith(compareByDescending<SyllabusChapter>{it.id in pinnedChapters}.thenBy{it.classLevel}.thenBy{it.chapter})
             .forEach { ch ->
                 Row(Modifier.fillMaxWidth().padding(vertical=2.dp).background(if(pickerChapter==ch.id)c.accentSoft else c.surface2,RoundedCornerShape(9.dp))
@@ -904,7 +909,8 @@ private fun TodayTimerCard(activity: MainActivity) {
         if(pickerChapter!="All") {
             val pinnedTopics=pinPrefs.getStringSet("topics",emptySet()).orEmpty()
             AText("TOPICS · SEARCH & PIN",size=8,color=c.muted,family=Technical,weight=FontWeight.Bold,modifier=Modifier.padding(top=8.dp))
-            topics.filter{it.chapterId==pickerChapter}.sortedWith(compareByDescending<StudyTopic>{it.id in pinnedTopics}.thenBy{it.title}).forEach { topic ->
+            AtelierField(pickerTopicSearch,{pickerTopicSearch=it},"Search topics")
+            topics.filter{it.chapterId==pickerChapter&&(pickerTopicSearch.isBlank()||it.title.contains(pickerTopicSearch,true))}.sortedWith(compareByDescending<StudyTopic>{it.id in pinnedTopics}.thenBy{it.title}).forEach { topic ->
                 Row(Modifier.fillMaxWidth().padding(vertical=2.dp).background(if(pickerTopic==topic.id)c.accentSoft else c.surface2,RoundedCornerShape(9.dp))
                     .clickable{pickerTopic=topic.id;pickerRevision++}.padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)){AText(topic.title,size=10,color=c.ink);if(topic.lectureDone)AText("Lecture complete",size=8,color=c.sage)}
