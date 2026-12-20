@@ -1215,7 +1215,7 @@ private fun TodayQueueCard(activity: MainActivity) {
     val revision = LocalAtelierRevision.current
     var showAll by remember { mutableStateOf(false) }
     var deleteTask by remember { mutableStateOf<StudyTask?>(null) }
-    val today = StudyPlanningStore.today()
+    val today = StudyPlanningStore.today(activity)
     val allToday = remember(revision) { PlannerStore.all(activity).filter { it.plannedDate == today } }
     val pending = allToday.filter { it.status != "completed" }.sortedWith(
         compareByDescending<StudyTask> { it.priority }.thenByDescending { it.createdAt }
@@ -1559,7 +1559,7 @@ private fun PlannerTasksPanel(
     val c = LocalAtelier.current
     val refreshRevision = LocalAtelierRevision.current
     val tasks = PlannerStore.all(activity)
-    val today = StudyPlanningStore.today()
+    val today = StudyPlanningStore.today(activity)
     var horizon by remember { mutableStateOf("Today") }
     val visibleTasks = when (horizon) {
         "Past" -> tasks.filter { it.plannedDate.isNotBlank() && it.plannedDate < today }
