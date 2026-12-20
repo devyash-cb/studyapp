@@ -685,108 +685,273 @@ private fun ExamLockCard(activity: MainActivity) {
 @Composable
 private fun TodayTimerCard(activity: MainActivity) {
     val c = LocalAtelier.current
-    val refreshRevision = LocalAtelierRevision.current
-    var phase by remember { mutableStateOf(FocusTimerStore.mode(activity)) }
-    var running by remember { mutableStateOf(FocusTimerStore.isRunning(activity)) }
-    var remaining by remember { mutableLongStateOf(FocusTimerStore.remainingMs(activity).takeIf { it > 0L }
-        ?: FocusTimerStore.durationMinutes(activity, phase) * 60_000L) }
-    val taskPrefs = activity.getSharedPreferences("vigil_today_timer_ui", 0)
-    var boundTaskId by remember { mutableStateOf(taskPrefs.getString("bound_task_id", "").orEmpty()) }
+    var timer by remember { mutableStateOf(FocusTimerStore.snapshot(activity)) }
+    var catalogReady by remember { mutableStateOf(false) }
     var pickerOpen by remember { mutableStateOf(false) }
-    val pendingTasks = PlannerStore.all(activity).filter { it.status != "completed" }
-    val boundTask = pendingTasks.firstOrNull { it.id == boundTaskId }
+    var confirmAction by remember { mutableStateOf("") }
+    var interruptionOpen by remember { mutableStateOf(false) }
+    var interruptionNote by remember { mutableStateOf("") }
+    var pickerSubject by remember { mutableStateOf("All") }
+    var pickerChapter by remember { mutableStateOf("All") }
+    var pickerTopic by remember { mutableStateOf("All") }
+    var pickerSearch by remember { mutableStateOf("") }
+    var pickerRevision by remember { mutableIntStateOf(0) }
+    var pomoWork by remember { mutableStateOf(timer.config.pomoWork.toString()) }
+    var pomoBreak by remember { mutableStateOf(timer.config.pomoBreak.toString()) }
+    var pomoCycles by remember { mutableStateOf(timer.config.pomoCycles.toString()) }
+    var deepMins by remember { mutableStateOf(timer.config.deepMins.toString()) }
+    var capBreaks by remember { mutableStateOf(timer.config.breakCapAllowed.toString()) }
+    var capBreak by remember { mutableStateOf(timer.config.breakCapBreakMins.toString()) }
+    var capTarget by remember { mutableStateOf(timer.config.breakCapTargetMins.toString()) }
+    var showLedger by remember { mutableStateOf(false) }
 
-    LaunchedEffect(running, phase, refreshRevision) {
-        while (running) {
-            remaining = FocusTimerStore.remainingMs(activity)
-            if (remaining <= 0L) {
-                phase = FocusTimerStore.completePhase(activity)
-                remaining = FocusTimerStore.remainingMs(activity)
-            }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }
+        catalogReady = true
+        timer = FocusTimerStore.snapshot(activity)
+    }
+    LaunchedEffect(timer.config) {
+        pomoWork=timer.config.pomoWork.toString();pomoBreak=timer.config.pomoBreak.toString()
+        pomoCycles=timer.config.pomoCycles.toString();deepMins=timer.config.deepMins.toString()
+        capBreaks=timer.config.breakCapAllowed.toString();capBreak=timer.config.breakCapBreakMins.toString()
+        capTarget=timer.config.breakCapTargetMins.toString()
+    }
+    LaunchedEffect(timer.active,timer.paused,timer.phase) {
+        while(timer.active) {
             delay(1000L)
+            val next=FocusTimerStore.snapshot(activity)
+            if(!timer.overtimeNotified&&next.overtimeNotified)activity.showNotice("Pomodoro target reached. Overtime is running until you take a break.")
+            if(!timer.breakEndNotified&&next.breakEndNotified)activity.showNotice("Break countdown finished. Resume study when ready.")
+            timer=next
         }
     }
-    val totalSeconds = (remaining / 1000L).coerceAtLeast(0L)
-    val clock = "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
-    val duration = FocusTimerStore.durationMinutes(activity, phase) * 60_000L
-    val progress = if (duration <= 0L) 0f else (1f - remaining.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    val paused = FocusTimerStore.isPaused(activity)
+
+    val tasks=remember(timer.boundTaskId) { PlannerStore.all(activity) }
+    val pending=tasks.filter { it.status!="completed" }
+    val bound=pending.firstOrNull { it.id==timer.boundTaskId } ?: tasks.firstOrNull { it.id==timer.boundTaskId }
+    val chapters=remember(catalogReady,pickerRevision) { StudyPlanningStore.chapters(activity) }
+    val topics=remember(catalogReady,pickerRevision) { StudyTopicStore.all(activity) }
+    val chapter=chapters.firstOrNull { it.id==pickerChapter }
+    val filteredTasks=pending.filter { task ->
+        (pickerSubject=="All"||task.subject==pickerSubject) &&
+        (pickerChapter=="All"||task.chapterId==pickerChapter||(task.chapterId.isNullOrBlank()&&task.chapter==chapter?.chapter)) &&
+        (pickerTopic=="All"||task.topicId==pickerTopic) &&
+        (pickerSearch.isBlank()||listOf(task.title,task.subject,task.chapter,task.notes).any{it.contains(pickerSearch,true)})
+    }
+    val seconds=FocusTimerStore.displaySeconds(timer)
+    val clock=(if(seconds<0||timer.phase=="overtime")"+" else "")+"%02d:%02d".format(kotlin.math.abs(seconds)/60L,kotlin.math.abs(seconds)%60L)
+    val progress=when {
+        timer.phase=="overtime"->1f
+        timer.mode=="onego"&&timer.config.oneGoStyle=="stopwatch"->(timer.phaseElapsedSec.toFloat()/(timer.config.deepMins*60f)).coerceIn(0f,1f)
+        timer.phaseTargetSec<=0L->0f
+        else->(timer.phaseElapsedSec.toFloat()/timer.phaseTargetSec).coerceIn(0f,1f)
+    }
+    val running=timer.active&&!timer.paused
+    val overTen=timer.totalStudySec>600L
 
     AtelierCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                AtelierStamp(if (running) "Focus session · Live" else if (paused) "Session paused" else "Focus timer", "accent")
-                AText("Protect the next study block.", size = 18, color = c.ink, family = Editorial,
-                    weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 7.dp))
+                AtelierStamp(if(timer.active)"Focus session · Live" else "Focus timer",if(timer.active)"sage" else "accent")
+                AText("Protect the next study block.",size=19,color=c.ink,family=Editorial,weight=FontWeight.SemiBold,
+                    modifier=Modifier.padding(top=7.dp))
             }
-            AText("POMODORO", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+            AText(if(timer.active)timer.mode.uppercase() else "TODAY",size=8,color=c.muted,family=Technical,weight=FontWeight.Bold)
         }
-        Spacer(Modifier.height(15.dp))
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(184.dp)) {
-                drawArc(c.surface2, -90f, 360f, false, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
-                drawArc(c.accent, -90f, progress * 360f, false, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
+        Row(Modifier.fillMaxWidth().padding(top=10.dp),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText(if(bound==null)"General Focus · No task bound" else bound.subject+"  ›  "+bound.chapter+"  ›  "+bound.title,
+                    size=9,color=c.muted,maxLines=2)
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                AText(clock, size = 39, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-                AText(if (running) "FOCUS RUNNING" else if (paused) "PAUSED" else "READY TO START",
-                    size = 8, color = c.muted, family = Technical, tracking = .8f)
+            if(!timer.active) AText("CHANGE",size=8,color=c.accent,weight=FontWeight.Bold,
+                modifier=Modifier.clickable{pickerOpen=true}.padding(6.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+            Canvas(Modifier.size(188.dp)) {
+                drawArc(c.surface2,-90f,360f,false,style=Stroke(9.dp.toPx(),cap=StrokeCap.Round))
+                drawArc(if(timer.phase=="break")c.sage else if(timer.phase=="unexpected")c.ochre else c.accent,
+                    -90f,progress*360f,false,style=Stroke(9.dp.toPx(),cap=StrokeCap.Round))
+            }
+            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                AText(clock,size=39,color=c.ink,family=Editorial,weight=FontWeight.SemiBold)
+                AText(FocusTimerStore.phaseLabel(timer).uppercase(),size=8,color=c.muted,family=Technical,tracking=.7f)
             }
         }
-        Spacer(Modifier.height(13.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            if (running) {
-                AtelierButton("Pause", modifier = Modifier.weight(1f), onClick = {
-                    FocusTimerStore.pause(activity); running = false; remaining = FocusTimerStore.remainingMs(activity)
-                    activity.refreshUi()
-                })
-            } else if (paused) {
-                AtelierButton("Resume", modifier = Modifier.weight(1f), accent = true, onClick = {
-                    FocusTimerStore.resume(activity); running = true; activity.refreshUi()
-                })
-            } else {
-                AtelierButton("Start focus", modifier = Modifier.weight(1f), accent = true, onClick = {
-                    FocusTimerStore.start(activity, phase); running = true
-                    remaining = FocusTimerStore.remainingMs(activity); activity.refreshUi()
-                })
-            }
-            AtelierButton("Reset", modifier = Modifier.weight(1f), onClick = {
-                FocusTimerStore.stop(activity); phase = "focus"; running = false
-                remaining = FocusTimerStore.durationMinutes(activity, "focus") * 60_000L
-                activity.refreshUi()
-            })
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+            TimerMiniMetric("STUDY",formatDuration(timer.totalStudySec*1000L))
+            TimerMiniMetric("BREAK",formatDuration(timer.totalBreakSec*1000L))
+            TimerMiniMetric("UNEXPECTED",formatDuration(timer.totalUnexpectedSec*1000L))
         }
-        AtelierButton(
-            if (boundTask == null) "Select Bound Task" else "Bound Task · ${boundTask.title}",
-            modifier = Modifier.fillMaxWidth(), compact = true, onClick = { pickerOpen = true }
-        )
-        AText("Cycle settings and additional focus modes are available in Focus.", size = 9, color = c.muted,
-            modifier = Modifier.padding(top = 9.dp))
-        AtelierButton("Open Focus controls", modifier = Modifier.fillMaxWidth(), compact = true,
-            onClick = { activity.navigateTo("Focus") })
-    }
-    if (pickerOpen) {
-        AtelierDialog("Select Bound Task", onDismiss = { pickerOpen = false }) {
-            AText("Choose an unfinished planner task for this focus block.", size = 10, color = c.muted)
+
+        if(!timer.active) {
+            SectionTitle("FOCUS MODE")
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                listOf("pomodoro" to "Pomodoro","deep" to "Deep","onego" to "One Go","breakcap" to "Break Cap").forEach { item ->
+                    AtelierButton(item.second,compact=true,accent=timer.mode==item.first,onClick={
+                        timer=FocusTimerStore.configure(activity,mode=item.first)
+                    })
+                }
+            }
             Spacer(Modifier.height(8.dp))
-            if (pendingTasks.isEmpty()) EmptyCard("No pending tasks", "Create a task in Plan before binding it to a focus block.")
-            else pendingTasks.forEach { task ->
-                AtelierButton(
-                    "${task.subject.ifBlank { "General" }} · ${task.title}",
-                    modifier = Modifier.fillMaxWidth(), compact = true, accent = task.id == boundTaskId,
-                    onClick = {
-                        boundTaskId = task.id
-                        taskPrefs.edit().putString("bound_task_id", task.id).apply()
-                        pickerOpen = false
-                        activity.refreshUi()
+            when(timer.mode) {
+                "pomodoro" -> Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.weight(1f)){AText("WORK · MIN",size=8,color=c.muted,family=Technical);AtelierField(pomoWork,{pomoWork=it.filter(Char::isDigit).take(3)},"25",keyboard=KeyboardType.Number)}
+                    Column(Modifier.weight(1f)){AText("BREAK · MIN",size=8,color=c.muted,family=Technical);AtelierField(pomoBreak,{pomoBreak=it.filter(Char::isDigit).take(2)},"5",keyboard=KeyboardType.Number)}
+                    Column(Modifier.weight(1f)){AText("CYCLES",size=8,color=c.muted,family=Technical);AtelierField(pomoCycles,{pomoCycles=it.filter(Char::isDigit).take(2)},"4",keyboard=KeyboardType.Number)}
+                }
+                "deep" -> { AText("DEEP SPRINT · MIN",size=8,color=c.muted,family=Technical);AtelierField(deepMins,{deepMins=it.filter(Char::isDigit).take(3)},"50",keyboard=KeyboardType.Number) }
+                "onego" -> {
+                    AText("ONE GO STYLE",size=8,color=c.muted,family=Technical)
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        AtelierButton("Stopwatch",modifier=Modifier.weight(1f),compact=true,accent=timer.config.oneGoStyle=="stopwatch",onClick={timer=FocusTimerStore.configure(activity,config=timer.config.copy(oneGoStyle="stopwatch"))})
+                        AtelierButton("Task estimate",modifier=Modifier.weight(1f),compact=true,accent=timer.config.oneGoStyle=="est",onClick={timer=FocusTimerStore.configure(activity,config=timer.config.copy(oneGoStyle="est"))})
                     }
-                )
+                    AText("Stopwatch counts up; Task estimate counts down using the selected task's planned minutes.",size=9,color=c.muted)
+                }
+                "breakcap" -> Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.weight(1f)){AText("MAX BREAKS",size=8,color=c.muted,family=Technical);AtelierField(capBreaks,{capBreaks=it.filter(Char::isDigit).take(1)},"2",keyboard=KeyboardType.Number)}
+                    Column(Modifier.weight(1f)){AText("BREAK · MIN",size=8,color=c.muted,family=Technical);AtelierField(capBreak,{capBreak=it.filter(Char::isDigit).take(2)},"5",keyboard=KeyboardType.Number)}
+                    Column(Modifier.weight(1f)){AText("STUDY TARGET",size=8,color=c.muted,family=Technical);AtelierField(capTarget,{capTarget=it.filter(Char::isDigit).take(3)},"60",keyboard=KeyboardType.Number)}
+                }
             }
-            AtelierButton("＋ Quick Add in Plan", modifier = Modifier.fillMaxWidth(), onClick = {
-                pickerOpen = false
-                activity.navigateTo("Planner")
+            AtelierButton("Save timer settings",modifier=Modifier.fillMaxWidth(),compact=true,onClick={
+                val cfg=timer.config.copy(pomoWork=(pomoWork.toIntOrNull()?:25).coerceIn(5,120),
+                    pomoBreak=(pomoBreak.toIntOrNull()?:5).coerceIn(1,30),pomoCycles=(pomoCycles.toIntOrNull()?:4).coerceIn(1,12),
+                    deepMins=(deepMins.toIntOrNull()?:50).coerceIn(15,240),breakCapAllowed=(capBreaks.toIntOrNull()?:2).coerceIn(1,5),
+                    breakCapBreakMins=(capBreak.toIntOrNull()?:5).coerceIn(1,30),breakCapTargetMins=(capTarget.toIntOrNull()?:60).coerceIn(15,240))
+                timer=FocusTimerStore.configure(activity,config=cfg);activity.showNotice("Timer settings saved.")
             })
+            Row(Modifier.fillMaxWidth().padding(top=8.dp).background(c.surface2,RoundedCornerShape(12.dp))
+                .clickable{FocusTimerStore.setExtendedShield(activity,!timer.extendedShieldLock);timer=FocusTimerStore.snapshot(activity)}
+                .padding(11.dp),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)){AText("Extended Shield Lock",size=11,color=c.ink,weight=FontWeight.SemiBold);AText("Block non-essential apps and lock Vigil to the timer until a break.",size=9,color=c.muted)}
+                AtelierStamp(if(timer.extendedShieldLock)"ON" else "OFF",if(timer.extendedShieldLock)"crimson" else "neutral")
+            }
+            AtelierButton(if(bound==null)"Choose a task to bind" else "Bound · "+bound.title,modifier=Modifier.fillMaxWidth(),compact=true,onClick={pickerOpen=true})
+            AtelierButton("Start "+timer.mode.replaceFirstChar{it.uppercase()},modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+                timer=FocusTimerStore.start(activity);activity.refreshUi()
+            })
+        } else {
+            AText(when(timer.phase) {
+                "overtime"->"The Pomodoro work target has elapsed; the stopwatch continues until you take a break."
+                "break"->"Break time is tracked separately and is not counted as study."
+                "unexpected"->"The study clock is paused while this interruption is measured."
+                else->"Study, break and interruption time are saved as separate phases."
+            },size=10,color=c.muted)
+            when(timer.phase) {
+                "break"->AtelierButton("Resume Study",modifier=Modifier.fillMaxWidth(),accent=true,onClick={timer=FocusTimerStore.resumeStudy(activity)})
+                "unexpected"->AtelierButton("End Unexpected & Resume",modifier=Modifier.fillMaxWidth(),accent=true,onClick={interruptionOpen=true})
+                else->{
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        AtelierButton(if(timer.paused)"Resume" else "Pause",modifier=Modifier.weight(1f),accent=true,onClick={timer=if(timer.paused)FocusTimerStore.resume(activity) else FocusTimerStore.pause(activity)})
+                        AtelierButton("Take Break",modifier=Modifier.weight(1f),onClick={
+                            val next=FocusTimerStore.takeBreak(activity)
+                            if(next.breaksUsed==timer.breaksUsed)activity.showNotice("Break limit reached for this Break Cap session.")
+                            timer=next
+                        })
+                    }
+                    AtelierButton("⚡ Log Unexpected Task",modifier=Modifier.fillMaxWidth(),compact=true,onClick={timer=FocusTimerStore.startUnexpected(activity)})
+                }
+            }
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                AtelierButton(if(overTen)"Record & Stop" else "Stop Focus",modifier=Modifier.weight(1f),compact=true,onClick={confirmAction=if(overTen)"record" else "stop_short"})
+                if(overTen)AtelierButton("Don't Record",modifier=Modifier.weight(1f),compact=true,onClick={confirmAction="dont_record"})
+            }
+            AtelierButton("★ Finish Task & Record",modifier=Modifier.fillMaxWidth(),compact=true,onClick={confirmAction="finish"})
+            AtelierButton("Phase ledger · "+timer.phaseLogs.size,modifier=Modifier.fillMaxWidth(),compact=true,onClick={showLedger=!showLedger})
+            if(showLedger) {
+                timer.phaseLogs.forEach { entry -> Row(Modifier.fillMaxWidth().padding(top=5.dp),verticalAlignment=Alignment.CenterVertically) {
+                    AText(entry.label,size=9,color=c.ink,modifier=Modifier.weight(1f));AText(formatDuration(entry.durationSec*1000L),size=9,color=c.muted,family=Technical)
+                }}
+            }
         }
+        AText("Pomodoro enters overtime automatically. Break Cap enforces the configured maximum number of breaks.",size=9,color=c.muted,modifier=Modifier.padding(top=8.dp))
+    }
+
+    if(pickerOpen) AtelierDialog("Select Bound Task",onDismiss={pickerOpen=false}) {
+        AText("Filter pending tasks by subject, chapter and topic. Pin important syllabus items.",size=10,color=c.muted)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+            listOf("All","Physics","Chemistry","Maths","General").forEach { subj ->
+                AtelierButton(subj,compact=true,accent=pickerSubject==subj,onClick={pickerSubject=subj;pickerChapter="All";pickerTopic="All";pickerRevision++})
+            }
+        }
+        val pinPrefs=activity.getSharedPreferences("vigil_syllabus_pins",0)
+        val pinnedChapters=pinPrefs.getStringSet("chapters",emptySet()).orEmpty()
+        AText("CHAPTERS · SEARCH & PIN",size=8,color=c.muted,family=Technical,weight=FontWeight.Bold)
+        chapters.filter{pickerSubject=="All"||it.subject==pickerSubject}
+            .sortedWith(compareByDescending<SyllabusChapter>{it.id in pinnedChapters}.thenBy{it.classLevel}.thenBy{it.chapter})
+            .forEach { ch ->
+                Row(Modifier.fillMaxWidth().padding(vertical=2.dp).background(if(pickerChapter==ch.id)c.accentSoft else c.surface2,RoundedCornerShape(9.dp))
+                    .clickable{pickerChapter=ch.id;pickerTopic="All";pickerRevision++}.padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)){AText("Class "+(if(ch.classLevel==0)11 else ch.classLevel)+" · "+ch.subject,size=8,color=c.muted);AText(ch.chapter,size=10,color=c.ink,weight=FontWeight.SemiBold)}
+                    AText(if(ch.id in pinnedChapters)"★" else "☆",size=15,color=c.accent,modifier=Modifier.clickable{
+                        val next=pinnedChapters.toMutableSet().apply{if(ch.id in this)remove(ch.id)else add(ch.id)}
+                        pinPrefs.edit().putStringSet("chapters",next).apply();pickerRevision++
+                    }.padding(5.dp))
+                }
+            }
+        if(pickerChapter!="All") {
+            val pinnedTopics=pinPrefs.getStringSet("topics",emptySet()).orEmpty()
+            AText("TOPICS · SEARCH & PIN",size=8,color=c.muted,family=Technical,weight=FontWeight.Bold,modifier=Modifier.padding(top=8.dp))
+            topics.filter{it.chapterId==pickerChapter}.sortedWith(compareByDescending<StudyTopic>{it.id in pinnedTopics}.thenBy{it.title}).forEach { topic ->
+                Row(Modifier.fillMaxWidth().padding(vertical=2.dp).background(if(pickerTopic==topic.id)c.accentSoft else c.surface2,RoundedCornerShape(9.dp))
+                    .clickable{pickerTopic=topic.id;pickerRevision++}.padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)){AText(topic.title,size=10,color=c.ink);if(topic.lectureDone)AText("Lecture complete",size=8,color=c.sage)}
+                    AText(if(topic.id in pinnedTopics)"★" else "☆",size=14,color=c.accent,modifier=Modifier.clickable{
+                        val next=pinnedTopics.toMutableSet().apply{if(topic.id in this)remove(topic.id)else add(topic.id)}
+                        pinPrefs.edit().putStringSet("topics",next).apply();pickerRevision++
+                    }.padding(5.dp))
+                }
+            }
+        }
+        AtelierField(pickerSearch,{pickerSearch=it},"Search pending tasks")
+        AText(filteredTasks.size.toString()+" matching pending tasks",size=9,color=c.muted)
+        filteredTasks.forEach { task ->
+            AtelierButton(task.subject+" · "+task.title+" ("+task.loggedMinutes+"m / "+task.plannedMinutes+"m)",
+                modifier=Modifier.fillMaxWidth(),compact=true,accent=task.id==timer.boundTaskId,onClick={
+                    FocusTimerStore.bindTask(activity,task.id);timer=FocusTimerStore.snapshot(activity);pickerOpen=false;activity.refreshUi()
+                })
+        }
+        if(filteredTasks.isEmpty())EmptyCard("No matching pending tasks","Create a task in Plan and link it to a chapter or topic.")
+        AtelierButton("＋ Quick Add in Plan",modifier=Modifier.fillMaxWidth(),onClick={
+            activity.getSharedPreferences("vigil_today_quick_add",0).edit().putString("subject",pickerSubject)
+                .putString("chapterId",pickerChapter).putString("topicId",pickerTopic).putBoolean("open",true).apply()
+            pickerOpen=false;activity.navigateTo("Planner")
+        })
+        AtelierButton("Clear task binding",modifier=Modifier.fillMaxWidth(),compact=true,onClick={FocusTimerStore.bindTask(activity,null);timer=FocusTimerStore.snapshot(activity);pickerOpen=false})
+    }
+    if(interruptionOpen) AtelierDialog("Log unexpected task",onDismiss={interruptionOpen=false}) {
+        AText("Add an optional note for the session record and AI Coach. Interruption duration is already measured.",size=10,color=c.muted)
+        AtelierField(interruptionNote,{interruptionNote=it},"What interrupted the study block?")
+        AtelierButton("Log & Resume Study",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+            timer=FocusTimerStore.endUnexpected(activity,interruptionNote);interruptionNote="";interruptionOpen=false;activity.refreshUi()
+        })
+    }
+    if(confirmAction.isNotBlank()) AtelierDialog(
+        when(confirmAction){"finish"->"Finish task?";"record"->"Record session?";"dont_record"->"Discard session?";else->"Stop focus?"},
+        onDismiss={confirmAction=""}
+    ) {
+        AText(when(confirmAction) {
+            "finish"->"Mark the bound task complete and record all phases. Linked topic/chapter completion rules will run."
+            "record"->"Record "+formatDuration(timer.totalStudySec*1000L)+" of study time and close this session."
+            "dont_record"->"Discard the study minutes. The exit penalty still affects the focus score."
+            else->"This session is 10 minutes or shorter and will not count as recorded study time."
+        },size=11,color=c.muted)
+        AtelierButton("Confirm",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+            FocusTimerStore.finish(activity,confirmAction);confirmAction="";timer=FocusTimerStore.snapshot(activity);activity.refreshUi()
+        })
+        AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick={confirmAction=""})
+    }
+}
+
+@Composable
+private fun TimerMiniMetric(label:String,value:String) {
+    val c=LocalAtelier.current
+    Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.padding(horizontal=5.dp)) {
+        AText(label,size=7,color=c.muted,family=Technical,weight=FontWeight.Bold)
+        AText(value,size=10,color=c.ink2,family=Technical,weight=FontWeight.SemiBold)
     }
 }
 
