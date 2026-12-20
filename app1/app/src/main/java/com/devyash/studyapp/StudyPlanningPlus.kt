@@ -221,7 +221,11 @@ object StudyTopicStore {
     }
     fun setStatus(c:Context,id:String,status:String,lectureDone:Boolean?=null) {
         require(status in listOf("Not started","Learning","Practised","Mastered"))
-        save(c,all(c).map { t -> if(t.id==id)t.copy(status=status,lectureDone=lectureDone?:t.lectureDone) else t })
+        save(c,all(c).map { t ->
+            if(t.id!=id)t else t.copy(status=status,lectureDone=lectureDone?:t.lectureDone,
+                masteryStatus=if(status=="Mastered")"done" else if(status=="Not started")"not_started" else t.masteryStatus,
+                backlogParts=if(status=="Mastered"||status=="Not started")t.backlogParts-"mastery" else t.backlogParts)
+        })
     }
     fun setProgress(c:Context,id:String,part:String,status:String) {
         require(part in listOf("lecture","notes","practice","chapter_test","revision","mastery"))
@@ -323,26 +327,21 @@ object StudyTopicStore {
         return chapterRows.length()+topicRows.length()
     }
     fun applyTaskCompletion(c:Context,task:StudyTask) {
-        val chapter=StudyPlanningStore.chapters(c).firstOrNull { it.id==task.chapterId } ?:
-            StudyPlanningStore.chapters(c).firstOrNull { it.subject.equals(task.subject,true)&&it.chapter.equals(task.chapter,true) }
-            ?: return
-        val type=task.taskType.ifBlank { "practice" }
-        val linked=all(c).filter { it.chapterId==chapter.id }
-        when(type) {
+        val chapter=StudyPlanningStore.chapters(c).firstOrNull{it.id==task.chapterId}
+            ?:StudyPlanningStore.chapters(c).firstOrNull{it.subject.equals(task.subject,true)&&it.chapter.equals(task.chapter,true)}
+            ?:return
+        val linked=all(c).filter{it.chapterId==chapter.id}
+        val target=linked.firstOrNull{it.id==task.topicId}
+        when(task.taskType.ifBlank{"practice"}) {
             "chapter_mastery" -> {
+                linked.forEach{setProgress(c,it.id,"mastery","done")}
                 StudyPlanningStore.setChapterStatus(c,chapter.id,"Mastered")
-                linked.forEach { setStatus(c,it.id,"Mastered",true) }
             }
-            "lecture" -> {
-                val topic=linked.firstOrNull { it.id==task.topicId } ?: linked.firstOrNull { it.title.equals(task.chapter,true) }
-                if(topic!=null)setStatus(c,topic.id,if(linked.size==1)"Mastered" else topic.status,true)
-            }
-            "practice","revision","question_practice" -> {
-                val topic=linked.firstOrNull { it.id==task.topicId }
-                if(topic!=null)setStatus(c,topic.id,"Mastered")
-                val latest=all(c).filter { it.chapterId==chapter.id }
-                if(latest.isNotEmpty()&&latest.all { it.status=="Mastered" }) StudyPlanningStore.setChapterStatus(c,chapter.id,"Mastered")
-            }
+            "lecture" -> target?.let{setProgress(c,it.id,"lecture","done")}
+            "notes","short_notes" -> target?.let{setProgress(c,it.id,"notes","done")}
+            "revision" -> target?.let{setProgress(c,it.id,"revision","done")}
+            "test" -> linked.forEach{setProgress(c,it.id,"chapter_test","done")}
+            "practice","question_practice" -> target?.let{setProgress(c,it.id,"practice","done")}
         }
     }
     fun remove(c:Context,id:String) {
