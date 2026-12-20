@@ -1487,92 +1487,85 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     AtelierField(search,{search=it},"Search chapters or subjects")
     if(visible.isEmpty())EmptyCard("No matching chapters","Change the filters or add a custom chapter.")
     visible.forEachIndexed { index, item ->
-        val items = topics.filter { it.chapterId == item.id }
-        val mastered = items.count { it.status == "Mastered" }
-        val fraction = if (items.isEmpty()) 0f else mastered.toFloat() / items.size
-        Column(
-            Modifier.fillMaxWidth()
-                .background(if (active?.id == item.id) c.accentSoft.copy(alpha = .55f) else c.surface, RoundedCornerShape(12.dp))
-                .border(1.dp, if (active?.id == item.id) c.accent.copy(alpha = .45f) else c.border, RoundedCornerShape(12.dp))
-                .clickable { selected = if(selected==item.id) "" else item.id }
-                .padding(horizontal = 11.dp, vertical = 9.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(25.dp).clip(CircleShape).background(c.surface2), contentAlignment = Alignment.Center) {
-                    AText((index + 1).toString(), size = 9, color = c.muted, weight = FontWeight.Bold)
+        val items=topics.filter{it.chapterId==item.id}
+        val mastered=items.count{it.status=="Mastered"}
+        val fraction=if(items.isEmpty())0f else mastered.toFloat()/items.size
+        Column(Modifier.fillMaxWidth()
+            .background(if(active?.id==item.id)c.accentSoft.copy(alpha=.55f) else c.surface,RoundedCornerShape(12.dp))
+            .border(1.dp,if(active?.id==item.id)c.accent.copy(alpha=.45f) else c.border,RoundedCornerShape(12.dp))
+            .clickable{selected=if(selected==item.id)"" else item.id}
+            .padding(horizontal=11.dp,vertical=9.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.size(25.dp).clip(CircleShape).background(c.surface2),contentAlignment=Alignment.Center) {
+                    AText((index+1).toString(),size=9,color=c.muted,weight=FontWeight.Bold)
                 }
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
-                    AText(item.subject.uppercase() + " · CLASS " + if (item.classLevel == 0) "—" else item.classLevel.toString(),
-                        size = 8, color = c.accent, weight = FontWeight.Bold)
-                    AText(item.chapter, size = 12, color = c.ink, weight = FontWeight.SemiBold, maxLines = 2)
-                    AText(mastered.toString() + "/" + items.size + " topics mastered", size = 8, color = c.muted)
+                    AText(item.subject.uppercase()+" · CLASS "+if(item.classLevel==0)"—" else item.classLevel.toString(),size=8,color=c.accent,weight=FontWeight.Bold)
+                    AText(item.chapter,size=12,color=c.ink,weight=FontWeight.SemiBold,maxLines=2)
+                    AText("$mastered/\${items.size} topics mastered",size=8,color=c.muted)
                 }
-                AtelierStamp(item.status, if (item.status == "Mastered") "sage" else "neutral")
-                Spacer(Modifier.width(5.dp))
-                AText(if (active?.id == item.id) "⌄" else "›", size = 18, color = c.accent)
+                AtelierStamp(item.status,if(item.status=="Mastered")"sage" else "neutral")
+                AText(if(active?.id==item.id)"⌄" else "›",size=18,color=c.accent,modifier=Modifier.padding(start=6.dp))
             }
             Spacer(Modifier.height(6.dp))
             Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(c.surface2)) {
-                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(c.sage, CircleShape))
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(c.sage,CircleShape))
+            }
+        }
+        if(active?.id==item.id) {
+            val activeTopics=topics.filter{it.chapterId==item.id}
+            val doneCount=activeTopics.count{it.status=="Mastered"}
+            AtelierCard(compact=true) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText(item.chapter,size=14,color=c.ink,weight=FontWeight.SemiBold,family=Editorial)
+                        AText(item.subject+" · "+doneCount+"/"+activeTopics.size+" topics mastered",size=9,color=c.muted)
+                    }
+                    AtelierButton("Status",compact=true,onClick={StudyPlanningStore.cycleChapter(activity,item.id);revision++;activity.refreshUi()})
+                    AtelierButton("＋ Task",compact=true,onClick={createTaskFor(item)})
+                    AtelierButton("Delete",compact=true,onClick={deleteChapter=item})
+                }
+                Spacer(Modifier.height(7.dp))
+                AtelierField(topicSearch,{topicSearch=it},"Find a topic")
+                linked.forEach { topicItem ->
+                    Column(Modifier.fillMaxWidth().padding(vertical=6.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                AText(topicItem.title,size=11,color=c.ink,weight=FontWeight.SemiBold)
+                                AText(topicItem.status,size=8,color=c.muted)
+                            }
+                            AtelierButton("＋ Task",compact=true,onClick={createTaskFor(item,topicItem.id)})
+                            AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{deleteTopic=topicItem}.padding(6.dp))
+                        }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            listOf("lecture" to topicItem.lectureStatus,"notes" to topicItem.notesStatus,
+                                "practice" to topicItem.practiceStatus,"chapter_test" to topicItem.chapterTestStatus,
+                                "revision" to topicItem.revisionStatus,"mastery" to topicItem.masteryStatus
+                            ).forEach { (part,status) ->
+                                val label=if(part=="chapter_test")"Test" else part.replaceFirstChar{it.uppercase()}
+                                val stateLabel=when(status){"done"->"✓";"backlog"->"Backlog";else->"○"}
+                                AtelierButton("$label $stateLabel",compact=true,accent=status=="done",onClick={
+                                    val next=when(status){"not_started"->"done";"done"->"backlog";else->"not_started"}
+                                    StudyTopicStore.setProgress(activity,topicItem.id,part,next);revision++;activity.refreshUi()
+                                })
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(.5.dp).background(c.border))
+                }
+                if(linked.isEmpty())AText("No matching topics. Add one below.",size=9,color=c.muted)
+                Spacer(Modifier.height(7.dp))
+                AtelierField(topic,{topic=it},"New topic / sub-topic")
+                AtelierField(note,{note=it},"Optional note")
+                AtelierButton("＋ Add topic",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
+                    runCatching{StudyTopicStore.add(activity,item,topic,note)}
+                        .onSuccess{topic="";note="";error="";revision++;activity.refreshUi()}
+                        .onFailure{error=it.message?:"Could not add topic."}
+                })
             }
         }
         Spacer(Modifier.height(5.dp))
-    }
-        if (active != null && active.id == item.id) {
-        val activeTopics = topics.filter { it.chapterId == active.id }
-        val mastered = activeTopics.count { it.status == "Mastered" }
-        SectionTitle(active.chapter, active.subject + " · " + (if (active.classLevel == 0) "Class not set" else "Class " + active.classLevel))
-        AtelierCard(compact = true) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AText(mastered.toString() + " of " + activeTopics.size + " topics mastered", size = 10, color = c.muted)
-                    AText(active.status, size = 9, color = c.sage, weight = FontWeight.Bold)
-                }
-                AtelierButton("Status", compact = true, onClick = {
-                    StudyPlanningStore.cycleChapter(activity, active.id); revision++; activity.refreshUi()
-                })
-                AtelierButton("＋ Task", compact = true, onClick = { createTaskFor(active) })
-                AtelierButton("Delete", compact = true, onClick = { deleteChapter = active })
-            }
-            Spacer(Modifier.height(7.dp))
-            AtelierField(topicSearch, { topicSearch = it }, "Find a topic")
-            linked.forEach { item ->
-                Column(Modifier.fillMaxWidth().padding(vertical=6.dp)) {
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            AText(item.title,size=11,color=c.ink,weight=FontWeight.SemiBold)
-                            AText(item.status,size=8,color=c.muted)
-                        }
-                        AtelierButton("＋ Task",compact=true,onClick={createTaskFor(active,item.id)})
-                        AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{deleteTopic=item}.padding(6.dp))
-                    }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                        listOf("lecture" to item.lectureStatus,"notes" to item.notesStatus,"practice" to item.practiceStatus,
-                            "chapter_test" to item.chapterTestStatus,"revision" to item.revisionStatus,"mastery" to item.masteryStatus
-                        ).forEach { (part,status) ->
-                            val label=if(part=="chapter_test")"Test" else part.replaceFirstChar{it.uppercase()}
-                            val stateLabel=when(status){"done"->"✓";"backlog"->"Backlog";else->"○"}
-                            AtelierButton("$label $stateLabel",compact=true,accent=status=="done",onClick={
-                                val next=when(status){"not_started"->"done";"done"->"backlog";else->"not_started"}
-                                StudyTopicStore.setProgress(activity,item.id,part,next);revision++;activity.refreshUi()
-                            })
-                        }
-                    }
-                }
-                Box(Modifier.fillMaxWidth().height(.5.dp).background(c.border))
-            }
-            if (linked.isEmpty()) AText("No matching topics. Add one below.", size = 9, color = c.muted)
-            Spacer(Modifier.height(8.dp))
-            AtelierField(topic, { topic = it }, "New topic / sub-topic")
-            AtelierField(note, { note = it }, "Optional note")
-            AtelierButton("＋ Add topic", modifier = Modifier.fillMaxWidth(), compact = true, accent = true, onClick = {
-                runCatching { StudyTopicStore.add(activity, active, topic, note) }
-                    .onSuccess { topic = ""; note = ""; error = ""; revision++; activity.refreshUi()    }
- }
-                    .onFailure { error = it.message ?: "Could not add topic." }
-            })
-        }
     }
     deleteChapter?.let { item ->
         ConfirmDialog("Delete chapter?", "Remove "+item.chapter+" and all its topics from "+item.subject+". Existing tasks keep their saved chapter text.",
