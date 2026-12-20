@@ -893,7 +893,7 @@ private fun TodayTimerCard(activity: MainActivity) {
         val pinPrefs=activity.getSharedPreferences("vigil_syllabus_pins",0)
         val pinnedChapters=pinPrefs.getStringSet("chapters",emptySet()).orEmpty()
         if(pickerSubject=="All") {
-            AtelierButton("Chapter filter · Select a subject first",modifier=Modifier.fillMaxWidth(),compact=true,disabled=true,onClick={})
+            AtelierButton("Chapter filter · Select a subject first",modifier=Modifier.fillMaxWidth(),compact=true,enabled=false,onClick={})
         } else {
             val selectedChapter=chapters.firstOrNull{it.id==pickerChapter}
             AtelierButton(if(selectedChapter==null)"Choose Chapter" else "Chapter · "+selectedChapter.chapter,
