@@ -34,6 +34,13 @@ class BrowserActivity : SingleWindowActivity() {
                     val host = runCatching { Uri.parse(url.orEmpty()).host.orEmpty() }.getOrDefault("")
                     if (host.isNotBlank()) UsageTracker.website(this@BrowserActivity, host, packageName)
                 }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (SitePolicy.normalize(Uri.parse(url.orEmpty()).host.orEmpty()).contains("youtube")) {
+                        view?.evaluateJavascript(YOUTUBE_EDUCATION_FILTER, null)
+                    }
+                }
             }
         }
         setContent {
@@ -74,25 +81,47 @@ class BrowserActivity : SingleWindowActivity() {
         if (youtube) {
             val path = uri.path.orEmpty()
             if (path.startsWith("/shorts") || path == "/" || path.startsWith("/feed") ||
-                path.startsWith("/results") || path.startsWith("/@") || path.startsWith("/channel/")
+                path.startsWith("/results") || path.startsWith("/@") || path.startsWith("/channel/") ||
+                path.startsWith("/hashtag/") || path.startsWith("/gaming")
             ) {
-                Toast.makeText(this, "YouTube Shorts, feeds, search and channel browsing are blocked.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "YouTube home, Shorts, feeds, search and channel browsing are blocked. Open a direct video link.", Toast.LENGTH_LONG).show()
                 return false
             }
-            val source = runCatching { Uri.parse(web.url.orEmpty()).host.orEmpty() }.getOrDefault("")
-            val fromStudy = SitePolicy.isStudy(SitePolicy.normalize(source))
-            return (path == "/watch" || host == "youtu.be") && fromStudy
+            return path == "/watch" || host == "youtu.be"
         }
         if (SitePolicy.isBlocked(this, host)) {
             Toast.makeText(this, "This distracting site is blocked.", Toast.LENGTH_LONG).show()
             return false
         }
-        if (!SitePolicy.isStudy(host)) {
+        if (!SitePolicy.isBrowserAllowed(this, host)) {
             Toast.makeText(this, "This browser is limited to approved study websites.", Toast.LENGTH_LONG).show()
             return false
         }
         return true
     }
+
+    private val YOUTUBE_EDUCATION_FILTER = """
+        (function() {
+          const deny = /gaming|gameplay|bgmi|free fire|minecraft|gta 5|gta v|pubg|fortnite|valorant|reaction|roast|prank|funny moments|comedy|challenge video|daily vlog|meme compilation|music video|dance video|trolling|stream highlights|speedrun/i;
+          const allow = /class 10|class 11|class 12|jee|neet|ncert|physics|chemistry|mathematics|maths|biology|lecture|chapter|concept|pyq|previous year question|question practice|solutions|derivation|formula|revision|mock test|board exam|cbse|tutorial|course|study|school|engineering|medical entrance/i;
+          const prune = () => {
+            document.querySelectorAll('a[href*="/shorts/"], ytd-reel-shelf-renderer, ytd-rich-shelf-renderer[is-shorts]').forEach(e => e.remove());
+            document.querySelectorAll('ytd-video-renderer, ytd-rich-item-renderer, ytd-compact-video-renderer').forEach(card => {
+              const title = (card.innerText || '').slice(0, 1200);
+              if (deny.test(title) && !allow.test(title)) card.style.display = 'none';
+            });
+            const title = document.querySelector('h1.ytd-watch-metadata')?.innerText || '';
+            if (deny.test(title) && !allow.test(title)) {
+              document.body.innerHTML = '<main style="font:16px sans-serif;padding:28px;text-align:center">This video does not match the educational viewing rules. Return to your study browser.</main>';
+            }
+          };
+          prune();
+          if (!window.__vigilEducationObserver) {
+            window.__vigilEducationObserver = new MutationObserver(prune);
+            window.__vigilEducationObserver.observe(document.documentElement, {childList:true,subtree:true});
+          }
+        })();
+    """.trimIndent()
 
     override fun onPause() {
         UsageTracker.closeSiteSession(this)
