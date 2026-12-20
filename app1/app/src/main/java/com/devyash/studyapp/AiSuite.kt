@@ -39,9 +39,16 @@ object AiContextBuilder {
                 .put("testScore", t.testScore ?: JSONObject.NULL).put("testMaximum", t.testMaximum ?: JSONObject.NULL)
                 .put("plannedStartMinute", t.plannedStartMinute ?: JSONObject.NULL))
         }
+        val recordedSessions = JSONArray()
+        FocusTimerStore.recentSessions(context, 25).forEach { session ->
+            recordedSessions.put(JSONObject().put("name", session.displayName).put("specification", session.specification)
+                .put("date", session.date).put("subject", session.subject).put("chapter", session.chapter)
+                .put("topic", session.topic).put("studyMinutes", session.studyMinutes).put("mode", session.mode)
+                .put("focusScore", session.focusScore).put("efficiency", session.efficiency))
+        }
         return JSONObject().put("feature", feature.name)
             .put("today", SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()))
-            .put("tasks", tasks).put("syllabus", syllabus).put("exams", exams)
+            .put("tasks", tasks).put("recordedSessions", recordedSessions).put("syllabus", syllabus).put("exams", exams)
             .put("weeklyAvailability", availability).put("backlogRolloverHistory", JSONArray().also { history ->
                 StudyPlanningStore.rollovers(context).take(30).forEach { move -> history.put(JSONObject()
                     .put("title", move.title).put("fromDate", move.fromDate).put("toDate", move.toDate)) }
