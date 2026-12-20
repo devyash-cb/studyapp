@@ -33,7 +33,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-data class SyllabusChapter(val id:String,val subject:String,val chapter:String,val status:String,val weightage:Double?)
+data class SyllabusChapter(val id:String,val subject:String,val chapter:String,val status:String,val weightage:Double?,val classLevel:Int=0)
 data class StudyExam(val id:String,val title:String,val date:String,val note:String)
 data class AvailabilityBlock(val id:String,val day:Int,val start:Int,val end:Int,val label:String)
 data class BacklogMove(val title:String,val fromDate:String,val toDate:String,val movedAt:Long)
@@ -45,9 +45,17 @@ object StudyPlanningStore {
     private fun write(c:Context,key:String,a:JSONArray)=p(c).edit().putString(key,a.toString()).apply()
     fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(Date())
     private fun validDate(s:String)=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply{isLenient=false}.parse(s)!=null }.getOrDefault(false) && s.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))
-    fun chapters(c:Context):List<SyllabusChapter>{ val a=read(c,"chapters"); return (0 until a.length()).mapNotNull { i->a.optJSONObject(i)?.let{o->SyllabusChapter(o.optString("id"),o.optString("subject"),o.optString("chapter"),o.optString("status","Not started"),if(o.isNull("weightage"))null else o.optDouble("weightage"))} } }
-    fun saveChapter(c:Context,s:String,ch:String,w:Double?){ require(s.isNotBlank()&&ch.isNotBlank()); require(w==null||w in 0.0..100.0); val old=chapters(c); val found=old.firstOrNull{it.subject.equals(s.trim(),true)&&it.chapter.equals(ch.trim(),true)}; val item=SyllabusChapter(found?.id?:UUID.randomUUID().toString(),s.trim(),ch.trim(),found?.status?:"Not started",w); val a=JSONArray(); (old.filterNot{it.id==item.id}+item).forEach{a.put(JSONObject().put("id",it.id).put("subject",it.subject).put("chapter",it.chapter).put("status",it.status).put("weightage",it.weightage?:JSONObject.NULL))}; write(c,"chapters",a) }
+    fun chapters(c:Context):List<SyllabusChapter>{ val a=read(c,"chapters"); return (0 until a.length()).mapNotNull { i->a.optJSONObject(i)?.let{o->SyllabusChapter(o.optString("id"),o.optString("subject"),o.optString("chapter"),o.optString("status","Not started"),if(o.isNull("weightage"))null else o.optDouble("weightage"),o.optInt("classLevel",0))} } }
+    fun saveChapter(c:Context,s:String,ch:String,w:Double?){ require(s.isNotBlank()&&ch.isNotBlank()); require(w==null||w in 0.0..100.0); val old=chapters(c); val found=old.firstOrNull{it.subject.equals(s.trim(),true)&&it.chapter.equals(ch.trim(),true)}; val item=SyllabusChapter(found?.id?:UUID.randomUUID().toString(),s.trim(),ch.trim(),found?.status?:"Not started",w); val a=JSONArray(); (old.filterNot{it.id==item.id}+item).forEach{a.put(JSONObject().put("id",it.id).put("subject",it.subject).put("chapter",it.chapter).put("status",it.status).put("weightage",it.weightage?:JSONObject.NULL).put("classLevel",it.classLevel))}; write(c,"chapters",a) }
     fun cycleChapter(c:Context,id:String){ val a=JSONArray(); val states=listOf("Not started","Learning","Revision","Mastered"); chapters(c).forEach{val s=if(it.id==id)states[(states.indexOf(it.status).coerceAtLeast(0)+1)%states.size] else it.status;a.put(JSONObject().put("id",it.id).put("subject",it.subject).put("chapter",it.chapter).put("status",s).put("weightage",it.weightage?:JSONObject.NULL))};write(c,"chapters",a) }
+    fun setChapterStatus(c:Context,id:String,status:String) {
+        require(status in listOf("Not started","Learning","Revision","Mastered"))
+        val a=JSONArray();chapters(c).forEach{item->a.put(JSONObject().put("id",item.id).put("subject",item.subject)
+            .put("chapter",item.chapter).put("status",if(item.id==id)status else item.status)
+            .put("weightage",item.weightage?:JSONObject.NULL).put("classLevel",item.classLevel))}
+        write(c,"chapters",a)
+    }
+
     fun exams(c:Context):List<StudyExam>{val a=read(c,"exams");return (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->StudyExam(o.optString("id"),o.optString("title"),o.optString("date"),o.optString("note"))}}.sortedBy{it.date}}
     fun addExam(c:Context,t:String,d:String,n:String){require(t.isNotBlank()&&validDate(d)){"Enter an exam name and valid YYYY-MM-DD date."};val a=read(c,"exams");a.put(JSONObject().put("id",UUID.randomUUID().toString()).put("title",t.trim()).put("date",d).put("note",n.trim()));write(c,"exams",a)}
     fun saveExam(c:Context,id:String?,t:String,d:String,n:String){require(t.isNotBlank()&&validDate(d)){"Enter an exam name and valid YYYY-MM-DD date."};val a=JSONArray();var found=false;exams(c).forEach{item->if(item.id==id){a.put(JSONObject().put("id",item.id).put("title",t.trim()).put("date",d).put("note",n.trim()));found=true}else a.put(JSONObject().put("id",item.id).put("title",item.title).put("date",item.date).put("note",item.note))};if(!found)a.put(JSONObject().put("id",UUID.randomUUID().toString()).put("title",t.trim()).put("date",d).put("note",n.trim()));write(c,"exams",a)}
@@ -114,7 +122,7 @@ fun StudyPlanningPlusScreen(activity:MainActivity, externalRevision:Int){
  }
 }
 
-data class StudyTopic(val id:String,val chapterId:String,val subject:String,val chapter:String,val title:String,val status:String,val note:String)
+data class StudyTopic(val id:String,val chapterId:String,val subject:String,val chapter:String,val title:String,val status:String,val note:String,val lectureDone:Boolean=false)
 
 object StudyTopicStore {
     private const val PREF="vigil_chapter_topics"
@@ -123,31 +131,58 @@ object StudyTopicStore {
         val a=JSONArray(p(c).getString("topics","[]"))
         (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { o ->
             StudyTopic(o.optString("id"),o.optString("chapterId"),o.optString("subject"),o.optString("chapter"),
-                o.optString("title"),o.optString("status","Not started"),o.optString("note"))
+                o.optString("title"),o.optString("status","Not started"),o.optString("note"),o.optBoolean("lectureDone"))
         }}.filter { it.title.isNotBlank() }
     }.getOrDefault(emptyList())
     private fun save(c:Context,items:List<StudyTopic>) {
         val a=JSONArray()
         items.distinctBy { it.id }.forEach { t -> a.put(JSONObject().put("id",t.id).put("chapterId",t.chapterId)
-            .put("subject",t.subject).put("chapter",t.chapter).put("title",t.title).put("status",t.status).put("note",t.note)) }
+            .put("subject",t.subject).put("chapter",t.chapter).put("title",t.title).put("status",t.status).put("note",t.note).put("lectureDone",t.lectureDone)) }
         p(c).edit().putString("topics",a.toString()).apply()
     }
     fun add(c:Context,ch:SyllabusChapter,title:String,note:String) {
         val clean=title.trim()
         require(clean.isNotEmpty() && clean.length<=120) { "Enter a topic title up to 120 characters." }
         require(all(c).none { it.chapterId==ch.id && it.title.equals(clean,true) }) { "This topic already exists." }
-        save(c,all(c)+StudyTopic(UUID.randomUUID().toString(),ch.id,ch.subject,ch.chapter,clean,"Not started",note.trim().take(300)))
+        save(c,all(c)+StudyTopic(UUID.randomUUID().toString(),ch.id,ch.subject,ch.chapter,clean,"Not started",note.trim().take(300),false))
     }
     fun cycle(c:Context,id:String) {
         val states=listOf("Not started","Learning","Practised","Mastered")
         save(c,all(c).map { t -> if(t.id==id)t.copy(status=states[(states.indexOf(t.status).coerceAtLeast(0)+1)%states.size]) else t })
+    }
+    fun setStatus(c:Context,id:String,status:String,lectureDone:Boolean?=null) {
+        require(status in listOf("Not started","Learning","Practised","Mastered"))
+        save(c,all(c).map { t -> if(t.id==id)t.copy(status=status,lectureDone=lectureDone?:t.lectureDone) else t })
+    }
+    fun applyTaskCompletion(c:Context,task:StudyTask) {
+        val chapter=StudyPlanningStore.chapters(c).firstOrNull { it.id==task.chapterId } ?:
+            StudyPlanningStore.chapters(c).firstOrNull { it.subject.equals(task.subject,true)&&it.chapter.equals(task.chapter,true) }
+            ?: return
+        val type=task.taskType.ifBlank { "practice" }
+        val linked=all(c).filter { it.chapterId==chapter.id }
+        when(type) {
+            "chapter_mastery" -> {
+                StudyPlanningStore.setChapterStatus(c,chapter.id,"Mastered")
+                linked.forEach { setStatus(c,it.id,"Mastered",true) }
+            }
+            "lecture" -> {
+                val topic=linked.firstOrNull { it.id==task.topicId } ?: linked.firstOrNull { it.title.equals(task.chapter,true) }
+                if(topic!=null)setStatus(c,topic.id,if(linked.size==1)"Mastered" else topic.status,true)
+            }
+            "practice","revision","question_practice","short_notes","notes" -> {
+                val topic=linked.firstOrNull { it.id==task.topicId }
+                if(topic!=null)setStatus(c,topic.id,"Mastered")
+                val latest=all(c).filter { it.chapterId==chapter.id }
+                if(latest.isNotEmpty()&&latest.all { it.status=="Mastered" }) StudyPlanningStore.setChapterStatus(c,chapter.id,"Mastered")
+            }
+        }
     }
     fun remove(c:Context,id:String)=save(c,all(c).filterNot { it.id==id })
     fun removeChapter(c:Context,id:String)=save(c,all(c).filterNot { it.chapterId==id })
     fun exportJson(c:Context):String = JSONArray().also { a ->
         all(c).forEach { t -> a.put(JSONObject().put("id",t.id).put("chapterId",t.chapterId)
             .put("subject",t.subject).put("chapter",t.chapter).put("title",t.title)
-            .put("status",t.status).put("note",t.note)) }
+            .put("status",t.status).put("note",t.note).put("lectureDone",t.lectureDone)) }
     }.toString()
     fun importJson(c:Context,raw:String) {
         val a=JSONArray(raw)
@@ -159,7 +194,7 @@ object StudyTopicStore {
                 "Invalid topic at row "+(i+1)+"."
             }
             StudyTopic(o.optString("id").ifBlank{UUID.randomUUID().toString()},o.optString("chapterId"),
-                o.optString("subject").take(60),o.optString("chapter").take(100),title,status,o.optString("note").take(300))
+                o.optString("subject").take(60),o.optString("chapter").take(100),title,status,o.optString("note").take(300),o.optBoolean("lectureDone"))
         }
         save(c,parsed)
     }
