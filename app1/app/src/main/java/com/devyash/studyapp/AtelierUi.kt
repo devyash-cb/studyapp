@@ -1394,7 +1394,7 @@ private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit
 private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     val c=LocalAtelier.current
     var subject by remember { mutableStateOf("") }
-    var chapter by remember { mutableStateOf("") }
+    var chapter by remember { mutableStateOf(task?.chapter ?: "") }
     var weight by remember { mutableStateOf("") }
     var classLevel by remember { mutableIntStateOf(11) }
     var topic by remember { mutableStateOf("") }
@@ -1759,7 +1759,7 @@ private fun ScheduleProtectionCard(activity: MainActivity) {
 }
 
 @Composable
-private fun TaskCard(activity:MainActivity,task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit, onDelete: () -> Unit) {
+private fun TaskCard(activity:MainActivity,task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit, onDelete: () -> Unit, onEdit: () -> Unit = {}) {
     val c = LocalAtelier.current
     val topicName=StudyTopicStore.all(activity).firstOrNull{it.id==task.topicId}?.title.orEmpty()
     AtelierCard(compact = true) {
@@ -1798,6 +1798,7 @@ private fun TaskCard(activity:MainActivity,task: StudyTask, onStatus: () -> Unit
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             AtelierButton(when (task.status) { "pending" -> "Start"; "in_progress" -> "Mark done"; else -> "Reopen" }, compact = true, modifier = Modifier.weight(1f), onClick = onStatus)
             if (task.category == "test") AtelierButton("Marks", compact = true, modifier = Modifier.weight(1f), onClick = onMarks)
+            AtelierButton("Edit", compact = true, modifier = Modifier.weight(1f), onClick = onEdit)
             AtelierButton("Delete", compact = true, modifier = Modifier.weight(1f), onClick = onDelete)
         }
     }
@@ -2580,15 +2581,15 @@ private fun YouTubeRulesSettings(activity: MainActivity) {
 }
 
 @Composable
-private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSave: (StudyTask) -> Unit) {
+private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, onDismiss: () -> Unit, onSave: (StudyTask) -> Unit) {
     val c = LocalAtelier.current
     val refreshRevision = LocalAtelierRevision.current
-    var title by remember { mutableStateOf("") }
-    var subject by remember { mutableStateOf(activity.getSharedPreferences("vigil_today_quick_add",0).getString("subject","").orEmpty().takeIf { it!="All" } ?: "") }
+    var title by remember { mutableStateOf(task?.title ?: "") }
+    var subject by remember { mutableStateOf(task?.subject ?: activity.getSharedPreferences("vigil_today_quick_add",0).getString("subject","").orEmpty().takeIf { it!="All" } ?: "") }
     var chapter by remember { mutableStateOf("") }
-    var selectedChapterId by remember { mutableStateOf(activity.getSharedPreferences("vigil_today_quick_add",0).getString("chapterId","All").orEmpty().takeIf { it!="All" } ?: "") }
-    var selectedTopicId by remember { mutableStateOf(activity.getSharedPreferences("vigil_today_quick_add",0).getString("topicId","All").orEmpty().takeIf { it!="All" } ?: "") }
-    var taskType by remember { mutableStateOf("practice") }
+    var selectedChapterId by remember { mutableStateOf(task?.chapterId ?: activity.getSharedPreferences("vigil_today_quick_add",0).getString("chapterId","All").orEmpty().takeIf { it!="All" } ?: "") }
+    var selectedTopicId by remember { mutableStateOf(task?.topicId ?: activity.getSharedPreferences("vigil_today_quick_add",0).getString("topicId","All").orEmpty().takeIf { it!="All" } ?: "") }
+    var taskType by remember { mutableStateOf(task?.taskType ?: "practice") }
     var taskTypeOpen by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
     var calendarOpen by remember { mutableStateOf(false) }
@@ -2602,17 +2603,17 @@ private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSa
     val chosenChapter = syllabusChapters.firstOrNull { it.id==selectedChapterId }
     val syllabusTopics = remember(syllabusRevision, selectedChapterId) { StudyTopicStore.all(activity).filter { it.chapterId==selectedChapterId } }
     val chosenTopic = syllabusTopics.firstOrNull { it.id==selectedTopicId }
-    var category by remember { mutableStateOf("question_practice") }
-    var date by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())) }
-    var minutes by remember { mutableStateOf("45") }
-    var priority by remember { mutableStateOf("2") }
-    var notes by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf(task?.category ?: "question_practice") }
+    var date by remember { mutableStateOf(task?.plannedDate ?: StudyPlanningStore.today(activity)) }
+    var minutes by remember { mutableStateOf((task?.plannedMinutes ?: 45).toString()) }
+    var priority by remember { mutableStateOf((task?.priority ?: 2).toString()) }
+    var notes by remember { mutableStateOf(task?.notes ?: "") }
     var error by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         activity.getSharedPreferences("vigil_today_quick_add",0).edit()
             .remove("subject").remove("chapterId").remove("topicId").apply()
     }
-    AtelierDialog("New study task", onDismiss) {
+    AtelierDialog(if (task == null) "New study task" else "Edit study task", onDismiss) {
         AText("A task should be specific enough to begin.", size = 11, color = c.muted)
         Spacer(Modifier.height(10.dp))
         AtelierField(title, { title = it; error = "" }, "Task title")
@@ -2679,12 +2680,12 @@ private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSa
                 AtelierButton(item.second,modifier=Modifier.fillMaxWidth(),compact=true,accent=priority==item.first,onClick={priority=item.first;priorityOpen=false})
             }
         }
-        if(calendarOpen) VigilCalendarDialog(date,null,null,onDismiss={calendarOpen=false},onSelect={date=it;calendarOpen=false})
+        if(calendarOpen) VigilCalendarDialog(date, StudyPlanningStore.today(activity), null, onDismiss={calendarOpen=false}, onSelect={date=it;calendarOpen=false})
         Spacer(Modifier.height(7.dp))
         AtelierField(notes, { notes = it }, "Notes (optional)", singleLine = false)
         if (error.isNotBlank()) AText(error, size = 10, color = c.crimson, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(12.dp))
-        AtelierButton("Save task", accent = true, onClick = {
+        AtelierButton(if (task == null) "Save task" else "Save changes", accent = true, onClick = {
             val mins = minutes.toIntOrNull()
             val prio = priority.toIntOrNull()
             val validDate = date.isBlank() || runCatching {
@@ -2695,7 +2696,13 @@ private fun TaskEditorDialog(activity: MainActivity, onDismiss: () -> Unit, onSa
                 mins == null || mins !in 1..1440 -> error = "Minutes must be between 1 and 1440."
                 prio == null || prio !in 1..3 -> error = "Priority must be 1, 2 or 3."
                 !validDate -> error = "Use YYYY-MM-DD for the planned date."
-                else -> onSave(PlannerStore.newTask(title, subject, chosenChapter?.chapter ?: chapter, category, date, mins, prio, notes, chosenChapter?.id, chosenTopic?.id, taskType))
+                date < StudyPlanningStore.today(activity) -> error = "Tasks cannot be scheduled in the past."
+                else -> onSave(
+                    if (task == null) PlannerStore.newTask(title, subject, chosenChapter?.chapter ?: chapter, category, date, mins, prio, notes, chosenChapter?.id, chosenTopic?.id, taskType)
+                    else task.copy(title=title.trim().take(120),subject=subject.trim().take(60),chapter=chosenChapter?.chapter ?: chapter,
+                        category=category,plannedDate=date,plannedMinutes=mins,priority=prio,notes=notes.trim().take(1000),
+                        chapterId=chosenChapter?.id ?: task.chapterId,topicId=chosenTopic?.id ?: task.topicId,taskType=taskType)
+                )
             }
         })
         Spacer(Modifier.height(6.dp))
