@@ -580,7 +580,22 @@ private fun BottomNavigation(page: String, onNavigate: (String) -> Unit) {
                                 }
                             }
                             Column(Modifier.size(59.dp).shadow(13.dp,CircleShape).background(c.accentLip,CircleShape).padding(3.dp).background(c.accent,CircleShape).clickable { onNavigate(item.first) },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                                AText("☼",size=24,color=Color.White,weight=FontWeight.Bold)
+                                Canvas(Modifier.size(27.dp)) {
+                                    val sw=2.dp.toPx()
+                                    drawRoundRect(Color.White,topLeft=Offset(3.dp.toPx(),6.dp.toPx()),size=Size(21.dp.toPx(),18.dp.toPx()),
+                                        cornerRadius=androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()),style=Stroke(sw))
+                                    drawLine(Color.White,Offset(3.dp.toPx(),11.dp.toPx()),Offset(24.dp.toPx(),11.dp.toPx()),sw)
+                                    drawLine(Color.White,Offset(9.dp.toPx(),3.dp.toPx()),Offset(9.dp.toPx(),8.dp.toPx()),sw)
+                                    drawLine(Color.White,Offset(18.dp.toPx(),3.dp.toPx()),Offset(18.dp.toPx(),8.dp.toPx()),sw)
+                                    val center=Offset(13.5.dp.toPx(),17.dp.toPx())
+                                    drawCircle(Color.White,2.2.dp.toPx(),center)
+                                    listOf(0f,90f,180f,270f).forEach { angle ->
+                                        val rad=Math.toRadians(angle.toDouble())
+                                        val start=Offset(center.x+(4.dp.toPx()*kotlin.math.cos(rad)).toFloat(),center.y+(4.dp.toPx()*kotlin.math.sin(rad)).toFloat())
+                                        val end=Offset(center.x+(6.dp.toPx()*kotlin.math.cos(rad)).toFloat(),center.y+(6.dp.toPx()*kotlin.math.sin(rad)).toFloat())
+                                        drawLine(Color.White,start,end,1.2.dp.toPx(),cap=StrokeCap.Round)
+                                    }
+                                }
                                 AText("TODAY",size=7,color=Color.White,family=Technical,weight=FontWeight.Bold,tracking=.4f)
                             }
                         }
@@ -1222,10 +1237,10 @@ private fun TodayQueueCard(activity:MainActivity) {
             AtelierCard(compact=true) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        AText(task.subject.ifBlank{"General"}+" · "+task.taskType.replace('_',' ').uppercase(),size=8,color=c.accent,weight=FontWeight.Bold)
-                        AText(task.title,size=12,color=if(completed)c.muted else c.ink,weight=FontWeight.SemiBold)
-                        AText(task.chapter+(if(topicTitle.isNotBlank())" › "+topicTitle else ""),size=9,color=c.muted)
-                        AText(task.loggedMinutes.toString()+"m logged / "+task.plannedMinutes+"m estimated · "+priorityLabel,size=9,color=c.muted,family=Technical)
+                        AText(task.subject.ifBlank{"General"}+" · "+task.taskType.replace('_',' ').uppercase(),size=9,color=c.accent,weight=FontWeight.Bold)
+                        AText(task.title,size=14,color=if(completed)c.muted else c.ink,weight=FontWeight.SemiBold)
+                        AText(task.chapter+(if(topicTitle.isNotBlank())" › "+topicTitle else ""),size=10,color=c.muted)
+                        AText(task.loggedMinutes.toString()+"m logged / "+task.plannedMinutes+"m estimated · "+priorityLabel,size=10,color=c.muted,family=Technical)
                     }
                     if(!completed) AtelierButton("Done",compact=true,accent=true,onClick={
                         activity.updateTask(task.copy(status="completed",completedAt=System.currentTimeMillis()))
