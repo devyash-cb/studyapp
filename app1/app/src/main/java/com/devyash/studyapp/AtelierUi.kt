@@ -770,8 +770,10 @@ private fun TodayTimerCard(activity: MainActivity) {
         }
         Row(Modifier.fillMaxWidth().padding(top=10.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                AText(if(bound==null)"General Focus · No task bound" else bound.subject+"  ›  "+bound.chapter+"  ›  "+bound.title,
+                val boundTopicName=topics.firstOrNull{it.id==bound?.topicId}?.title.orEmpty()
+                AText(if(bound==null)"General Focus · No task bound" else listOf(bound.subject,bound.chapter,boundTopicName).filter{it.isNotBlank()}.joinToString("  ›  "),
                     size=9,color=c.muted,maxLines=2)
+                if(bound!=null)AText(bound.title,size=9,color=c.ink,weight=FontWeight.SemiBold,maxLines=1)
             }
             if(!timer.active) AText("CHANGE",size=8,color=c.accent,weight=FontWeight.Bold,
                 modifier=Modifier.clickable{pickerOpen=true}.padding(6.dp))
