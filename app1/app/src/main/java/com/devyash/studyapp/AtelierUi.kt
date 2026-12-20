@@ -432,6 +432,7 @@ fun VigilAtelierApp(
 @Composable
 private fun VigilPageHero(page: String, activity: MainActivity) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     val title = when (page) {
         "Dashboard" -> "Today"
         "Planner" -> "Study Plans & Syllabus"
@@ -976,6 +977,7 @@ private fun PlannerTasksPanel(
     onDelete: (StudyTask) -> Unit
 ) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     val tasks = PlannerStore.all(activity)
     val today = StudyPlanningStore.today()
     var horizon by remember { mutableStateOf("Today") }
@@ -1570,6 +1572,7 @@ private fun ReportsScreen(activity: MainActivity) {
 @Composable
 private fun AiStudioScreen(activity: MainActivity) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     var aiResult by remember { mutableStateOf("") }
     var aiStatus by remember { mutableStateOf("") }
     var aiTitle by remember { mutableStateOf("") }
@@ -1799,6 +1802,7 @@ private fun ControlsScreen(
     onTheme: () -> Unit
 ) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     val essentialPackages = setOf(
         "com.android.phone", "com.google.android.dialer", "com.android.server.telecom",
         "com.android.messaging", "com.google.android.apps.messaging", "com.android.camera2",
@@ -2071,6 +2075,7 @@ private fun YouTubeRulesSettings(activity: MainActivity) {
 @Composable
 private fun TaskEditorDialog(onDismiss: () -> Unit, onSave: (StudyTask) -> Unit) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     var title by remember { mutableStateOf("") }
     var subject by remember { mutableStateOf("") }
     var chapter by remember { mutableStateOf("") }
@@ -2142,6 +2147,7 @@ private fun MarksDialog(
     onSave: (Double, Double, Int?, Int?, Int?, Int?) -> Unit
 ) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     var score by remember { mutableStateOf(task.testScore?.toString() ?: "") }
     var maximum by remember { mutableStateOf(task.testMaximum?.toString() ?: "") }
     var correct by remember { mutableStateOf(task.correctAnswers?.toString() ?: "") }
@@ -2186,6 +2192,7 @@ private fun MarksDialog(
 @Composable
 private fun ConfirmDialog(title: String, message: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     AtelierDialog(title, onDismiss) {
         AText(message, size = 12, color = c.muted)
         Spacer(Modifier.height(14.dp))
@@ -2198,6 +2205,7 @@ private fun ConfirmDialog(title: String, message: String, confirm: String, onDis
 @Composable
 private fun LockDateDialog(current: Long, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     val minimum = remember { minimumLockDate(current) }
     var value by remember {
         mutableStateOf(if (current > 0) SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(current)) else SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(minimum)))
@@ -2242,6 +2250,7 @@ private fun minimumLockDate(current: Long): Long {
 @Composable
 private fun SiteDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     var domain by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
@@ -2264,6 +2273,7 @@ private fun SiteDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) 
 @Composable
 private fun TierDialog(activity: MainActivity, onDismiss: () -> Unit) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     val revision = activity.uiRevision
     var query by remember { mutableStateOf("") }
     var apps by remember { mutableStateOf<List<AppPolicy.Entry>>(emptyList()) }
@@ -2335,6 +2345,7 @@ fun StudyBrowserScreen(
     onBack: () -> Unit
 ) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     var address by remember { mutableStateOf(initialUrl) }
     LaunchedEffect(initialUrl) { address = initialUrl }
     Column(Modifier.fillMaxSize().background(c.bg)) {
@@ -2588,6 +2599,7 @@ private fun ProviderSettingsCard(
     keyHint: String
 ) {
     val c = LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     var accounts by remember(type, activity.settingsRevision) {
         mutableStateOf(VigilSettingsStore.providerAccounts(activity, type).ifEmpty {
             listOf(ProviderAccount(endpoint = VigilSettingsStore.defaultEndpoint(type)))
