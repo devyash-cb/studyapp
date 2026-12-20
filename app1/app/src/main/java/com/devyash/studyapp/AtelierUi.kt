@@ -1415,6 +1415,8 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     var topicSearch by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var addChapterOpen by remember { mutableStateOf(false) }
+    var aiJsonOpen by remember { mutableStateOf(false) }
+    var aiJson by remember { mutableStateOf("") }
     var deleteChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
     var deleteTopic by remember { mutableStateOf<StudyTopic?>(null) }
     fun createTaskFor(ch:SyllabusChapter,tp:String="All") {
@@ -1434,9 +1436,20 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
         (classFilter=="All"||it.classLevel.toString()==classFilter) &&
         (search.isBlank()||it.chapter.contains(search,true)||it.subject.contains(search,true))
     }.sortedWith(compareBy<SyllabusChapter>{it.subject}.thenBy{it.classLevel}.thenBy{it.chapter})
-    val active=visible.firstOrNull{it.id==selected}?:visible.firstOrNull()
+    val active=visible.firstOrNull{it.id==selected}
     val linked=topics.filter{it.chapterId==active?.id&& (topicSearch.isBlank()||it.title.contains(topicSearch,true))}
     SectionTitle("SYLLABUS","Full Class 11–12 JEE chapter and topic catalog. Progress is stored locally.")
+    AtelierButton("AI progress JSON",modifier=Modifier.fillMaxWidth(),compact=true,onClick={aiJsonOpen=true})
+    if(aiJsonOpen) AtelierDialog("Apply AI syllabus update",onDismiss={aiJsonOpen=false}) {
+        AText("Paste structured progress JSON from AI Coach. Matching chapters and topics are updated; missing ones are added.",size=10,color=c.muted)
+        AtelierField(aiJson,{aiJson=it},"Syllabus progress JSON",singleLine=false)
+        AText("Schema: vigil.syllabus-progress.v1 · Values: not_started, done, backlog.",size=9,color=c.muted)
+        AtelierButton("Validate and apply",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
+            runCatching{StudyTopicStore.applyCoachProgressJson(activity,aiJson)}
+                .onSuccess{count->aiJson="";aiJsonOpen=false;revision++;activity.refreshUi();activity.showNotice("$count syllabus entries updated.")}
+                .onFailure{error=it.message?:"Invalid syllabus JSON."}
+        })
+    }
     AtelierButton(if(addChapterOpen) "Close custom chapter form" else "＋ Add custom chapter",
         modifier=Modifier.fillMaxWidth(),compact=true,onClick={addChapterOpen=!addChapterOpen})
     if(addChapterOpen) AtelierCard(compact=true) {
@@ -1481,7 +1494,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
             Modifier.fillMaxWidth()
                 .background(if (active?.id == item.id) c.accentSoft.copy(alpha = .55f) else c.surface, RoundedCornerShape(12.dp))
                 .border(1.dp, if (active?.id == item.id) c.accent.copy(alpha = .45f) else c.border, RoundedCornerShape(12.dp))
-                .clickable { selected = item.id }
+                .clickable { selected = if(selected==item.id) "" else item.id }
                 .padding(horizontal = 11.dp, vertical = 9.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1506,7 +1519,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
         }
         Spacer(Modifier.height(5.dp))
     }
-    if (active != null) {
+        if (active != null && active.id == item.id) {
         val activeTopics = topics.filter { it.chapterId == active.id }
         val mastered = activeTopics.count { it.status == "Mastered" }
         SectionTitle(active.chapter, active.subject + " · " + (if (active.classLevel == 0) "Class not set" else "Class " + active.classLevel))
@@ -1525,16 +1538,27 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
             Spacer(Modifier.height(7.dp))
             AtelierField(topicSearch, { topicSearch = it }, "Find a topic")
             linked.forEach { item ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        AText(item.title, size = 10, color = c.ink, weight = FontWeight.SemiBold)
-                        AText(item.status + (if (item.lectureDone) " · Lecture complete" else ""), size = 8, color = c.muted)
+                Column(Modifier.fillMaxWidth().padding(vertical=6.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(item.title,size=11,color=c.ink,weight=FontWeight.SemiBold)
+                            AText(item.status,size=8,color=c.muted)
+                        }
+                        AtelierButton("＋ Task",compact=true,onClick={createTaskFor(active,item.id)})
+                        AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{deleteTopic=item}.padding(6.dp))
                     }
-                    AtelierButton(item.status, compact = true, accent = item.status == "Mastered", onClick = {
-                        StudyTopicStore.cycle(activity, item.id); revision++; activity.refreshUi()
-                    })
-                    AText("＋", size = 14, color = c.accent, modifier = Modifier.clickable { createTaskFor(active, item.id) }.padding(7.dp))
-                    AText("×", size = 16, color = c.crimson, modifier = Modifier.clickable { deleteTopic = item }.padding(6.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        listOf("lecture" to item.lectureStatus,"notes" to item.notesStatus,"practice" to item.practiceStatus,
+                            "chapter_test" to item.chapterTestStatus,"revision" to item.revisionStatus,"mastery" to item.masteryStatus
+                        ).forEach { (part,status) ->
+                            val label=if(part=="chapter_test")"Test" else part.replaceFirstChar{it.uppercase()}
+                            val stateLabel=when(status){"done"->"✓";"backlog"->"Backlog";else->"○"}
+                            AtelierButton("$label $stateLabel",compact=true,accent=status=="done",onClick={
+                                val next=when(status){"not_started"->"done";"done"->"backlog";else->"not_started"}
+                                StudyTopicStore.setProgress(activity,item.id,part,next);revision++;activity.refreshUi()
+                            })
+                        }
+                    }
                 }
                 Box(Modifier.fillMaxWidth().height(.5.dp).background(c.border))
             }
@@ -1544,7 +1568,8 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
             AtelierField(note, { note = it }, "Optional note")
             AtelierButton("＋ Add topic", modifier = Modifier.fillMaxWidth(), compact = true, accent = true, onClick = {
                 runCatching { StudyTopicStore.add(activity, active, topic, note) }
-                    .onSuccess { topic = ""; note = ""; error = ""; revision++; activity.refreshUi() }
+                    .onSuccess { topic = ""; note = ""; error = ""; revision++; activity.refreshUi()    }
+ }
                     .onFailure { error = it.message ?: "Could not add topic." }
             })
         }
