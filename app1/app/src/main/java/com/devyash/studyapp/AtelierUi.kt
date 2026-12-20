@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -53,6 +56,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 private data class AtelierPalette(
     val bg: Color, val surface: Color, val surface2: Color, val elevated: Color,
@@ -1004,6 +1008,10 @@ private fun FocusTimerOverlayHost(activity:MainActivity) {
     var interruptionOpen by remember { mutableStateOf(false) }
     var interruptionNote by remember { mutableStateOf("") }
     val c=LocalAtelier.current
+    val overlayPrefs=activity.getSharedPreferences("vigil_timer_overlay",0)
+    var floatingOffset by remember { mutableStateOf(Offset(
+        overlayPrefs.getFloat("x",0f),overlayPrefs.getFloat("y",0f)
+    )) }
     LaunchedEffect(Unit) {
         while(true) {
             delay(700L)
@@ -1072,7 +1080,16 @@ private fun FocusTimerOverlayHost(activity:MainActivity) {
         }
     } else if(timer.active) {
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomEnd) {
-            Row(Modifier.padding(end=14.dp,bottom=106.dp).widthIn(min=210.dp,max=300.dp)
+            Row(Modifier.offset { IntOffset(floatingOffset.x.roundToInt(),floatingOffset.y.roundToInt()) }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragEnd={overlayPrefs.edit().putFloat("x",floatingOffset.x).putFloat("y",floatingOffset.y).apply()}
+                    ) { change, dragAmount ->
+                        change.consume()
+                        floatingOffset += dragAmount
+                    }
+                }
+                .padding(end=14.dp,bottom=106.dp).widthIn(min=210.dp,max=300.dp)
                 .background(Color(0xFF101722),RoundedCornerShape(16.dp))
                 .border(1.dp,Color(0xFF39445A),RoundedCornerShape(16.dp))
                 .clickable{timer=FocusTimerStore.expand(activity)}.padding(11.dp),
