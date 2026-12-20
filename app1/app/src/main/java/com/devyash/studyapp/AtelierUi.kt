@@ -1330,8 +1330,61 @@ private fun DashboardScreen(activity: MainActivity) {
     TodayTimerCard(activity)
 
     TodayQueueCard(activity)
+    RecordedSessionsCard(activity)
 
+}
 
+@Composable
+private fun RecordedSessionsCard(activity:MainActivity) {
+    val c=LocalAtelier.current
+    val refreshRevision=LocalAtelierRevision.current
+    var revision by remember { mutableIntStateOf(0) }
+    var editing by remember { mutableStateOf<FocusSessionRecord?>(null) }
+    var name by remember { mutableStateOf("") }
+    var subject by remember { mutableStateOf("General") }
+    var chapter by remember { mutableStateOf("General") }
+    var topic by remember { mutableStateOf("General") }
+    var specification by remember { mutableStateOf("") }
+    val sessions=remember(revision,refreshRevision) {
+        FocusTimerStore.recentSessions(activity,100).filter { it.endedReason=="record"||it.endedReason=="finish" }
+    }
+    SectionTitle("RECORDED SESSIONS","${sessions.size} saved study sessions")
+    if(sessions.isEmpty()) {
+        EmptyCard("No recorded sessions yet","Unbound sessions appear here after you finish and record them.")
+    } else {
+        sessions.take(12).forEach { record ->
+            AtelierCard(compact=true) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText(record.displayName.ifBlank{"Recorded session"},size=11,color=c.ink,weight=FontWeight.SemiBold)
+                        AText(record.date+" · "+record.subject+" · "+record.chapter,size=9,color=c.muted)
+                        AText(formatDuration(record.studyMinutes*60_000L)+" · "+record.mode.replaceFirstChar{it.uppercase()},size=9,color=c.sage)
+                        if(record.specification.isNotBlank()) AText(record.specification,size=9,color=c.ink2,maxLines=2)
+                    }
+                    AtelierButton("Edit",compact=true,onClick={
+                        editing=record;name=record.displayName;subject=record.subject.ifBlank{"General"}
+                        chapter=record.chapter.ifBlank{"General"};topic=record.topic.ifBlank{"General"}
+                        specification=record.specification
+                    })
+                }
+            }
+        }
+    }
+    editing?.let { record ->
+        AtelierDialog("Edit recorded session",onDismiss={editing=null}) {
+            AtelierField(name,{name=it},"Session name")
+            AtelierField(subject,{subject=it},"Subject")
+            AtelierField(chapter,{chapter=it},"Chapter")
+            AtelierField(topic,{topic=it},"Topic")
+            AtelierField(specification,{specification=it},"Study specification",singleLine=false)
+            AtelierButton("Save changes",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
+                if(FocusTimerStore.updateSessionDetails(activity,record.id,name,specification,subject,chapter,topic)) {
+                    revision++;activity.refreshUi();editing=null
+                }
+            })
+            AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick={editing=null})
+        }
+    }
 }
 
 @Composable
@@ -1542,7 +1595,11 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
         if(active?.id==item.id) {
             val activeTopics=topics.filter{it.chapterId==item.id}
             val doneCount=activeTopics.count{it.status=="Mastered"}
-            AtelierCard(compact=true) {
+            AtelierCard(
+                modifier=Modifier.heightIn(max=LocalConfiguration.current.screenHeightDp.dp*.68f)
+                    .verticalScroll(rememberScrollState()),
+                compact=true
+            ) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         AText(item.chapter,size=14,color=c.ink,weight=FontWeight.SemiBold,family=Editorial)
@@ -2852,7 +2909,7 @@ private fun VigilCalendarDialog(
             }
             Spacer(Modifier.height(9.dp))
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                AtelierButton("‹",compact=true,onClick={moveMonth(-1)})
+                AtelierButton("‹",modifier=Modifier.width(42.dp),compact=true,onClick={moveMonth(-1)})
                 Row(Modifier.weight(1f).clickable{pickerOpen=!pickerOpen}.padding(vertical=7.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
                     AText(SimpleDateFormat("MMMM",Locale.getDefault()).format(month.time),size=15,color=c.ink,weight=FontWeight.SemiBold)
@@ -2861,7 +2918,7 @@ private fun VigilCalendarDialog(
                     Spacer(Modifier.width(5.dp))
                     AText("▾",size=12,color=c.accent)
                 }
-                AtelierButton("›",compact=true,onClick={moveMonth(1)})
+                AtelierButton("›",modifier=Modifier.width(42.dp),compact=true,onClick={moveMonth(1)})
             }
             if(pickerOpen) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
