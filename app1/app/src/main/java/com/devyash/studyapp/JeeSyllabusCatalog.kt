@@ -23,7 +23,7 @@ object JeeSyllabusCatalog {
                 for (j in 0 until topics.length()) {
                     val title = topics.getString(j)
                     if (StudyTopicStore.all(context).none { it.chapterId == chapter.id && it.title == title }) {
-                        StudyTopicStore.add(context, chapter, title, "Class $level")
+                        StudyTopicStore.add(context, chapter, title, "")
                     }
                 }
             }
