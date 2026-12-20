@@ -117,9 +117,10 @@ object FocusTimerStore {
     }
     private fun tickState(input:FocusTimerState,now:Long):FocusTimerState {
         if(!input.active||input.paused||input.lastTickWallMs<=0)return input
-        val delta=((now-input.lastTickWallMs)/1000L).coerceIn(0,3600)
-        if(delta<=0)return input.copy(lastTickWallMs=now)
-        var s=input.copy(lastTickWallMs=now,phaseElapsedSec=input.phaseElapsedSec+delta)
+        val delta=((now-input.lastTickWallMs)/1000L).coerceIn(0,MAX_SEC)
+        if(delta<=0)return input
+        val nextTick=input.lastTickWallMs+delta*1000L
+        var s=input.copy(lastTickWallMs=nextTick,phaseElapsedSec=input.phaseElapsedSec+delta)
         when(s.phase){
             "break"->s=s.copy(totalBreakSec=s.totalBreakSec+delta,
                 breakEndNotified=s.breakEndNotified||(s.phaseTargetSec>0&&s.phaseElapsedSec>=s.phaseTargetSec))
@@ -198,7 +199,7 @@ object FocusTimerStore {
     fun endUnexpected(context:Context,note:String):FocusTimerState {
         var s=snapshot(context);if(!s.active||s.phase!="unexpected")return s
         s=appendPhase(s,"unexpected",note.ifBlank{"Unplanned interruption"})
-        s=s.copy(phase="study",phaseIndex=s.phaseIndex+1,phaseElapsedSec=0,phaseTargetSec=targetFor(s),
+        s=s.copy(phase="study",phaseIndex=s.phaseIndex+1,phaseElapsedSec=0,phaseTargetSec=targetFor(s,context),
             paused=false,lastTickWallMs=System.currentTimeMillis())
         save(context,s);StudyEventLedger.record(context,"timer_unexpected_ended",JSONObject().put("note",note.take(200))
             .put("durationSeconds",s.phaseLogs.lastOrNull()?.durationSec?:0));return s
