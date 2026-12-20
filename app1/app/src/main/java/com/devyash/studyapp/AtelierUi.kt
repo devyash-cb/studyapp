@@ -2824,10 +2824,13 @@ private fun LockDateDialog(current: Long, onDismiss: () -> Unit, onSave: (Long) 
         mutableStateOf(if (current > 0) SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(current)) else SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(minimum)))
     }
     var error by remember { mutableStateOf("") }
+    var calendarOpen by remember { mutableStateOf(false) }
+    val earliestAllowed = SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(Date(maxOf(minimum,current)))
     AtelierDialog("Set / extend lock date", onDismiss) {
         AText("Choose a date. The existing lock can only be extended, never shortened.", size = 11, color = c.muted)
         Spacer(Modifier.height(10.dp))
-        AtelierField(value, { value = it; error = "" }, "YYYY-MM-DD")
+        AtelierButton("Choose date · "+value,modifier=Modifier.fillMaxWidth(),onClick={calendarOpen=true})
+        if(calendarOpen) VigilCalendarDialog(value,earliestAllowed,null,onDismiss={calendarOpen=false},onSelect={value=it;error="";calendarOpen=false})
         if (error.isNotBlank()) AText(error, size = 10, color = c.crimson, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(12.dp))
         AtelierButton("Save lock date", accent = true, onClick = {
