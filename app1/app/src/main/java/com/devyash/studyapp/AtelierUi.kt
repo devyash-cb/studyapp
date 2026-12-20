@@ -641,7 +641,6 @@ private fun HubRow(title: String, detail: String, onClick: () -> Unit) {
 }
 
 @Composable
-@Composable
 private fun ExamLockCard(activity: MainActivity) {
     val c = LocalAtelier.current
     val lock = AppPolicy.end(activity)
@@ -759,6 +758,7 @@ private fun TodayTimerCard(activity: MainActivity) {
     }
 }
 
+@Composable
 private fun DashboardScreen(activity: MainActivity) {
     val c = LocalAtelier.current
     val refreshRevision = LocalAtelierRevision.current
@@ -1539,7 +1539,7 @@ private fun ReportsScreen(activity: MainActivity) {
                     }
                     browserBreakdown[item.label].orEmpty().forEach { site ->
                         Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AText("↳ ${site.domain}", modifier = Modifier.weight(1f), size = 10, color = c.muted)
+                            AText("↳ ${site.label}", modifier = Modifier.weight(1f), size = 10, color = c.muted)
                             AText(formatDuration(site.durationMs), size = 10, color = c.ink2, family = Technical)
                         }
                     }
