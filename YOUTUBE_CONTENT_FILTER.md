@@ -1,24 +1,41 @@
-# YouTube Content Filter
+# YouTube study-content policy
 
-## Purpose
-Keep YouTube in Tier 3 as a whole-app backup while applying a second, content-aware policy whenever YouTube is accessible.
+## Product intent
 
-## Rules
-1. Shorts are blocked when visible accessibility content provides a strong Shorts signal (for example a Shorts URL, hashtag or identifiable Shorts player metadata).
-2. An explicitly disallowed channel takes precedence over an allowed channel.
-3. Seeded Physics Wallah ecosystem channels are allowlisted, including JEE Wallah, NEET Wallah, PW Foundation, PW Skills and regional/exam-specific PW channels.
-4. Seeded gaming channels are disallowed. Users can add channel names in Settings.
-5. Clear entertainment cues in visible titles are blocked unless educational cues are also present.
-6. Unknown or ambiguous titles are not guessed to be entertainment.
+The in-app Study Browser is a focused YouTube study-video surface, not a replacement for Chrome. Chrome or another normal browser remains the user's general-purpose browser. Vigil's browser exposes approved study destinations and supports direct YouTube video links.
 
-## Matching and limitations
-- The Accessibility service inspects accessible text, content descriptions and scroll/content-change events inside the YouTube package.
-- The same visible-text policy is evaluated on feeds and search results.
-- Channel matching requires the channel name to be exposed in accessible text. It is a name-based heuristic, not a verified YouTube channel-ID lookup.
-- If a blocked title is present, the current blocker may cover the entire screen. Vigil cannot reliably remove individual cards from YouTube's private interface.
-- Content can appear before the Accessibility service receives the corresponding event. This is not guaranteed pre-render filtering.
-- YouTube UI changes, hidden labels, language differences and ambiguous titles can cause misses or false positives.
-- The whole-app Tier 3 restriction remains the fallback if selective checks are bypassed or inaccessible.
+## Browser policy
+
+- Built-in study domains are available in the site selector.
+- Users may add or remove custom approved domains.
+- The browser URL/navigation is checked against the site policy.
+- Direct YouTube watch links are supported.
+- Shorts paths and obvious non-study/entertainment content are targeted by URL and visible-text heuristics.
+- The browser can show a loading state while a page is being requested; the actual video page is the content area.
+
+## YouTube content classification
+
+The Accessibility service and browser page script use visible URL, title, labels and accessible text when available:
+- Recognized Shorts surfaces are targeted for blocking/removal.
+- Explicitly disallowed channel cues take precedence over allowlisted channels.
+- Seeded Physics Wallah ecosystem channels are allowlisted, including JEE Wallah, NEET Wallah, PW Foundation, PW Skills and regional/exam-specific channels.
+- Seeded gaming/entertainment channel cues are disallowed; user-configured channel names may extend the policy.
+- Educational title cues are used to identify likely study videos.
+- Strong entertainment/game cues are used to reject likely distractions.
+- Unknown or ambiguous titles are not guaranteed to be classified correctly.
+
+## Important limitations
+
+This is best-effort UI filtering, not a network-level content filter or a verified semantic classifier:
+- YouTube's internal interface changes frequently.
+- Page scripts and Android Accessibility may see different content.
+- Channel matching is name/text-based, not verified channel-ID matching.
+- A video card may render before an accessibility event is received.
+- The app cannot guarantee removal of every Shorts entry or non-educational recommendation.
+- Some legitimate lessons may be hidden if their titles lack recognizable educational cues.
+- PiP, autoplay and playback behaviour depend on YouTube and Android versions.
+- Keep the Tier 3 YouTube app restriction as the separate whole-app fallback; browser filtering does not replace it.
 
 ## Privacy
-The filter reads accessible on-screen text for a local blocking decision. Raw YouTube page text is not added to the usage database or sent to an AI provider.
+
+Visible text is used locally for policy decisions. Raw YouTube page text is not intended to be saved in the usage database or included in AI prompts. Aggregated app/site session information follows the app's separate usage-reporting policy.
