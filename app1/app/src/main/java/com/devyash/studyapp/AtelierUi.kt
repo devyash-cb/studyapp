@@ -2375,13 +2375,10 @@ private fun ControlsScreen(
 private fun VigilAppIcon(packageName: String, label: String) {
     val c = LocalAtelier.current
     val context = LocalContext.current
-    val icon = remember(packageName) {
-        runCatching {
-            context.packageManager.getApplicationIcon(packageName).toBitmap(52, 52).asImageBitmap()
-        }.getOrNull()
-    }
+    var icon by remember(packageName) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(packageName) { icon = withContext(Dispatchers.IO) { AppIconCache.load(context, packageName) } }
     if (icon != null) {
-        Image(bitmap = icon, contentDescription = "\${label} app icon", modifier = Modifier.size(31.dp))
+        Image(bitmap = icon!!.asImageBitmap(), contentDescription = "\${label} app icon", modifier = Modifier.size(31.dp))
     } else {
         Box(Modifier.size(31.dp).clip(RoundedCornerShape(9.dp)).background(c.surface), contentAlignment = Alignment.Center) {
             AText(label.take(1).uppercase(), size = 12, color = c.accent, weight = FontWeight.Bold)
