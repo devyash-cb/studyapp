@@ -736,7 +736,6 @@ private fun TodayTimerCard(activity: MainActivity) {
     val chapters=remember(catalogReady,pickerRevision,refreshRevision) { StudyPlanningStore.chapters(activity) }
     val topics=remember(catalogReady,pickerRevision,refreshRevision) { StudyTopicStore.all(activity) }
     val chapter=chapters.firstOrNull { it.id==pickerChapter }
-    val chapter=chapters.firstOrNull { it.id==pickerChapter }
     val filteredTasks=pending.filter { task ->
         (pickerSubject=="All"||task.subject==pickerSubject) &&
         (pickerChapter=="All"||task.chapterId==pickerChapter||(task.chapterId.isNullOrBlank()&&task.chapter==chapter?.chapter)) &&
