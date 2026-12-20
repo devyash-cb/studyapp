@@ -475,14 +475,6 @@ private fun VigilPageHero(page: String, activity: MainActivity) {
             Spacer(Modifier.height(3.dp))
             AText(subtitle, size = 11, color = c.muted)
         }
-        if (page == "Dashboard") {
-            Spacer(Modifier.height(11.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-                VigilMetricPill("EFFICIENCY", "100%", Modifier.weight(1f))
-                VigilMetricPill("TOTAL TODAY", formatDuration(UsageTracker.todayAppDuration(activity)), Modifier.weight(1f))
-                VigilMetricPill("FOCUS SCORE", "100", Modifier.weight(1f))
-            }
-        }
     }
 }
 
