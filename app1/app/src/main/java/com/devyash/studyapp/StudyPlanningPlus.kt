@@ -178,7 +178,7 @@ object StudyTopicStore {
                 val topic=linked.firstOrNull { it.id==task.topicId } ?: linked.firstOrNull { it.title.equals(task.chapter,true) }
                 if(topic!=null)setStatus(c,topic.id,if(linked.size==1)"Mastered" else topic.status,true)
             }
-            "practice","revision","question_practice","short_notes","notes" -> {
+            "practice","revision","question_practice" -> {
                 val topic=linked.firstOrNull { it.id==task.topicId }
                 if(topic!=null)setStatus(c,topic.id,"Mastered")
                 val latest=all(c).filter { it.chapterId==chapter.id }
