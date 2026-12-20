@@ -241,6 +241,14 @@ object StudyTopicStore {
         }
         save(c,updated)
     }
+    fun previewCoachProgressJson(raw:String):Int {
+        val root=JSONObject(raw)
+        require(root.optString("schema")=="vigil.syllabus-progress.v1") { "Unsupported syllabus progress schema." }
+        val chapters=root.optJSONArray("chapters")?:JSONArray()
+        val topics=root.optJSONArray("topics")?:JSONArray()
+        require(chapters.length()<=300 && topics.length()<=5000) { "Progress update is too large." }
+        return chapters.length()+topics.length()
+    }
     fun applyCoachProgressJson(c:Context,raw:String):Int {
         val root=JSONObject(raw)
         require(root.optString("schema")=="vigil.syllabus-progress.v1") { "Unsupported syllabus progress schema." }
@@ -329,7 +337,10 @@ object StudyTopicStore {
     fun exportJson(c:Context):String = JSONArray().also { a ->
         all(c).forEach { t -> a.put(JSONObject().put("id",t.id).put("chapterId",t.chapterId)
             .put("subject",t.subject).put("chapter",t.chapter).put("title",t.title)
-            .put("status",t.status).put("note",t.note).put("lectureDone",t.lectureDone)) }
+            .put("status",t.status).put("note",t.note).put("lectureDone",t.lectureDone)
+            .put("lectureStatus",t.lectureStatus).put("notesStatus",t.notesStatus).put("practiceStatus",t.practiceStatus)
+            .put("chapterTestStatus",t.chapterTestStatus).put("revisionStatus",t.revisionStatus).put("masteryStatus",t.masteryStatus)
+            .put("backlogParts",JSONArray(t.backlogParts.toList()))) }
     }.toString()
     fun importJson(c:Context,raw:String) {
         val a=JSONArray(raw)
