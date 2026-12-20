@@ -56,10 +56,17 @@ object FocusTimerStore {
         .put("pomoBreak",c.pomoBreak).put("pomoCycles",c.pomoCycles).put("deepMins",c.deepMins)
         .put("oneGoStyle",c.oneGoStyle).put("breakCapAllowed",c.breakCapAllowed)
         .put("breakCapBreakMins",c.breakCapBreakMins).put("breakCapTargetMins",c.breakCapTargetMins)
-    private fun readPhases(a:JSONArray):List<FocusPhaseLog>=(0 until a.length()).mapNotNull{i->
-        a.optJSONObject(i)?.let{o->FocusPhaseLog(o.optString("kind"),o.optString("label"),
-            o.optLong("durationSec").coerceAtLeast(0),o.optLong("endedAt"))}
-    }
+    private fun readPhases(a: JSONArray): List<FocusPhaseLog> =
+        (0 until a.length()).mapNotNull { index ->
+            a.optJSONObject(index)?.let { item ->
+                FocusPhaseLog(
+                    item.optString("kind"),
+                    item.optString("label"),
+                    item.optLong("durationSec").coerceAtLeast(0L),
+                    item.optLong("endedAt")
+                )
+            }
+        }
     private fun readStrings(a:JSONArray)=(0 until a.length()).mapNotNull{a.optString(it).takeIf{v->v.isNotBlank()}}.distinct()
     private fun stringsJson(items:List<String>)=JSONArray().also{a->items.forEach{a.put(it)}}
     private fun phasesJson(items:List<FocusPhaseLog>)=JSONArray().also{a->items.forEach{a.put(
