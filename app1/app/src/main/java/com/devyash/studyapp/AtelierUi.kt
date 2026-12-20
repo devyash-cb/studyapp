@@ -371,8 +371,8 @@ fun VigilAtelierApp(
                     "Focus" -> FocusScreen(activity)
                     "Reports" -> ReportsScreen(activity)
                     "AI Studio" -> AiCoachScreen(activity)
-                    "Study Setup" -> StudyPlanningPlusScreen(activity)
-                    "Study Intelligence" -> StudyIntelligenceScreen(activity)
+                    "Study Setup" -> StudyPlanningPlusScreen(activity, revision)
+                    "Study Intelligence" -> StudyIntelligenceScreen(activity, revision)
                     "Shield" -> ControlsScreen(
                         activity,
                         onDate = { dateDialog = true },
@@ -2801,6 +2801,7 @@ private fun ThemeOption(name: String, key: String, selected: Boolean, modifier: 
 @Composable
 private fun AiCoachScreen(activity: MainActivity) {
     val c=LocalAtelier.current
+    val refreshRevision = LocalAtelierRevision.current
     var tab by remember { mutableStateOf("Coach") }
     var request by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
