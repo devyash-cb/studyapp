@@ -85,7 +85,8 @@ object AiFeaturePrompts {
             AiSuiteFeature.WEEKLY_COACH -> "Review the last seven days and suggest realistic next-week changes without punitive language."
         }
         val contract = "If proposing tasks, return ONLY raw JSON: {\"version\":1,\"tasks\":[{\"title\":\"...\",\"subject\":\"...\",\"chapter\":\"...\",\"category\":\"question_practice\",\"plannedDate\":\"YYYY-MM-DD\",\"plannedStartMinute\":540,\"plannedMinutes\":45,\"priority\":2,\"status\":\"pending\",\"notes\":\"\"}]}. No markdown fences. Tasks are drafts requiring user approval."
-        return "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nLOCAL CONTEXT:\n${AiContextBuilder.build(context, feature).toString(2)}"
+        val syllabus = runCatching { context.assets.open("jee-syllabus.md").bufferedReader().use { it.readText() } }.getOrDefault("")
+        return "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nLOCAL CONTEXT:\n${AiContextBuilder.build(context, feature).toString(2)}\n\nCANONICAL SYLLABUS (subject|class|chapter|topics):\n$syllabus"
     }
 }
 
