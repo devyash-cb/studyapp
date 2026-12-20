@@ -970,6 +970,8 @@ private fun FocusTimerOverlayHost(activity:MainActivity) {
         while(true) {
             delay(700L)
             val next=FocusTimerStore.snapshot(activity)
+            if(!timer.overtimeNotified&&next.overtimeNotified)activity.showNotice("Pomodoro target reached. Overtime is running until you take a break.")
+            if(!timer.breakEndNotified&&next.breakEndNotified)activity.showNotice("Break countdown finished. Resume study when ready.")
             if(next!=timer)timer=next
         }
     }
