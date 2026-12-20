@@ -1426,6 +1426,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     var addChapterOpen by remember { mutableStateOf(false) }
     var aiJsonOpen by remember { mutableStateOf(false) }
     var aiJson by remember { mutableStateOf("") }
+    var aiPreviewCount by remember { mutableIntStateOf(-1) }
     var deleteChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
     var deleteTopic by remember { mutableStateOf<StudyTopic?>(null) }
     fun createTaskFor(ch:SyllabusChapter,tp:String="All") {
@@ -1451,12 +1452,15 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     AtelierButton("AI progress JSON",modifier=Modifier.fillMaxWidth(),compact=true,onClick={aiJsonOpen=true})
     if(aiJsonOpen) AtelierDialog("Apply AI syllabus update",onDismiss={aiJsonOpen=false}) {
         AText("Paste structured progress JSON from AI Coach. Matching chapters and topics are updated; missing ones are added.",size=10,color=c.muted)
-        AtelierField(aiJson,{aiJson=it},"Syllabus progress JSON",singleLine=false)
+        AtelierField(aiJson,{aiJson=it;aiPreviewCount=-1},"Syllabus progress JSON",singleLine=false)
         AText("Schema: vigil.syllabus-progress.v1 · Values: not_started, done, backlog.",size=9,color=c.muted)
-        AtelierButton("Validate and apply",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
-            runCatching{StudyTopicStore.applyCoachProgressJson(activity,aiJson)}
-                .onSuccess{count->aiJson="";aiJsonOpen=false;revision++;activity.refreshUi();activity.showNotice("$count syllabus entries updated.")}
-                .onFailure{error=it.message?:"Invalid syllabus JSON."}
+        if(aiPreviewCount>=0) AText("Validated preview: $aiPreviewCount chapter/topic updates. Nothing has changed yet.",size=10,color=c.sage)
+        AtelierButton(if(aiPreviewCount>=0)"Apply approved update" else "Preview and validate",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
+            if(aiPreviewCount<0) runCatching{StudyTopicStore.previewCoachProgressJson(aiJson)}
+                .onSuccess{aiPreviewCount=it;error=""}.onFailure{error=it.message?:"Invalid syllabus JSON."}
+            else runCatching{StudyTopicStore.applyCoachProgressJson(activity,aiJson)}
+                .onSuccess{count->aiJson="";aiPreviewCount=-1;aiJsonOpen=false;revision++;activity.refreshUi();activity.showNotice("$count syllabus entries updated.")}
+                .onFailure{error=it.message?:"Could not apply syllabus JSON."}
         })
     }
     AtelierButton(if(addChapterOpen) "Close custom chapter form" else "＋ Add custom chapter",
@@ -2699,10 +2703,10 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
         AText("SUBJECT",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
             listOf("Physics","Chemistry","Maths","General").forEach { value ->
-                AtelierButton(value,compact=true,accent=subject==value,onClick={subject=value;selectedChapterId="";selectedTopicId=""})
+                AtelierButton(value,compact=true,accent=subject==value,onClick={subject=value;selectedChapterId="";selectedTopicId="";chapter="General"})
             }
         }
-        AtelierField(subject,{subject=it;selectedChapterId="";selectedTopicId=""},"Custom subject (optional)")
+        AtelierField(subject,{subject=it;selectedChapterId="";selectedTopicId="";chapter="General"},"Custom subject (optional)")
         AText("CHAPTER",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
         if(syllabusChapters.isEmpty()) AText("Choose a subject to load its chapters.",size=9,color=c.muted)
         AtelierButton(chosenChapter?.chapter ?: "Choose chapter",modifier=Modifier.fillMaxWidth(),compact=true,onClick={chapterPickerOpen=true})
