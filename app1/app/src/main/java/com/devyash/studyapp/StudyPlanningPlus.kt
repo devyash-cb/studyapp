@@ -240,6 +240,13 @@ object StudyTopicStore {
             }
         }
         save(c,updated)
+        val changed=updated.firstOrNull{it.id==id}
+        if(part=="mastery" && changed!=null) {
+            val chapterTopics=updated.filter{it.chapterId==changed.chapterId}
+            if(status=="done") StudyPlanningStore.setChapterStatus(c,changed.chapterId,"Mastered")
+            else if(StudyPlanningStore.chapters(c).firstOrNull{it.id==changed.chapterId}?.status=="Mastered")
+                StudyPlanningStore.setChapterStatus(c,changed.chapterId,"Learning")
+        }
     }
     fun previewCoachProgressJson(raw:String):Int {
         val root=JSONObject(raw)
