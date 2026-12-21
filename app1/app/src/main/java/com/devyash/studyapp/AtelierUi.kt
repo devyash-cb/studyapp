@@ -2228,7 +2228,7 @@ private fun ReportsScreen(activity: MainActivity) {
         "Performance" -> {
             var period by remember { mutableStateOf("Daily") }
             var offset by remember { mutableIntStateOf(0) }
-            val anchor=Calendar.getInstance()
+            val anchor=Calendar.getInstance().apply { time=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).parse(StudyPlanningStore.today(activity))?:time }
             when(period) { "Daily"->anchor.add(Calendar.DAY_OF_YEAR,offset); "Weekly"->anchor.add(Calendar.DAY_OF_YEAR,offset*7); else->anchor.add(Calendar.MONTH,offset) }
             val startCal=(anchor.clone() as Calendar).apply {
                 when(period) {
