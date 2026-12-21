@@ -1744,6 +1744,7 @@ private fun PlannerTasksPanel(
     val today = StudyPlanningStore.today(activity)
     var exportChoice by remember { mutableStateOf(false) }
     var horizon by remember { mutableStateOf("Today") }
+    var pendingStartTask by remember { mutableStateOf<StudyTask?>(null) }
     val visibleTasks = when (horizon) {
         "Past" -> tasks.filter { it.plannedDate.isNotBlank() && it.plannedDate < today }
         "Future" -> tasks.filter { it.plannedDate.isNotBlank() && it.plannedDate > today }
@@ -1806,9 +1807,21 @@ private fun PlannerTasksPanel(
                         activity.showNotice("Past task history is read-only. Move unfinished work to Today first.")
                     } else {
                         val next = when (task.status) { "pending" -> "in_progress"; "in_progress" -> "completed"; else -> "pending" }
-                        activity.updateTask(task.copy(status = next,
-                            completedAt = if (next == "completed") System.currentTimeMillis() else null))
-                        if (next == "completed") StudyTopicStore.applyTaskCompletion(activity, task)
+                        if(next=="in_progress") {
+                            val activeTask=PlannerStore.all(activity).firstOrNull{it.status=="in_progress"&&it.id!=task.id}
+                            if(activeTask!=null) pendingStartTask=task
+                            else {
+                                FocusTimerStore.bindTask(activity,task.id)
+                                activity.updateTask(task.copy(status="in_progress",completedAt=null))
+                            }
+                        } else {
+                            if(next=="completed" && FocusTimerStore.snapshot(activity).let{it.active&&it.boundTaskId==task.id}) {
+                                FocusTimerStore.finish(activity,"finish")
+                            } else activity.updateTask(task.copy(status=next,
+                                completedAt=if(next=="completed")System.currentTimeMillis() else null))
+                            if(next=="completed")StudyTopicStore.applyTaskCompletion(activity,task)
+                            if(next=="pending"&&FocusTimerStore.snapshot(activity).boundTaskId==task.id)FocusTimerStore.bindTask(activity,null)
+                        }
                     }
                 }, onMarks = { if (horizon == "Past") activity.showNotice("Past tasks are read-only.") else onMarks(task) }, onDelete = {
                     if (horizon == "Past") activity.showNotice("Past tasks cannot be deleted.")
@@ -1828,6 +1841,34 @@ private fun PlannerTasksPanel(
     }
     BacklogHub(activity)
 
+    pendingStartTask?.let { requested ->
+        val current=PlannerStore.all(activity).firstOrNull{it.status=="in_progress"&&it.id!=requested.id}
+        if(current!=null) AtelierDialog("A task is already started",onDismiss={pendingStartTask=null}) {
+            AText("${current.title} is still marked in progress. Finish it or stop it before starting another task.",size=11,color=c.ink2)
+            AtelierButton("Finish it",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
+                val timer=FocusTimerStore.snapshot(activity)
+                if(timer.active&&timer.boundTaskId==current.id)FocusTimerStore.finish(activity,"finish")
+                else activity.updateTask(current.copy(status="completed",completedAt=System.currentTimeMillis()))
+                StudyTopicStore.applyTaskCompletion(activity,current)
+                FocusTimerStore.bindTask(activity,null)
+                FocusTimerStore.bindTask(activity,requested.id)
+                activity.updateTask(requested.copy(status="in_progress",completedAt=null))
+                pendingStartTask=null
+            })
+            AtelierButton("Stop that",modifier=Modifier.fillMaxWidth(),compact=true,onClick={
+                val timer=FocusTimerStore.snapshot(activity)
+                if(timer.active&&timer.boundTaskId==current.id)FocusTimerStore.stop(activity)
+                activity.updateTask(current.copy(status="pending",completedAt=null))
+                FocusTimerStore.bindTask(activity,requested.id)
+                activity.updateTask(requested.copy(status="in_progress",completedAt=null))
+                pendingStartTask=null
+            })
+        } else {
+            FocusTimerStore.bindTask(activity,requested.id)
+            activity.updateTask(requested.copy(status="in_progress",completedAt=null))
+            pendingStartTask=null
+        }
+    }
     if (exportChoice) AtelierDialog("Planner data", onDismiss = { exportChoice = false }) {
         AText("Choose what to do with your planner backup.", size = 11, color = c.muted)
         Spacer(Modifier.height(8.dp))
