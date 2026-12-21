@@ -137,3 +137,11 @@ The app is local-first. A provider receives data only after a user explicitly re
 - Test Accessibility gating, browser-domain capture, notification delivery and app icon cache on real devices.
 - Validate each provider endpoint with terms that permit the app and its audience. Never bypass age restrictions using another person's account.
 - A successful Actions build proves compilation/package creation only, not runtime behaviour.
+
+
+## UI refresh — planner, sessions and controls
+
+- The Planner chapter library uses a larger, scrollable expanded panel. Chapter actions are grouped in a compact action row; each topic is presented as its own card with a clear overall status, three-column study-component controls and a dedicated create-task action. Component states remain Not started → Done → Backlog → Not started.
+- Recorded sessions use a readable card hierarchy: session name and date, duration and mode, subject/chapter, optional topic/specification, and a full-width **Edit session details** action. Editing continues to update the existing local session record.
+- Controls/Settings is organised into five focused sections: **General** (profile, focus lock and friction gate), **Schedule** (protected windows, coaching and day boundary), **Notifications**, **AI & Content** (High/Low providers and YouTube channel rules), and **Backup** (settings and planner JSON import/export). Existing local storage and approval flows are unchanged.
+- These are layout and navigation improvements; they do not add new permissions, background tracking, network upload or automatic AI requests.
