@@ -25,7 +25,7 @@ data class FocusSessionRecord(
     val breakMinutes:Int,val plannedBreakMinutes:Int,val unexpectedMinutes:Int,
     val extendedShieldLock:Boolean,val endedReason:String,val focusScore:Int,val efficiency:Int,
     val phases:List<FocusPhaseLog>,val appsUsedDuringSession:List<String> = emptyList(),
-    val displayName:String=taskTitle,val specification:String=""
+    val displayName:String=taskTitle,val specification:String="",val taskIds:List<String> = listOfNotNull(taskId)
 )
 data class FocusTimerState(
     val active:Boolean=false,val paused:Boolean=false,val fullscreen:Boolean=false,val mode:String="pomodoro",
@@ -227,7 +227,7 @@ object FocusTimerStore {
         val record=FocusSessionRecord(UUID.randomUUID().toString(),today(),System.currentTimeMillis(),s.mode,
             task?.id,task?.title?:"Free Focus Session",task?.subject?:"General",task?.chapter?:"General",StudyTopicStore.all(context).firstOrNull{it.id==task?.topicId}?.title?: "General",
             if(abandoned)0 else studyMins,s.totalStudySec,est,breakMins,planned,unexpected,
-            s.extendedShieldLock,reason,score,efficiency,s.phaseLogs,s.sessionAppsUsed,defaultName,"")
+            s.extendedShieldLock,reason,score,efficiency,s.phaseLogs,s.sessionAppsUsed,defaultName,"",listOfNotNull(task?.id))
         val arr=JSONArray(p(context).getString(SESSIONS,"[]"))
         arr.put(sessionJson(record))
         val keep=JSONArray();for(i in max(0,arr.length()-119) until arr.length())keep.put(arr.get(i))
@@ -253,14 +253,15 @@ object FocusTimerStore {
         .put("estimatedMinutes",r.estimatedMinutes).put("breakMinutes",r.breakMinutes).put("plannedBreakMinutes",r.plannedBreakMinutes)
         .put("unexpectedMinutes",r.unexpectedMinutes).put("extendedShieldLock",r.extendedShieldLock).put("endedReason",r.endedReason)
         .put("focusScore",r.focusScore).put("efficiency",r.efficiency).put("phases",phasesJson(r.phases)).put("appsUsedDuringSession",stringsJson(r.appsUsedDuringSession))
-        .put("displayName",r.displayName).put("specification",r.specification)
+        .put("displayName",r.displayName).put("specification",r.specification).put("taskIds",stringsJson(r.taskIds))
     private fun parseSession(o:JSONObject)=FocusSessionRecord(o.optString("id"),o.optString("date"),o.optLong("endedAt"),
         o.optString("mode"),o.optString("taskId").takeIf{it.isNotBlank()&&it!="null"},o.optString("taskTitle"),
         o.optString("subject"),o.optString("chapter"),o.optString("topic"),o.optInt("studyMinutes"),
         o.optLong("rawStudySeconds"),o.optInt("estimatedMinutes"),o.optInt("breakMinutes"),o.optInt("plannedBreakMinutes"),
         o.optInt("unexpectedMinutes"),o.optBoolean("extendedShieldLock"),o.optString("endedReason"),o.optInt("focusScore"),
         o.optInt("efficiency"),readPhases(o.optJSONArray("phases")?:JSONArray()),readStrings(o.optJSONArray("appsUsedDuringSession")?:JSONArray()),
-        o.optString("displayName",o.optString("taskTitle")),o.optString("specification"))
+        o.optString("displayName",o.optString("taskTitle")),o.optString("specification"),
+        readStrings(o.optJSONArray("taskIds")?:JSONArray()).ifEmpty { listOfNotNull(o.optString("taskId").takeIf{it.isNotBlank()&&it!="null"}) })
     fun recentSessions(context:Context,limit:Int=20):List<FocusSessionRecord> = runCatching {
         val a=JSONArray(p(context).getString(SESSIONS,"[]"))
         (0 until a.length()).mapNotNull{a.optJSONObject(it)?.let(::parseSession)}.sortedByDescending{it.endedAt}.take(limit)
@@ -275,6 +276,22 @@ object FocusTimerStore {
         p(context).edit().putString(SESSIONS,array.toString()).apply()
         return true
     }
+    fun updateSessionTaskBindings(context:Context,id:String,taskIds:List<String>):Boolean {
+        val valid=PlannerStore.all(context).filter{it.id in taskIds}.map{it.id}.distinct()
+        val sessions=recentSessions(context,500)
+        val target=sessions.firstOrNull{it.id==id}?:return false
+        val primary=valid.firstOrNull()?.let{taskId->PlannerStore.all(context).firstOrNull{it.id==taskId}}
+        val updated=target.copy(taskIds=valid,taskId=valid.firstOrNull(),
+            taskTitle=primary?.title?:target.taskTitle,subject=primary?.subject?:target.subject,
+            chapter=primary?.chapter?:target.chapter,
+            topic=primary?.let{t->StudyTopicStore.all(context).firstOrNull{it.id==t.topicId}?.title}?:target.topic)
+        val array=JSONArray()
+        sessions.map{if(it.id==id)updated else it}.sortedBy{it.endedAt}.forEach{array.put(sessionJson(it))}
+        p(context).edit().putString(SESSIONS,array.toString()).apply()
+        return true
+    }
+    fun sessionsForTask(context:Context,taskId:String):List<FocusSessionRecord> =
+        recentSessions(context,500).filter{taskId in it.taskIds || it.taskId==taskId}
     fun todaySessions(context:Context)=recentSessions(context,200).filter{it.date==today()}
     fun mode(context:Context)=snapshot(context).mode
     fun sessions(context:Context)=recentSessions(context,500).count{it.endedReason=="record"||it.endedReason=="finish"}
