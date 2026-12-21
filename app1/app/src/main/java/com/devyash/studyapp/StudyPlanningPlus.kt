@@ -237,7 +237,7 @@ object StudyTopicStore {
             notesStatus=if(rank>=2)"done" else "not_started",
             practiceStatus=if(rank>=3)"done" else "not_started",
             revisionStatus=if(rank>=4)"done" else "not_started",
-            backlogParts=backlog
+            masteryStatus="not_started",backlogParts=backlog
         )
         save(c,all(c).map{if(it.id==id)updated else it})
     }
@@ -254,7 +254,7 @@ object StudyTopicStore {
     fun chapterStage(c:Context,chapterId:String):String {
         val items=all(c).filter{it.chapterId==chapterId}
         if(items.isEmpty())return "Not started"
-        if(items.all{it.masteryStatus=="done"})return "Mastery completed"
+        if(items.all{it.masteryStatus=="done"||it.status=="Mastered"})return "Mastery completed"
         val rank=items.minOf{t->when(stage(c,t)){"Backlog"->-1;"Not started"->0;"Lecture completed"->1;"Notes completed"->2;"Practice completed"->3;"Revision done"->4;else->0}}
         return when(rank){-1->"Backlog";0->"Not started";1->"Lecture completed";2->"Notes completed";3->"Practice completed";else->"Revision completed"}
     }
