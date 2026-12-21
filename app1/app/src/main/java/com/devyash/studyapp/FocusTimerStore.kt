@@ -34,7 +34,7 @@ data class FocusTimerState(
     val phaseTargetSec:Long=1500L,val totalStudySec:Long=0L,val totalBreakSec:Long=0L,
     val plannedBreakSec:Long=0L,val totalUnexpectedSec:Long=0L,val breaksUsed:Int=0,
     val overtimeNotified:Boolean=false,val breakEndNotified:Boolean=false,
-    val lastTickWallMs:Long=0L,val config:FocusTimerConfig=FocusTimerConfig(),
+    val lastTickWallMs:Long=0L,val pausedAtWallMs:Long=0L,val config:FocusTimerConfig=FocusTimerConfig(),
     val phaseLogs:List<FocusPhaseLog> = emptyList(),val sessionAppsUsed:List<String> = emptyList()
 )
 
@@ -84,7 +84,7 @@ object FocusTimerStore {
             totalStudySec=o.optLong("totalStudySec").coerceIn(0,MAX_SEC),totalBreakSec=o.optLong("totalBreakSec").coerceIn(0,MAX_SEC),
             plannedBreakSec=o.optLong("plannedBreakSec").coerceIn(0,MAX_SEC),totalUnexpectedSec=o.optLong("totalUnexpectedSec").coerceIn(0,MAX_SEC),
             breaksUsed=o.optInt("breaksUsed").coerceAtLeast(0),overtimeNotified=o.optBoolean("overtimeNotified"),
-            breakEndNotified=o.optBoolean("breakEndNotified"),lastTickWallMs=o.optLong("lastTickWallMs"),
+            breakEndNotified=o.optBoolean("breakEndNotified"),lastTickWallMs=o.optLong("lastTickWallMs"),pausedAtWallMs=o.optLong("pausedAtWallMs"),
             config=cfg,phaseLogs=readPhases(o.optJSONArray("phaseLogs")?:JSONArray()),sessionAppsUsed=readStrings(o.optJSONArray("sessionAppsUsed")?:JSONArray())
         )
     }
@@ -96,7 +96,7 @@ object FocusTimerStore {
             .put("totalStudySec",s.totalStudySec).put("totalBreakSec",s.totalBreakSec)
             .put("plannedBreakSec",s.plannedBreakSec).put("totalUnexpectedSec",s.totalUnexpectedSec)
             .put("breaksUsed",s.breaksUsed).put("overtimeNotified",s.overtimeNotified)
-            .put("breakEndNotified",s.breakEndNotified).put("lastTickWallMs",s.lastTickWallMs)
+            .put("breakEndNotified",s.breakEndNotified).put("lastTickWallMs",s.lastTickWallMs).put("pausedAtWallMs",s.pausedAtWallMs)
             .put("config",configJson(s.config)).put("phaseLogs",phasesJson(s.phaseLogs)).put("sessionAppsUsed",stringsJson(s.sessionAppsUsed)).toString()).apply()
     }
     private fun appendPhase(s:FocusTimerState,kind:String=s.phase,label:String?=null):FocusTimerState {
@@ -161,19 +161,19 @@ object FocusTimerStore {
             s=s.copy(active=true,paused=false,fullscreen=true,phase="break",phaseIndex=1,phaseElapsedSec=0,
                 phaseTargetSec=(if(phase=="long_break")p(context).getInt("legacy_long_minutes",15) else s.config.pomoBreak)*60L,
                 totalStudySec=0,totalBreakSec=0,plannedBreakSec=0,totalUnexpectedSec=0,breaksUsed=1,
-                lastTickWallMs=System.currentTimeMillis(),phaseLogs=emptyList(),sessionAppsUsed=emptyList())
+                lastTickWallMs=System.currentTimeMillis(),phaseLogs=listOf(FocusPhaseLog("started","Started timer",0,System.currentTimeMillis())),sessionAppsUsed=emptyList())
             save(context,s);return s
         }
         s=s.copy(active=true,paused=false,fullscreen=true,phase="study",phaseIndex=1,phaseElapsedSec=0,
             phaseTargetSec=targetFor(s,context),totalStudySec=0,totalBreakSec=0,plannedBreakSec=0,
             totalUnexpectedSec=0,breaksUsed=0,overtimeNotified=false,breakEndNotified=false,
-            lastTickWallMs=System.currentTimeMillis(),phaseLogs=emptyList())
+            lastTickWallMs=System.currentTimeMillis(),phaseLogs=listOf(FocusPhaseLog("started","Started timer",0,System.currentTimeMillis())))
         save(context,s);StudyEventLedger.record(context,"timer_session_started",JSONObject().put("mode",s.mode)
             .put("boundTaskId",s.boundTaskId?:JSONObject.NULL).put("extendedShieldLock",s.extendedShieldLock))
         return s
     }
-    fun pause(context:Context):FocusTimerState {val s=snapshot(context);if(!s.active)return s;return s.copy(paused=true,lastTickWallMs=0).also{save(context,it);StudyEventLedger.record(context,"timer_paused",JSONObject().put("phase",it.phase))}}
-    fun resume(context:Context):FocusTimerState {val s=parseState(context);if(!s.active)return s;return s.copy(paused=false,lastTickWallMs=System.currentTimeMillis()).also{save(context,it);StudyEventLedger.record(context,"timer_resumed",JSONObject().put("phase",it.phase))}}
+    fun pause(context:Context):FocusTimerState {val s=snapshot(context);if(!s.active)return s;return s.copy(paused=true,lastTickWallMs=0,pausedAtWallMs=System.currentTimeMillis()).also{save(context,it);StudyEventLedger.record(context,"timer_paused",JSONObject().put("phase",it.phase))}}
+    fun resume(context:Context):FocusTimerState {val s=parseState(context);if(!s.active)return s;val now=System.currentTimeMillis();val paused=((now-s.pausedAtWallMs)/1000L).coerceAtLeast(0);return s.copy(paused=false,lastTickWallMs=now,pausedAtWallMs=0,phaseLogs=if(paused>0)s.phaseLogs+FocusPhaseLog("paused","Paused",paused,now) else s.phaseLogs).also{save(context,it);StudyEventLedger.record(context,"timer_resumed",JSONObject().put("phase",it.phase))}}
     fun takeBreak(context:Context):FocusTimerState {
         var s=snapshot(context);if(!s.active||s.phase=="break"||s.phase=="unexpected")return s
         if(s.mode=="breakcap"&&s.breaksUsed>=s.config.breakCapAllowed)return s
