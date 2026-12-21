@@ -145,3 +145,15 @@ The app is local-first. A provider receives data only after a user explicitly re
 - Recorded sessions use a readable card hierarchy: session name and date, duration and mode, subject/chapter, optional topic/specification, and a full-width **Edit session details** action. Editing continues to update the existing local session record.
 - Controls/Settings is organised into five focused sections: **General** (profile, focus lock and friction gate), **Schedule** (protected windows, coaching and day boundary), **Notifications**, **AI & Content** (High/Low providers and YouTube channel rules), and **Backup** (settings and planner JSON import/export). Existing local storage and approval flows are unchanged.
 - These are layout and navigation improvements; they do not add new permissions, background tracking, network upload or automatic AI requests.
+
+
+## Task, timer and recorded-session linking update
+
+- A task moved to **In progress** is bound to the focus timer. Only one planner task may be in progress at a time. Starting another task presents an in-app choice to **Finish it** or **Stop that** before the requested task starts.
+- Today's task cards show **Bound Sessions** and an Edit action. Session links are many-to-many: one task can link to several recorded sessions and one session can link to several tasks. Linking is metadata only; it does not mark a task complete.
+- Past tasks remain read-only. Today's tasks can be edited through the existing task editor; task completion remains an explicit user action.
+- Recorded Sessions are newest-first and provide separate **View** and **Edit** actions. View includes focus, break and unexpected-break totals, bound task details, and timestamped timer/phase/pause logs. Edit changes the session name/notes and multi-select task links.
+- A session finished without a bound task prompts the user to open the Recorded Sessions area and link it to tasks.
+- Reports include a **Performance** view with Daily, Weekly and Monthly ranges, previous-period navigation, task completion, focus time, break time and unexpected-break time. History is based on locally retained task and session records.
+- The Chapter Library displays an animated loading indicator while the syllabus catalog is prepared. Chapter cards show the actual topic count. The expanded view has compact topic-stage selectors: Not started, Lecture completed, Notes completed, Practice completed, Revision done and Backlog. The chapter stage is the least-complete stage across its topics; Mastery completed is shown when all topic mastery flags are complete. Chapter editing supports changing the chapter name/subject, adding/renaming/removing topics and deleting the chapter.
+- Session/task links, exact phase durations and timer log events are stored locally. Existing session records remain readable; legacy single-task links are migrated into the new task ID list on read.
