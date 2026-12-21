@@ -1625,8 +1625,9 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
         }
     }
     AtelierField(search,{search=it},"Search chapters or subjects")
-    if(visible.isEmpty())EmptyCard("No matching chapters","Change the filters or add a custom chapter.")
-    visible.forEachIndexed { index, item ->
+    if(!seedReady) { Row(Modifier.fillMaxWidth().padding(28.dp),horizontalArrangement=Arrangement.Center) { AText("Loading chapters…",size=11,color=c.muted) } }
+    else if(visible.isEmpty())EmptyCard("No matching chapters","Change the filters or add a custom chapter.")
+    if(seedReady) visible.forEachIndexed { index, item ->
         val items=topics.filter{it.chapterId==item.id}
         val mastered=items.count{it.status=="Mastered"}
         val fraction=if(items.isEmpty())0f else mastered.toFloat()/items.size
@@ -1643,7 +1644,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                 Column(Modifier.weight(1f)) {
                     AText(item.subject.uppercase()+" · CLASS "+if(item.classLevel==0)"—" else item.classLevel.toString(),size=8,color=c.accent,weight=FontWeight.Bold)
                     AText(item.chapter,size=12,color=c.ink,weight=FontWeight.SemiBold,maxLines=2)
-                    AText("$mastered/\${items.size} topics mastered",size=8,color=c.muted)
+                    AText("${items.size} topics · $mastered mastered",size=8,color=c.muted)
                 }
                 AtelierStamp(item.status,if(item.status=="Mastered")"sage" else "neutral")
                 AText(if(active?.id==item.id)"⌄" else "›",size=18,color=c.accent,modifier=Modifier.padding(start=6.dp))
