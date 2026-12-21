@@ -1942,10 +1942,13 @@ private fun PlannerTasksPanel(
                 activity.updateTask(requested.copy(status="in_progress",completedAt=null))
                 pendingStartTask=null
             })
-        } else {
-            FocusTimerStore.bindTask(activity,requested.id)
-            activity.updateTask(requested.copy(status="in_progress",completedAt=null))
-            pendingStartTask=null
+        } else AtelierDialog("Start task",onDismiss={pendingStartTask=null}) {
+            AText("No other task is currently marked in progress. Start this task now?",size=11,color=c.muted)
+            AtelierButton("Start task",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
+                FocusTimerStore.bindTask(activity,requested.id)
+                activity.updateTask(requested.copy(status="in_progress",completedAt=null))
+                pendingStartTask=null
+            })
         }
     }
     if (exportChoice) AtelierDialog("Planner data", onDismiss = { exportChoice = false }) {
@@ -2233,7 +2236,7 @@ private fun ReportsScreen(activity: MainActivity) {
             when(period) { "Daily"->anchor.add(Calendar.DAY_OF_YEAR,offset); "Weekly"->anchor.add(Calendar.DAY_OF_YEAR,offset*7); else->anchor.add(Calendar.MONTH,offset) }
             val startCal=(anchor.clone() as Calendar).apply {
                 when(period) {
-                    "Weekly"->{set(Calendar.DAY_OF_WEEK,Calendar.MONDAY);set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
+                    "Weekly"->{add(Calendar.DAY_OF_YEAR,-((get(Calendar.DAY_OF_WEEK)+5)%7));set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
                     "Monthly"->{set(Calendar.DAY_OF_MONTH,1);set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
                     else->{set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
                 }
