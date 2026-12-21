@@ -1372,7 +1372,7 @@ private fun RecordedSessionsCard(activity:MainActivity) {
             Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
                 AText(formatDuration(record.rawStudySeconds*1000L),size=12,color=c.accent,weight=FontWeight.Bold)
                 AText("Focus",size=9,color=c.muted)
-                AText("· "+formatDuration(record.breakMinutes*60_000L)+" break",size=9,color=c.ink2)
+                AText("· "+formatDuration(record.rawBreakSeconds*1000L)+" break",size=9,color=c.ink2)
             }
             AText(if(linked.isEmpty())"No bound tasks" else linked.joinToString(" · "){it.title},size=10,color=if(linked.isEmpty())c.ochre else c.ink2,maxLines=2)
             Spacer(Modifier.height(5.dp))
@@ -1387,8 +1387,8 @@ private fun RecordedSessionsCard(activity:MainActivity) {
             AText(record.displayName,size=16,color=c.ink,weight=FontWeight.SemiBold)
             AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(record.endedAt)),size=9,color=c.muted)
             SectionTitle("TIME SUMMARY")
-            listOf("Total focus time" to record.rawStudySeconds,"Total break time" to record.breakMinutes*60L,
-                "Unexpected break time" to record.unexpectedMinutes*60L).forEach{(label,seconds)->
+            listOf("Total focus time" to record.rawStudySeconds,"Total break time" to record.rawBreakSeconds,
+                "Unexpected break time" to record.rawUnexpectedSeconds).forEach{(label,seconds)->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                     AText(label,size=10,color=c.ink2);AText(formatDuration(seconds*1000L),size=10,color=c.accent,weight=FontWeight.Bold)
                 }
@@ -2244,8 +2244,8 @@ private fun ReportsScreen(activity: MainActivity) {
             val sessionRows=FocusTimerStore.recentSessions(activity,500).filter{it.date>=startDate&&it.date<endDate}
             val taskRows=tasks.filter{it.plannedDate>=startDate&&it.plannedDate<endDate}
             val focusSec=sessionRows.sumOf{it.rawStudySeconds}
-            val breakSec=sessionRows.sumOf{it.breakMinutes*60L}
-            val unexpectedSec=sessionRows.sumOf{it.unexpectedMinutes*60L}
+            val breakSec=sessionRows.sumOf{it.rawBreakSeconds}
+            val unexpectedSec=sessionRows.sumOf{it.rawUnexpectedSeconds}
             val done=taskRows.count{it.status=="completed"}
             val completion=if(taskRows.isEmpty())0 else done*100/taskRows.size
             SectionTitle("PERFORMANCE HISTORY","Compare your daily, weekly and monthly work, including earlier periods.")
