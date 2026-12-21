@@ -224,7 +224,7 @@ object StudyTopicStore {
     fun setStage(c:Context,id:String,stage:String) {
         val stages=listOf("Not started","Lecture completed","Notes completed","Practice completed","Revision done","Backlog")
         require(stage in stages)
-        val rank=stages.indexOf(stage)
+        val rank=if(stage=="Backlog") -1 else stages.indexOf(stage)
         val topic=all(c).firstOrNull{it.id==id}?:return
         val backlog=if(stage=="Backlog")topic.backlogParts+"stage" else topic.backlogParts-"stage"
         val updated=topic.copy(
