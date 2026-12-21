@@ -1065,7 +1065,7 @@ private fun TodayTimerCard(activity: MainActivity) {
     }
     sessionEdit?.let { record ->
         AtelierDialog("Name your recorded session",onDismiss={sessionEdit=null}) {
-            AText("This session was not linked to a planner task. Give it a useful name and add a short specification for AI Coach and Reports.",size=10,color=c.muted)
+            AText("This session is not bound to any task. Please link it from Recorded Sessions so your task reports stay accurate.",size=10,color=c.muted)
             Spacer(Modifier.height(8.dp))
             AtelierField(sessionTitle,{sessionTitle=it},"Recorded session name")
             Spacer(Modifier.height(7.dp))
@@ -1076,6 +1076,10 @@ private fun TodayTimerCard(activity: MainActivity) {
             AtelierButton("Save session details",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
                 FocusTimerStore.updateSessionDetails(activity,record.id,sessionTitle,sessionSpecification,sessionSubject,sessionChapter,sessionTopic)
                 sessionEdit=null;activity.refreshUi()
+            })
+            AtelierButton("Go to Recorded Sessions",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
+                sessionEdit=null
+                activity.navigateTo("Dashboard")
             })
             AtelierButton("Skip",modifier=Modifier.fillMaxWidth(),compact=true,onClick={sessionEdit=null})
         }
@@ -1400,8 +1404,14 @@ private fun RecordedSessionsCard(activity:MainActivity) {
             record.phases.forEach{phase->
                 Column(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                        AText(phase.label,size=10,color=c.ink,weight=FontWeight.SemiBold)
-                        AText(formatDuration(phase.durationSec*1000L),size=9,color=c.accent)
+                        AText(when(phase.kind) {
+                            "started" -> "Started timer"
+                            "paused" -> "Paused for "+formatDuration(phase.durationSec*1000L)
+                            "break" -> "Took a break of "+formatDuration(phase.durationSec*1000L)
+                            "unexpected" -> "Unexpected break · "+formatDuration(phase.durationSec*1000L)
+                            else -> "Studied for "+formatDuration(phase.durationSec*1000L)
+                        },size=10,color=c.ink,weight=FontWeight.SemiBold)
+                        if(phase.kind=="started") AText("Session started",size=9,color=c.accent)
                     }
                     AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(phase.endedAt)),size=8,color=c.muted)
                 }
