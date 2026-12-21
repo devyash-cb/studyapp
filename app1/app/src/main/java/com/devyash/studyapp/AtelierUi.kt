@@ -1779,6 +1779,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                     .onSuccess{editNewTopic="";revision++;activity.refreshUi()}
                     .onFailure{error=it.message?:"Could not add topic."}
             })
+            AtelierButton("Delete chapter",modifier=Modifier.fillMaxWidth(),compact=true,onClick={editingChapter=null;deleteChapter=target})
             AtelierButton("Save chapter",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
                 val w=editWeight.toDoubleOrNull()
                 runCatching{StudyPlanningStore.updateChapter(activity,target.id,editSubject,editChapterName,w,target.classLevel)}
