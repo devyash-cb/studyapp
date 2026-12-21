@@ -1354,18 +1354,26 @@ private fun RecordedSessionsCard(activity:MainActivity) {
         EmptyCard("No recorded sessions yet","Unbound sessions appear here after you finish and record them.")
     } else {
         sessions.take(12).forEach { record ->
-            AtelierCard(compact=true) {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        AText(record.displayName.ifBlank{"Recorded session"},size=11,color=c.ink,weight=FontWeight.SemiBold)
-                        AText(record.date+" · "+record.subject+" · "+record.chapter,size=9,color=c.muted)
-                        AText(formatDuration(record.studyMinutes*60_000L)+" · "+record.mode.replaceFirstChar{it.uppercase()},size=9,color=c.sage)
-                        if(record.specification.isNotBlank()) AText(record.specification,size=9,color=c.ink2,maxLines=2)
+            AtelierCard(compact = true) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(record.displayName.ifBlank { "Recorded session" }, size = 14, color = c.ink, weight = FontWeight.SemiBold)
+                            AText(record.date, size = 9, color = c.muted, family = Technical)
+                        }
+                        AtelierStamp(record.mode.replaceFirstChar { it.uppercase() }, "sage")
                     }
-                    AtelierButton("Edit",compact=true,onClick={
-                        editing=record;name=record.displayName;subject=record.subject.ifBlank{"General"}
-                        chapter=record.chapter.ifBlank{"General"};topic=record.topic.ifBlank{"General"}
-                        specification=record.specification
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AText(formatDuration(record.studyMinutes * 60_000L), size = 12, color = c.accent, weight = FontWeight.Bold)
+                        AText("· " + record.subject.ifBlank { "General" } + " · " + record.chapter.ifBlank { "General" }, size = 10, color = c.ink2, maxLines = 1)
+                    }
+                    if (record.topic.isNotBlank() && record.topic != "General") AText("Topic · " + record.topic, size = 9, color = c.muted)
+                    if (record.specification.isNotBlank()) AText(record.specification, size = 10, color = c.ink2, maxLines = 2)
+                    Spacer(Modifier.height(3.dp))
+                    AtelierButton("Edit session details", modifier = Modifier.fillMaxWidth(), compact = true, onClick = {
+                        editing = record; name = record.displayName; subject = record.subject.ifBlank { "General" }
+                        chapter = record.chapter.ifBlank { "General" }; topic = record.topic.ifBlank { "General" }
+                        specification = record.specification
                     })
                 }
             }
@@ -1596,61 +1604,64 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
         if(active?.id==item.id) {
             val activeTopics=topics.filter{it.chapterId==item.id}
             val doneCount=activeTopics.count{it.status=="Mastered"}
-            AtelierCard(
-                modifier=Modifier.heightIn(max=LocalConfiguration.current.screenHeightDp.dp*.68f)
-                    .verticalScroll(rememberScrollState()),
-                compact=true
-            ) {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        AText(item.chapter,size=14,color=c.ink,weight=FontWeight.SemiBold,family=Editorial)
-                        AText(item.subject+" · "+doneCount+"/"+activeTopics.size+" topics mastered",size=9,color=c.muted)
-                    }
-                    AtelierButton("Status",compact=true,onClick={StudyPlanningStore.cycleChapter(activity,item.id);revision++;activity.refreshUi()})
-                    AtelierButton("＋ Task",compact=true,onClick={createTaskFor(item)})
-                    AtelierButton("Delete",compact=true,onClick={deleteChapter=item})
-                }
-                Spacer(Modifier.height(7.dp))
-                AtelierField(topicSearch,{topicSearch=it},"Find a topic")
-                linked.forEach { topicItem ->
-                    Column(Modifier.fillMaxWidth().padding(vertical=6.dp)) {
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                AText(topicItem.title,size=11,color=c.ink,weight=FontWeight.SemiBold)
-                                AText(topicItem.status,size=8,color=c.muted)
-                            }
-                            AtelierButton(if(topicItem.status=="Mastered")"Topic ✓" else "Topic ○",compact=true,accent=topicItem.status=="Mastered",onClick={
-                                StudyTopicStore.setStatus(activity,topicItem.id,if(topicItem.status=="Mastered")"Not started" else "Mastered")
-                                revision++;activity.refreshUi()
-                            })
-                            AtelierButton("＋ Task",compact=true,onClick={createTaskFor(item,topicItem.id)})
-                            AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{deleteTopic=topicItem}.padding(6.dp))
+            AtelierCard(modifier=Modifier.fillMaxWidth()
+                .heightIn(min=190.dp,max=LocalConfiguration.current.screenHeightDp.dp*.82f)
+                .verticalScroll(rememberScrollState()),compact=true) {
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(item.chapter,size=15,color=c.ink,weight=FontWeight.SemiBold,family=Editorial)
+                            AText(item.subject+" · "+doneCount+"/"+activeTopics.size+" topics mastered",size=9,color=c.muted)
                         }
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                            listOf("lecture" to topicItem.lectureStatus,"notes" to topicItem.notesStatus,
-                                "practice" to topicItem.practiceStatus,"chapter_test" to topicItem.chapterTestStatus,
-                                "revision" to topicItem.revisionStatus,"mastery" to topicItem.masteryStatus
-                            ).forEach { (part,status) ->
-                                val label=if(part=="chapter_test")"Test" else part.replaceFirstChar{it.uppercase()}
-                                val stateLabel=when(status){"done"->"✓";"backlog"->"Backlog";else->"○"}
-                                AtelierButton("$label $stateLabel",compact=true,accent=status=="done",onClick={
-                                    val next=when(status){"not_started"->"done";"done"->"backlog";else->"not_started"}
-                                    StudyTopicStore.setProgress(activity,topicItem.id,part,next);revision++;activity.refreshUi()
+                        AtelierStamp(item.status,if(item.status=="Mastered")"sage" else "neutral")
+                    }
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        AtelierButton("Change status",modifier=Modifier.weight(1f),compact=true,onClick={StudyPlanningStore.cycleChapter(activity,item.id);revision++;activity.refreshUi()})
+                        AtelierButton("＋ Create task",modifier=Modifier.weight(1f),compact=true,accent=true,onClick={createTaskFor(item)})
+                        AtelierButton("Delete",compact=true,onClick={deleteChapter=item})
+                    }
+                    AtelierField(topicSearch,{topicSearch=it},"Search topics in this chapter")
+                    linked.forEach { topicItem ->
+                        Column(Modifier.fillMaxWidth().background(c.surface2.copy(alpha=.55f),RoundedCornerShape(12.dp))
+                            .border(1.dp,c.border,RoundedCornerShape(12.dp)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    AText(topicItem.title,size=12,color=c.ink,weight=FontWeight.SemiBold)
+                                    AText("Overall progress · "+topicItem.status,size=9,color=c.muted)
+                                }
+                                AtelierButton(if(topicItem.status=="Mastered")"Mastered ✓" else "Mark mastered",compact=true,accent=topicItem.status=="Mastered",onClick={
+                                    StudyTopicStore.setStatus(activity,topicItem.id,if(topicItem.status=="Mastered")"Not started" else "Mastered");revision++;activity.refreshUi()
                                 })
+                                AText("×",size=17,color=c.crimson,modifier=Modifier.clickable{deleteTopic=topicItem}.padding(5.dp))
                             }
+                            AText("STUDY COMPONENTS",size=8,color=c.muted,weight=FontWeight.Bold,family=Technical)
+                            val parts=listOf("lecture" to topicItem.lectureStatus,"notes" to topicItem.notesStatus,"practice" to topicItem.practiceStatus,
+                                "chapter_test" to topicItem.chapterTestStatus,"revision" to topicItem.revisionStatus,"mastery" to topicItem.masteryStatus)
+                            parts.chunked(3).forEach { group ->
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                                    group.forEach { (part,status) ->
+                                        val label=if(part=="chapter_test")"Test" else part.replaceFirstChar{it.uppercase()}
+                                        val stateLabel=when(status){"done"->"Done ✓";"backlog"->"Backlog";else->"Pending"}
+                                        AtelierButton("$label · $stateLabel",modifier=Modifier.weight(1f),compact=true,accent=status=="done",onClick={
+                                            val next=when(status){"not_started"->"done";"done"->"backlog";else->"not_started"}
+                                            StudyTopicStore.setProgress(activity,topicItem.id,part,next);revision++;activity.refreshUi()
+                                        })
+                                    }
+                                }
+                            }
+                            AtelierButton("＋ Create task for this topic",modifier=Modifier.fillMaxWidth(),compact=true,onClick={createTaskFor(item,topicItem.id)})
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(.5.dp).background(c.border))
+                    if(linked.isEmpty())AText("No matching topics. Add one below.",size=9,color=c.muted)
+                    AText("ADD A TOPIC",size=9,color=c.accent,weight=FontWeight.Bold,family=Technical)
+                    AtelierField(topic,{topic=it},"New topic / sub-topic")
+                    AtelierField(note,{note=it},"Optional note")
+                    AtelierButton("＋ Add topic",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
+                        runCatching{StudyTopicStore.add(activity,item,topic,note)}
+                            .onSuccess{topic="";note="";error="";revision++;activity.refreshUi()}
+                            .onFailure{error=it.message?:"Could not add topic."}
+                    })
                 }
-                if(linked.isEmpty())AText("No matching topics. Add one below.",size=9,color=c.muted)
-                Spacer(Modifier.height(7.dp))
-                AtelierField(topic,{topic=it},"New topic / sub-topic")
-                AtelierField(note,{note=it},"Optional note")
-                AtelierButton("＋ Add topic",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
-                    runCatching{StudyTopicStore.add(activity,item,topic,note)}
-                        .onSuccess{topic="";note="";error="";revision++;activity.refreshUi()}
-                        .onFailure{error=it.message?:"Could not add topic."}
-                })
             }
         }
         Spacer(Modifier.height(5.dp))
@@ -2586,15 +2597,30 @@ private fun VigilAppIcon(packageName: String, label: String) {
 }
 
 @Composable
-private fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
+fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
     val c = LocalAtelier.current
-    val refreshRevision = LocalAtelierRevision.current
     var profileName by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.profileName(activity)) }
     var gateLayers by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.frictionLayers(activity).toString()) }
     var gatePause by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.frictionPauseSeconds(activity).toString()) }
     var concludeTime by remember(activity.settingsRevision) { mutableStateOf(RestSlot.format(VigilSettingsStore.dayConcludeMinute(activity))) }
-
-    SectionTitle("PROFILE")
+    var section by remember { mutableStateOf("General") }
+    SectionTitle("VIGIL CONTROLS", "A cleaner control centre. Choose a section to manage only the settings you need.")
+    AtelierCard(compact = true) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("General", "Schedule", "Notifications", "AI & Content", "Backup").forEach { item ->
+                AtelierButton(item, compact = true, accent = section == item, onClick = { section = item })
+            }
+        }
+        AText(when(section) {
+            "General" -> "Profile, exam lock and focus-gate behaviour"
+            "Schedule" -> "Protected time, coaching and your daily boundary"
+            "Notifications" -> "Permission and reminder controls"
+            "AI & Content" -> "Provider accounts and YouTube filtering rules"
+            else -> "Import, export and restore local data"
+        }, size = 10, color = c.muted)
+    }
+    when(section) {
+        "General" -> {     SectionTitle("PROFILE")
     AtelierCard {
         AText("What should VIGIL call you?", size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
@@ -2639,9 +2665,8 @@ private fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
                 activity.showNotice("Friction gate defaults saved.")
             }
         })
-    }
-
-    SectionTitle("DAILY TIME WINDOWS", "The planner and AI must respect these protected periods.")
+    } }
+        "Schedule" -> {     SectionTitle("DAILY TIME WINDOWS", "The planner and AI must respect these protected periods.")
     ScheduleProtectionCard(activity)
     CoachingScheduleCard(activity)
 
@@ -2664,9 +2689,8 @@ private fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
                 activity.showNotice("Day conclude time saved.")
             }
         })
-    }
-
-    SectionTitle("NOTIFICATIONS")
+    } }
+        "Notifications" -> {     SectionTitle("NOTIFICATIONS")
     AtelierCard {
         val enabled = if (android.os.Build.VERSION.SDK_INT >= 33) {
             activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
@@ -2684,15 +2708,15 @@ private fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
         else AtelierButton("Review notification settings", onClick = {
             activity.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, activity.packageName))
         })
-    }
-
-    SectionTitle("AI PROVIDERS", "Two workload tiers, with up to ten provider accounts per tier.")
+    } }
+        "AI & Content" -> {     SectionTitle("AI PROVIDERS", "Two workload tiers, with up to ten provider accounts per tier.")
     ProviderSettingsCard(activity, 1, "HIGH-CAPABILITY AI", "Complex planning, test analysis and deep performance reviews.", "", "High-tier provider key")
     ProviderSettingsCard(activity, 2, "LOW-COST AI", "Short study questions, summaries and routine reports.", "", "Low-tier provider key")
 
     YouTubeRulesSettings(activity)
-
-    SectionTitle("BACKUP & RESTORE")
+            YouTubeRulesSettings(activity)
+        }
+        "Backup" -> {     SectionTitle("BACKUP & RESTORE")
     AtelierCard {
         AText("Settings JSON", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         AText("Export or restore your profile, provider metadata, app tiers, timer settings and theme. API keys are excluded from exports.", size = 10, color = c.muted)
@@ -2705,9 +2729,9 @@ private fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         AtelierButton("Import planner / backlog JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.importPlannerJson() })
+    } }
     }
 }
-
 @Composable
 private fun YouTubeRulesSettings(activity: MainActivity) {
     val c = LocalAtelier.current
