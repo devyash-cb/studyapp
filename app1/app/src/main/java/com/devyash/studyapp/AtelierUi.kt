@@ -1685,7 +1685,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            AText(item.chapter,size=15,color=c.ink,weight=FontWeight.SemiBold,family=Editorial)
+                            AText((index+1).toString()+". "+item.chapter,size=15,color=c.ink,weight=FontWeight.SemiBold,family=Editorial)
                             AText(item.subject+" · "+doneCount+"/"+activeTopics.size+" topics mastered",size=9,color=c.muted)
                         }
                         AtelierButton("Edit",compact=true,onClick={
@@ -1698,13 +1698,13 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                         AtelierButton("Delete",compact=true,onClick={deleteChapter=item})
                     }
                     AtelierField(topicSearch,{topicSearch=it},"Search topics in this chapter")
-                    linked.forEach { topicItem ->
+                    linked.forEachIndexed { topicIndex, topicItem ->
                         Column(Modifier.fillMaxWidth().background(c.surface2.copy(alpha=.55f),RoundedCornerShape(12.dp))
                             .border(1.dp,c.border,RoundedCornerShape(12.dp)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                             Row(verticalAlignment=Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    AText(topicItem.title,size=12,color=c.ink,weight=FontWeight.SemiBold)
-                                    AText("Overall progress · "+topicItem.status,size=9,color=c.muted)
+                                    AText((65+topicIndex).toChar().toString()+". "+topicItem.title,size=12,color=c.ink,weight=FontWeight.SemiBold)
+                                    AText("Overall progress · "+StudyTopicStore.stage(activity,topicItem),size=9,color=c.muted)
                                 }
                                 AtelierButton(if(topicItem.status=="Mastered")"Mastered ✓" else "Mark mastered",compact=true,accent=topicItem.status=="Mastered",onClick={
                                     StudyTopicStore.setStatus(activity,topicItem.id,if(topicItem.status=="Mastered")"Not started" else "Mastered");revision++;activity.refreshUi()
