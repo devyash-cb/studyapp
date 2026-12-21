@@ -225,7 +225,7 @@ object FocusTimerStore {
         val efficiency=if(ratio<=1)100 else (100.0/(1+.85*Math.pow(ratio-1,1.8))).roundToInt().coerceIn(10,100)
         val sessionNumber=recentSessions(context,500).count { it.date==today(context) && it.taskId==null }+1
         val defaultName=if(task==null) "Recorded session $sessionNumber "+SimpleDateFormat("dd-MM-yyyy",Locale.ROOT).format(Date()) else task.title
-        val record=FocusSessionRecord(UUID.randomUUID().toString(),today(),System.currentTimeMillis(),s.mode,
+        val record=FocusSessionRecord(UUID.randomUUID().toString(),today(context),System.currentTimeMillis(),s.mode,
             task?.id,task?.title?:"Free Focus Session",task?.subject?:"General",task?.chapter?:"General",StudyTopicStore.all(context).firstOrNull{it.id==task?.topicId}?.title?: "General",
             if(abandoned)0 else studyMins,s.totalStudySec,est,breakMins,planned,unexpected,
             s.extendedShieldLock,reason,score,efficiency,s.phaseLogs,s.sessionAppsUsed,defaultName,"",listOfNotNull(task?.id),s.totalBreakSec,s.totalUnexpectedSec)
@@ -295,7 +295,7 @@ object FocusTimerStore {
     }
     fun sessionsForTask(context:Context,taskId:String):List<FocusSessionRecord> =
         recentSessions(context,500).filter{taskId in it.taskIds || it.taskId==taskId}
-    fun todaySessions(context:Context)=recentSessions(context,200).filter{it.date==today()}
+    fun todaySessions(context:Context)=recentSessions(context,200).filter{it.date==today(context)}
     fun mode(context:Context)=snapshot(context).mode
     fun sessions(context:Context)=recentSessions(context,500).count{it.endedReason=="record"||it.endedReason=="finish"}
     fun isRunning(context:Context)=snapshot(context).let{it.active&&!it.paused}
