@@ -54,8 +54,8 @@ object StudyPlanningStore {
         val boundary=VigilSettingsStore.dayConcludeMinute(c)
         val raw=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(cal.time)
         return when {
-            boundary<6*60 && minute<boundary -> shiftDate(raw,-1)
-            boundary>=6*60 && minute>=boundary -> shiftDate(raw,1)
+            boundary<=6*60 && minute<boundary -> shiftDate(raw,-1)
+            boundary>6*60 && minute>=boundary -> shiftDate(raw,1)
             else -> raw
         }
     }
