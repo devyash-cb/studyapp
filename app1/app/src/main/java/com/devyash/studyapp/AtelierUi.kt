@@ -1012,7 +1012,9 @@ private fun TodayTimerCard(activity: MainActivity) {
             val topicName=topics.firstOrNull { it.id==task.topicId }?.title.orEmpty()
             AtelierCard(compact=true) {
                 Row(Modifier.fillMaxWidth().clickable {
-                    FocusTimerStore.bindTask(activity,task.id);timer=FocusTimerStore.snapshot(activity);pickerOpen=false;activity.refreshUi()
+                    val activeTask=PlannerStore.all(activity).firstOrNull{it.status=="in_progress"&&it.id!=task.id}
+                    if(activeTask!=null) activity.showNotice("${activeTask.title} is already started. Finish or stop it from Plan before changing the timer task.")
+                    else { FocusTimerStore.bindTask(activity,task.id);timer=FocusTimerStore.snapshot(activity);pickerOpen=false;activity.refreshUi() }
                 },verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         AText(task.subject+" · "+task.chapter,size=8,color=c.accent,weight=FontWeight.Bold)
@@ -1030,7 +1032,11 @@ private fun TodayTimerCard(activity: MainActivity) {
                 .putString("chapterId",pickerChapter).putString("topicId",pickerTopic).putBoolean("open",true).apply()
             pickerOpen=false;activity.navigateTo("Planner")
         })
-        AtelierButton("Clear task binding",modifier=Modifier.fillMaxWidth(),compact=true,onClick={FocusTimerStore.bindTask(activity,null);timer=FocusTimerStore.snapshot(activity);pickerOpen=false})
+        AtelierButton("Clear task binding",modifier=Modifier.fillMaxWidth(),compact=true,onClick={
+            val bound=PlannerStore.all(activity).firstOrNull{it.id==timer.boundTaskId}
+            if(bound?.status=="in_progress")activity.updateTask(bound.copy(status="pending",completedAt=null))
+            FocusTimerStore.bindTask(activity,null);timer=FocusTimerStore.snapshot(activity);pickerOpen=false;activity.refreshUi()
+        })
     }
     if(interruptionOpen) AtelierDialog("Log unexpected task",onDismiss={interruptionOpen=false}) {
         AText("Add an optional note for the session record and AI Coach. Interruption duration is already measured.",size=10,color=c.muted)
