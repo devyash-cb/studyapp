@@ -2195,7 +2195,7 @@ private fun ReportsScreen(activity: MainActivity) {
 
     SectionTitle("REPORTS & VISUAL ANALYTICS", "A local record of study progress, tests, plans and device activity.")
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("Overview", "AI Reports", "Test Analytics", "Study & Plans", "Usage & Logs").forEach { name ->
+        listOf("Overview", "Performance", "AI Reports", "Test Analytics", "Study & Plans", "Usage & Logs").forEach { name ->
             AtelierButton(name, modifier = Modifier.weight(1f), compact = true, accent = tab == name,
                 onClick = { tab = name })
         }
@@ -2203,6 +2203,70 @@ private fun ReportsScreen(activity: MainActivity) {
     Spacer(Modifier.height(10.dp))
 
     when (tab) {
+        "Performance" -> {
+            var period by remember { mutableStateOf("Daily") }
+            var offset by remember { mutableIntStateOf(0) }
+            val anchor=Calendar.getInstance()
+            when(period) { "Daily"->anchor.add(Calendar.DAY_OF_YEAR,offset); "Weekly"->anchor.add(Calendar.DAY_OF_YEAR,offset*7); else->anchor.add(Calendar.MONTH,offset) }
+            val startCal=(anchor.clone() as Calendar).apply {
+                when(period) {
+                    "Weekly"->{set(Calendar.DAY_OF_WEEK,Calendar.MONDAY);set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
+                    "Monthly"->{set(Calendar.DAY_OF_MONTH,1);set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
+                    else->{set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
+                }
+            }
+            val endCal=(startCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR,if(period=="Daily")1 else if(period=="Weekly")7 else 0);if(period=="Monthly")add(Calendar.MONTH,1) }
+            val dateFormat=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT)
+            val startDate=dateFormat.format(startCal.time)
+            val endDate=dateFormat.format(endCal.time)
+            val sessionRows=FocusTimerStore.recentSessions(activity,500).filter{it.date>=startDate&&it.date<endDate}
+            val taskRows=tasks.filter{it.plannedDate>=startDate&&it.plannedDate<endDate}
+            val focusSec=sessionRows.sumOf{it.rawStudySeconds}
+            val breakSec=sessionRows.sumOf{it.breakMinutes*60L}
+            val unexpectedSec=sessionRows.sumOf{it.unexpectedMinutes*60L}
+            val done=taskRows.count{it.status=="completed"}
+            val completion=if(taskRows.isEmpty())0 else done*100/taskRows.size
+            SectionTitle("PERFORMANCE HISTORY","Compare your daily, weekly and monthly work, including earlier periods.")
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                listOf("Daily","Weekly","Monthly").forEach{p->
+                    AtelierButton(p,modifier=Modifier.weight(1f),compact=true,accent=period==p,onClick={period=p;offset=0})
+                }
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                AtelierButton("← Previous",compact=true,onClick={offset--})
+                Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                    AText(if(period=="Daily")startDate else "$startDate – ${dateFormat.format(Date(endCal.timeInMillis-86400000L))}",size=10,color=c.ink,weight=FontWeight.SemiBold)
+                    AText(if(offset==0)"Current period" else if(offset<0)"Past period" else "Future period",size=8,color=c.muted)
+                }
+                AtelierButton("Next →",compact=true,enabled=offset<0,onClick={offset++})
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                MetricCard("Focus time",formatDuration(focusSec*1000L),"${sessionRows.size} sessions",c.accent,Modifier.weight(1f))
+                MetricCard("Tasks done","$done / ${taskRows.size}","$completion% completion",c.sage,Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                MetricCard("Break time",formatDuration(breakSec*1000L),"Recorded breaks",c.ochre,Modifier.weight(1f))
+                MetricCard("Unexpected",formatDuration(unexpectedSec*1000L),"Unexpected pauses",c.crimson,Modifier.weight(1f))
+            }
+            SectionTitle("TASK HISTORY")
+            if(taskRows.isEmpty())EmptyCard("No tasks in this period","Tasks from this date range will appear here.")
+            taskRows.sortedByDescending{it.createdAt}.forEach{task->
+                AtelierCard(compact=true) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { AText(task.title,size=11,color=c.ink,weight=FontWeight.SemiBold);AText(task.plannedDate+" · "+task.subject+" · "+task.chapter,size=9,color=c.muted) }
+                        AtelierStamp(if(task.status=="completed")"Completed" else if(task.status=="in_progress")"Started" else "Pending",if(task.status=="completed")"sage" else "neutral")
+                    }
+                }
+            }
+            SectionTitle("RECORDED SESSIONS")
+            if(sessionRows.isEmpty())EmptyCard("No sessions in this period","Recorded sessions from this date range will appear here.")
+            sessionRows.sortedByDescending{it.endedAt}.forEach{session->
+                AtelierCard(compact=true) {
+                    AText(session.displayName,size=11,color=c.ink,weight=FontWeight.SemiBold)
+                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(session.endedAt))+" · "+formatDuration(session.rawStudySeconds*1000L),size=9,color=c.muted)
+                }
+            }
+        }
         "Overview" -> {
             Row(Modifier.fillMaxWidth()) {
                 MetricCard("Today Study", formatDuration(UsageTracker.todayAppDuration(activity)), "Recorded active time", c.accent, Modifier.weight(1f))
