@@ -2015,6 +2015,10 @@ private fun ScheduleProtectionCard(activity: MainActivity) {
 private fun TaskCard(activity:MainActivity,task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit, onDelete: () -> Unit, onEdit: () -> Unit = {}, showEdit: Boolean = false, readOnly: Boolean = false) {
     val c = LocalAtelier.current
     val topicName=StudyTopicStore.all(activity).firstOrNull{it.id==task.topicId}?.title.orEmpty()
+    var boundEditor by remember(task.id) { mutableStateOf(false) }
+    var selectedSessions by remember(task.id) { mutableStateOf(setOf<String>()) }
+    val linkedSessions=FocusTimerStore.sessionsForTask(activity,task.id)
+    val allSessions=FocusTimerStore.recentSessions(activity,100).filter{it.endedReason=="record"||it.endedReason=="finish"}
     AtelierCard(compact = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -2047,6 +2051,20 @@ private fun TaskCard(activity:MainActivity,task: StudyTask, onStatus: () -> Unit
             }
         }
         if (task.notes.isNotBlank()) AText(task.notes, size = 10, color = c.ink2, modifier = Modifier.padding(top = 5.dp))
+        if(task.plannedDate==StudyPlanningStore.today(activity)) {
+            Spacer(Modifier.height(5.dp))
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText("Bound Sessions",size=10,color=c.ink,weight=FontWeight.SemiBold)
+                    AText(if(linkedSessions.isEmpty())"No sessions linked" else linkedSessions.joinToString(" · "){it.displayName+" ("+formatDuration(it.rawStudySeconds*1000L)+")"},size=9,color=c.muted,maxLines=2)
+                }
+                AtelierButton("Edit",compact=true,onClick={
+                    selectedSessions=allSessions.filter{task.id in it.taskIds||it.taskId==task.id}.map{it.id}.toSet()
+                    boundEditor=true
+                })
+            }
+        }
+
         Spacer(Modifier.height(8.dp))
         if (!readOnly) Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             AtelierButton(when (task.status) { "pending" -> "Start"; "in_progress" -> "Mark done"; else -> "Reopen" }, compact = true, modifier = Modifier.weight(1f), onClick = onStatus)
@@ -2054,6 +2072,32 @@ private fun TaskCard(activity:MainActivity,task: StudyTask, onStatus: () -> Unit
             if (showEdit) AtelierButton("Edit", compact = true, modifier = Modifier.weight(1f), onClick = onEdit)
             AtelierButton("Delete", compact = true, modifier = Modifier.weight(1f), onClick = onDelete)
         }
+    }
+    if(boundEditor) AtelierDialog("Bound sessions",onDismiss={boundEditor=false}) {
+        AText("Link or unlink recorded sessions. Linking a session does not complete this task.",size=10,color=c.muted)
+        allSessions.forEach{session->
+            Row(Modifier.fillMaxWidth().clickable{
+                selectedSessions=if(session.id in selectedSessions)selectedSessions-session.id else selectedSessions+session.id
+            }.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.size(20.dp).border(1.dp,if(session.id in selectedSessions)c.accent else c.borderStrong,RoundedCornerShape(5.dp))
+                    .background(if(session.id in selectedSessions)c.accentSoft else Color.Transparent,RoundedCornerShape(5.dp)),contentAlignment=Alignment.Center) {
+                    if(session.id in selectedSessions)AText("✓",size=12,color=c.accent,weight=FontWeight.Bold)
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    AText(session.displayName,size=10,color=c.ink,weight=FontWeight.SemiBold)
+                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(session.endedAt))+" · "+formatDuration(session.rawStudySeconds*1000L),size=8,color=c.muted)
+                }
+            }
+        }
+        AtelierButton("Save links",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
+            allSessions.forEach{session->
+                val ids=(session.taskIds.toSet()+if(session.id in selectedSessions)setOf(task.id) else emptySet())-
+                    if(session.id in selectedSessions) emptySet() else setOf(task.id)
+                FocusTimerStore.updateSessionTaskBindings(activity,session.id,ids.toList())
+            }
+            boundEditor=false;activity.refreshUi()
+        })
     }
 }
 
