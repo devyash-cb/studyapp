@@ -1341,55 +1341,99 @@ private fun RecordedSessionsCard(activity:MainActivity) {
     val refreshRevision=LocalAtelierRevision.current
     var revision by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<FocusSessionRecord?>(null) }
+    var viewing by remember { mutableStateOf<FocusSessionRecord?>(null) }
     var name by remember { mutableStateOf("") }
-    var subject by remember { mutableStateOf("General") }
-    var chapter by remember { mutableStateOf("General") }
-    var topic by remember { mutableStateOf("General") }
     var specification by remember { mutableStateOf("") }
+    var boundIds by remember { mutableStateOf(setOf<String>()) }
+    val today=StudyPlanningStore.today(activity)
+    val tasks=remember(refreshRevision){PlannerStore.all(activity)}
+    val todayTasks=tasks.filter{it.plannedDate==today}
     val sessions=remember(revision,refreshRevision) {
-        FocusTimerStore.recentSessions(activity,100).filter { it.endedReason=="record"||it.endedReason=="finish" }
+        FocusTimerStore.recentSessions(activity,100).filter { it.endedReason=="record"||it.endedReason=="finish" }.sortedByDescending{it.endedAt}
     }
-    SectionTitle("RECORDED SESSIONS","${sessions.size} saved study sessions")
-    if(sessions.isEmpty()) {
-        EmptyCard("No recorded sessions yet","Unbound sessions appear here after you finish and record them.")
-    } else {
-        sessions.take(12).forEach { record ->
-            AtelierCard(compact = true) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            AText(record.displayName.ifBlank { "Recorded session" }, size = 14, color = c.ink, weight = FontWeight.SemiBold)
-                            AText(record.date, size = 9, color = c.muted, family = Technical)
-                        }
-                        AtelierStamp(record.mode.replaceFirstChar { it.uppercase() }, "sage")
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AText(formatDuration(record.studyMinutes * 60_000L), size = 12, color = c.accent, weight = FontWeight.Bold)
-                        AText("· " + record.subject.ifBlank { "General" } + " · " + record.chapter.ifBlank { "General" }, size = 10, color = c.ink2, maxLines = 1)
-                    }
-                    if (record.topic.isNotBlank() && record.topic != "General") AText("Topic · " + record.topic, size = 9, color = c.muted)
-                    if (record.specification.isNotBlank()) AText(record.specification, size = 10, color = c.ink2, maxLines = 2)
-                    Spacer(Modifier.height(3.dp))
-                    AtelierButton("Edit session details", modifier = Modifier.fillMaxWidth(), compact = true, onClick = {
-                        editing = record; name = record.displayName; subject = record.subject.ifBlank { "General" }
-                        chapter = record.chapter.ifBlank { "General" }; topic = record.topic.ifBlank { "General" }
-                        specification = record.specification
-                    })
+    fun openEdit(record:FocusSessionRecord) { editing=record;name=record.displayName;specification=record.specification;boundIds=record.taskIds.toSet() }
+    SectionTitle("RECORDED SESSIONS","${sessions.size} saved study sessions · newest first")
+    if(sessions.isEmpty()) EmptyCard("No recorded sessions yet","Recorded focus sessions will appear here.")
+    else sessions.forEach { record ->
+        val linked=tasks.filter{it.id in record.taskIds || it.id==record.taskId}
+        AtelierCard(compact=true) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(record.displayName.ifBlank{"Recorded session"},size=14,color=c.ink,weight=FontWeight.SemiBold)
+                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(record.endedAt)),size=9,color=c.muted,family=Technical)
+                }
+                AtelierStamp(record.mode.replaceFirstChar{it.uppercase()},"sage")
+            }
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
+                AText(formatDuration(record.rawStudySeconds*1000L),size=12,color=c.accent,weight=FontWeight.Bold)
+                AText("Focus",size=9,color=c.muted)
+                AText("· "+formatDuration(record.breakMinutes*60_000L)+" break",size=9,color=c.ink2)
+            }
+            AText(if(linked.isEmpty())"No bound tasks" else linked.joinToString(" · "){it.title},size=10,color=if(linked.isEmpty())c.ochre else c.ink2,maxLines=2)
+            Spacer(Modifier.height(5.dp))
+            Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                AtelierButton("View",modifier=Modifier.weight(1f),compact=true,onClick={viewing=record})
+                AtelierButton("Edit",modifier=Modifier.weight(1f),compact=true,accent=true,onClick={openEdit(record)})
+            }
+        }
+    }
+    viewing?.let { record ->
+        AtelierDialog("Session details",onDismiss={viewing=null}) {
+            AText(record.displayName,size=16,color=c.ink,weight=FontWeight.SemiBold)
+            AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(record.endedAt)),size=9,color=c.muted)
+            SectionTitle("TIME SUMMARY")
+            listOf("Total focus time" to record.rawStudySeconds,"Total break time" to record.breakMinutes*60L,
+                "Unexpected break time" to record.unexpectedMinutes*60L).forEach{(label,seconds)->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                    AText(label,size=10,color=c.ink2);AText(formatDuration(seconds*1000L),size=10,color=c.accent,weight=FontWeight.Bold)
                 }
             }
+            SectionTitle("BOUND TASKS")
+            val linked=tasks.filter{it.id in record.taskIds || it.id==record.taskId}
+            if(linked.isEmpty())AText("No tasks are bound to this session.",size=10,color=c.muted)
+            linked.forEach{task->
+                AText(task.title,size=11,color=c.ink,weight=FontWeight.SemiBold)
+                AText(listOf(task.subject,task.chapter,StudyTopicStore.all(activity).firstOrNull{it.id==task.topicId}?.title.orEmpty()).filter{it.isNotBlank()}.joinToString(" · "),size=9,color=c.muted)
+            }
+            SectionTitle("SESSION LOG")
+            if(record.phases.isEmpty())AText("No phase log was saved.",size=10,color=c.muted)
+            record.phases.forEach{phase->
+                Column(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        AText(phase.label,size=10,color=c.ink,weight=FontWeight.SemiBold)
+                        AText(formatDuration(phase.durationSec*1000L),size=9,color=c.accent)
+                    }
+                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(phase.endedAt)),size=8,color=c.muted)
+                }
+            }
+            AtelierButton("Close",modifier=Modifier.fillMaxWidth(),compact=true,onClick={viewing=null})
         }
     }
     editing?.let { record ->
         AtelierDialog("Edit recorded session",onDismiss={editing=null}) {
             AtelierField(name,{name=it},"Session name")
-            AtelierField(subject,{subject=it},"Subject")
-            AtelierField(chapter,{chapter=it},"Chapter")
-            AtelierField(topic,{topic=it},"Topic")
-            AtelierField(specification,{specification=it},"Study specification",singleLine=false)
-            AtelierButton("Save changes",modifier=Modifier.fillMaxWidth(),accent=true,onClick={
-                if(FocusTimerStore.updateSessionDetails(activity,record.id,name,specification,subject,chapter,topic)) {
-                    revision++;activity.refreshUi();editing=null
+            AtelierField(specification,{specification=it},"Session notes",singleLine=false)
+            SectionTitle("BOUND TASKS","Select any of today's tasks. A link does not mark a task complete.")
+            if(todayTasks.isEmpty())AText("There are no tasks dated today.",size=10,color=c.muted)
+            todayTasks.forEach{task->
+                Row(Modifier.fillMaxWidth().clickable{
+                    boundIds=if(task.id in boundIds)boundIds-task.id else boundIds+task.id
+                }.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.size(20.dp).border(1.dp,if(task.id in boundIds)c.accent else c.borderStrong,RoundedCornerShape(5.dp))
+                        .background(if(task.id in boundIds)c.accentSoft else Color.Transparent,RoundedCornerShape(5.dp)),contentAlignment=Alignment.Center) {
+                        if(task.id in boundIds)AText("✓",size=12,color=c.accent,weight=FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        AText(task.title,size=11,color=c.ink,weight=FontWeight.SemiBold)
+                        AText(listOf(task.subject,task.chapter).filter{it.isNotBlank()}.joinToString(" · "),size=9,color=c.muted)
+                    }
                 }
+            }
+            AtelierButton("Save changes",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
+                val saved=FocusTimerStore.updateSessionDetails(activity,record.id,name,specification)
+                val linked=FocusTimerStore.updateSessionTaskBindings(activity,record.id,boundIds.toList())
+                if(saved&&linked){revision++;activity.refreshUi();editing=null}
             })
             AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick={editing=null})
         }
