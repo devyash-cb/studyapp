@@ -1668,7 +1668,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                     AText(item.chapter,size=12,color=c.ink,weight=FontWeight.SemiBold,maxLines=2)
                     AText("${items.size} topics · $mastered mastered",size=8,color=c.muted)
                 }
-                AtelierStamp(item.status,if(item.status=="Mastered")"sage" else "neutral")
+                AtelierStamp(StudyTopicStore.chapterStage(activity,item.id),if(StudyTopicStore.chapterStage(activity,item.id)=="Mastery completed")"sage" else "neutral")
                 AText(if(active?.id==item.id)"⌄" else "›",size=18,color=c.accent,modifier=Modifier.padding(start=6.dp))
             }
             Spacer(Modifier.height(6.dp))
