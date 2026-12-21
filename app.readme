@@ -107,8 +107,8 @@ The app is local-first. A provider receives data only after a user explicitly re
 ## Day boundary and task rollover
 
 - `dayConcludeMinute` defines the end of the logical day.
-- If the boundary is 21:00–23:59, that calendar date is the logical date after conclusion.
-- If the boundary is 00:00–05:59, times before the boundary belong to the previous logical date.
+- The configured day-conclude time is the logical day boundary: after it, the logical date advances; before an early-morning boundary, times belong to the previous logical date.
+- Unfinished tasks from the concluded logical date roll to the new logical date at the boundary.
 - At/after the boundary, unfinished tasks on the concluded logical date are copied to the next logical date as new pending tasks. Original tasks remain. Duplicate processing is guarded locally.
 - User-created tasks cannot be dated in the past; past tasks are read-only.
 
