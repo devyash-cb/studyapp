@@ -53,7 +53,11 @@ object StudyPlanningStore {
         val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
         val boundary=VigilSettingsStore.dayConcludeMinute(c)
         val raw=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(cal.time)
-        return if(boundary<6*60 && minute<boundary) shiftDate(raw,-1) else raw
+        return when {
+            boundary<6*60 && minute<boundary -> shiftDate(raw,-1)
+            boundary>=6*60 && minute>=boundary -> shiftDate(raw,1)
+            else -> raw
+        }
     }
     fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(Date())
     private fun validDate(s:String)=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply{isLenient=false}.parse(s)!=null }.getOrDefault(false) && s.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))
@@ -112,8 +116,8 @@ object StudyPlanningStore {
         val cal=Calendar.getInstance()
         val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
         if(minute<boundary)return
-        val sourceDate=if(boundary<6*60) shiftDate(logicalToday,-1) else logicalToday
-        val targetDate=shiftDate(sourceDate,1)
+        val sourceDate=shiftDate(logicalToday,-1)
+        val targetDate=logicalToday
         val state=p(c)
         if(state.getString("last_rollover_target","")==targetDate)return
         val tasks=PlannerStore.all(c)
