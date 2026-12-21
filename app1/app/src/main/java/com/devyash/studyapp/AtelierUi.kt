@@ -1537,6 +1537,14 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     var aiPreviewSummary by remember { mutableStateOf("") }
     var deleteChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
     var deleteTopic by remember { mutableStateOf<StudyTopic?>(null) }
+    var topicStageEditor by remember { mutableStateOf<StudyTopic?>(null) }
+    var chapterStageOpen by remember { mutableStateOf(false) }
+    var editingChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
+    var editSubject by remember { mutableStateOf("") }
+    var editChapterName by remember { mutableStateOf("") }
+    var editWeight by remember { mutableStateOf("") }
+    var editTopicName by remember { mutableStateOf("") }
+    var editNewTopic by remember { mutableStateOf("") }
     fun createTaskFor(ch:SyllabusChapter,tp:String="All") {
         activity.getSharedPreferences("vigil_today_quick_add",0).edit().putString("subject",ch.subject)
             .putString("chapterId",ch.id).putString("topicId",tp).apply()
@@ -1657,11 +1665,13 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                             AText(item.chapter,size=15,color=c.ink,weight=FontWeight.SemiBold,family=Editorial)
                             AText(item.subject+" · "+doneCount+"/"+activeTopics.size+" topics mastered",size=9,color=c.muted)
                         }
-                        AtelierStamp(item.status,if(item.status=="Mastered")"sage" else "neutral")
+                        AtelierButton("Edit",compact=true,onClick={
+                            editingChapter=item;editSubject=item.subject;editChapterName=item.chapter;editWeight=item.weightage?.toString().orEmpty()
+                        })
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        AtelierButton("Change status",modifier=Modifier.weight(1f),compact=true,onClick={StudyPlanningStore.cycleChapter(activity,item.id);revision++;activity.refreshUi()})
-                        AtelierButton("＋ Create task",modifier=Modifier.weight(1f),compact=true,accent=true,onClick={createTaskFor(item)})
+                        AtelierButton("Chapter stage · "+StudyTopicStore.chapterStage(activity,item.id),modifier=Modifier.weight(1f),compact=true,onClick={chapterStageOpen=true})
+                        AtelierButton("＋ Task",compact=true,accent=true,onClick={createTaskFor(item)})
                         AtelierButton("Delete",compact=true,onClick={deleteChapter=item})
                     }
                     AtelierField(topicSearch,{topicSearch=it},"Search topics in this chapter")
@@ -1678,21 +1688,8 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                                 })
                                 AText("×",size=17,color=c.crimson,modifier=Modifier.clickable{deleteTopic=topicItem}.padding(5.dp))
                             }
-                            AText("STUDY COMPONENTS",size=8,color=c.muted,weight=FontWeight.Bold,family=Technical)
-                            val parts=listOf("lecture" to topicItem.lectureStatus,"notes" to topicItem.notesStatus,"practice" to topicItem.practiceStatus,
-                                "chapter_test" to topicItem.chapterTestStatus,"revision" to topicItem.revisionStatus,"mastery" to topicItem.masteryStatus)
-                            parts.chunked(3).forEach { group ->
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                                    group.forEach { (part,status) ->
-                                        val label=if(part=="chapter_test")"Test" else part.replaceFirstChar{it.uppercase()}
-                                        val stateLabel=when(status){"done"->"Done ✓";"backlog"->"Backlog";else->"Pending"}
-                                        AtelierButton("$label · $stateLabel",modifier=Modifier.weight(1f),compact=true,accent=status=="done",onClick={
-                                            val next=when(status){"not_started"->"done";"done"->"backlog";else->"not_started"}
-                                            StudyTopicStore.setProgress(activity,topicItem.id,part,next);revision++;activity.refreshUi()
-                                        })
-                                    }
-                                }
-                            }
+                            AtelierButton(StudyTopicStore.stage(activity,topicItem)+"  ▾",modifier=Modifier.fillMaxWidth(),compact=true,onClick={topicStageEditor=topicItem})
+                            AText("Select a progress stage",size=8,color=c.muted)
                             AtelierButton("＋ Create task for this topic",modifier=Modifier.fillMaxWidth(),compact=true,onClick={createTaskFor(item,topicItem.id)})
                         }
                     }
@@ -1709,6 +1706,64 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
             }
         }
         Spacer(Modifier.height(5.dp))
+    }
+    topicStageEditor?.let { target ->
+        AtelierDialog("Topic progress",onDismiss={topicStageEditor=null}) {
+            listOf("Not started","Lecture completed","Notes completed","Practice completed","Revision done","Backlog").forEach{stage->
+                AtelierButton(stage,modifier=Modifier.fillMaxWidth(),compact=true,accent=StudyTopicStore.stage(activity,target)==stage,onClick={
+                    StudyTopicStore.setStage(activity,target.id,stage);topicStageEditor=null;revision++;activity.refreshUi()
+                })
+            }
+        }
+    }
+    if(chapterStageOpen) {
+        val stageOptions=listOf("Not started","Lecture completed","Notes completed","Practice completed","Revision completed","Mastery completed","Backlog")
+        AtelierDialog("Set complete chapter stage",onDismiss={chapterStageOpen=false}) {
+            AText("This applies the selected stage to every topic in this chapter. The displayed chapter stage is then calculated from the least-complete topic.",size=10,color=c.muted)
+            stageOptions.forEach{stage->
+                AtelierButton(stage,modifier=Modifier.fillMaxWidth(),compact=true,onClick={
+                    topics.filter{it.chapterId==active?.id}.forEach{topicItem->
+                        if(stage=="Mastery completed")StudyTopicStore.setProgress(activity,topicItem.id,"mastery","done")
+                        else StudyTopicStore.setStage(activity,topicItem.id,if(stage=="Revision completed")"Revision done" else stage)
+                    }
+                    chapterStageOpen=false;revision++;activity.refreshUi()
+                })
+            }
+        }
+    }
+    editingChapter?.let { target ->
+        AtelierDialog("Edit chapter",onDismiss={editingChapter=null}) {
+            AtelierField(editSubject,{editSubject=it},"Bound subject")
+            AtelierField(editChapterName,{editChapterName=it},"Chapter name")
+            AtelierField(editWeight,{editWeight=it.filter{ch->ch.isDigit()||ch=='.'}},"Weightage % (optional)",keyboard=KeyboardType.Decimal)
+            SectionTitle("TOPICS","Rename or remove existing topics.")
+            topics.filter{it.chapterId==target.id}.forEach{topicItem->
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    AtelierField(editTopicName.takeIf{false}?:topicItem.title,{value->
+                        editTopicName=value
+                    },"Topic name",Modifier.weight(1f))
+                    AtelierButton("Save",compact=true,onClick={
+                        runCatching{StudyTopicStore.rename(activity,topicItem.id,editTopicName.ifBlank{topicItem.title})}
+                            .onSuccess{editTopicName="";revision++;activity.refreshUi()}
+                            .onFailure{error=it.message?:"Could not rename topic."}
+                    })
+                    AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{deleteTopic=topicItem}.padding(5.dp))
+                }
+            }
+            AtelierField(editNewTopic,{editNewTopic=it},"Add a topic")
+            AtelierButton("＋ Add topic",modifier=Modifier.fillMaxWidth(),compact=true,onClick={
+                runCatching{StudyTopicStore.add(activity,target,editNewTopic,"")}
+                    .onSuccess{editNewTopic="";revision++;activity.refreshUi()}
+                    .onFailure{error=it.message?:"Could not add topic."}
+            })
+            AtelierButton("Save chapter",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
+                val w=editWeight.toDoubleOrNull()
+                runCatching{StudyPlanningStore.updateChapter(activity,target.id,editSubject,editChapterName,w,target.classLevel)}
+                    .onSuccess{editingChapter=null;revision++;activity.refreshUi()}
+                    .onFailure{error=it.message?: "Could not update chapter."}
+            })
+            AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick={editingChapter=null})
+        }
     }
     deleteChapter?.let { item ->
         ConfirmDialog("Delete chapter?", "Remove "+item.chapter+" and all its topics from "+item.subject+". Existing tasks keep their saved chapter text.",
