@@ -45,7 +45,7 @@ object FocusTimerStore {
     private const val SESSIONS="timer_sessions_v2"
     private const val MAX_SEC=24L*60L*60L
     private fun p(c:Context)=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
-    private fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(Date())
+    private fun today(context:Context)=StudyPlanningStore.today(context)
 
     private fun readConfig(o:JSONObject)=FocusTimerConfig(
         o.optInt("pomoWork",25).coerceIn(5,120),o.optInt("pomoBreak",5).coerceIn(1,30),
@@ -223,7 +223,7 @@ object FocusTimerStore {
         val est=task?.plannedMinutes?:when(s.mode){"deep"->s.config.deepMins;"pomodoro"->s.config.pomoWork;else->max(25,s.config.breakCapTargetMins)}
         val ratio=if(studyMins<=0||est<=0)1.0 else studyMins.toDouble()/est
         val efficiency=if(ratio<=1)100 else (100.0/(1+.85*Math.pow(ratio-1,1.8))).roundToInt().coerceIn(10,100)
-        val sessionNumber=recentSessions(context,500).count { it.date==today() && it.taskId==null }+1
+        val sessionNumber=recentSessions(context,500).count { it.date==today(context) && it.taskId==null }+1
         val defaultName=if(task==null) "Recorded session $sessionNumber "+SimpleDateFormat("dd-MM-yyyy",Locale.ROOT).format(Date()) else task.title
         val record=FocusSessionRecord(UUID.randomUUID().toString(),today(),System.currentTimeMillis(),s.mode,
             task?.id,task?.title?:"Free Focus Session",task?.subject?:"General",task?.chapter?:"General",StudyTopicStore.all(context).firstOrNull{it.id==task?.topicId}?.title?: "General",
