@@ -146,7 +146,7 @@ object SmartFocusNotifications {
     private const val CHANNEL="vigil_study_reminders"
     fun evaluate(c:Context){if(!StudyPlanningStore.reminders(c))return;if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return
         val state=c.getSharedPreferences("vigil_smart_notification_state",0);val now=System.currentTimeMillis();if(now-state.getLong("last_check",0L)<55_000L)return;state.edit().putLong("last_check",now).apply()
-        val cal=Calendar.getInstance();val today=StudyPlanningStore.today();val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
+        val cal=Calendar.getInstance();val today=StudyPlanningStore.today(c);val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
         val task=PlannerStore.all(c).firstOrNull{it.status!="completed"&&it.plannedDate==today&&it.plannedStartMinute!=null&&minute>=it.plannedStartMinute&&minute<it.plannedStartMinute+10}?:return
         val key=today+":"+task.id;if(state.getString("last_task","")==key)return
         val manager=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
