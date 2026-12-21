@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Size
@@ -1555,6 +1556,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
     var editWeight by remember { mutableStateOf("") }
     var editTopicName by remember { mutableStateOf("") }
     var editNewTopic by remember { mutableStateOf("") }
+    var topicNames by remember { mutableStateOf<Map<String,String>>(emptyMap()) }
     fun createTaskFor(ch:SyllabusChapter,tp:String="All") {
         activity.getSharedPreferences("vigil_today_quick_add",0).edit().putString("subject",ch.subject)
             .putString("chapterId",ch.id).putString("topicId",tp).apply()
@@ -1635,7 +1637,17 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
         }
     }
     AtelierField(search,{search=it},"Search chapters or subjects")
-    if(!seedReady) { Row(Modifier.fillMaxWidth().padding(28.dp),horizontalArrangement=Arrangement.Center) { AText("Loading chapters…",size=11,color=c.muted) } }
+    if(!seedReady) {
+        val transition=rememberInfiniteTransition(label="chapter-loading")
+        val rotation by transition.animateFloat(0f,360f,infiniteRepeatable(tween(900,easing=LinearEasing)),label="chapter-spinner")
+        Row(Modifier.fillMaxWidth().padding(28.dp),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+            Canvas(Modifier.size(22.dp).rotate(rotation)) {
+                drawArc(c.accent,0f,275f,false,style=Stroke(width=3.dp.toPx(),cap=StrokeCap.Round))
+            }
+            Spacer(Modifier.width(10.dp))
+            AText("Loading chapters…",size=11,color=c.muted)
+        }
+    }
     else if(visible.isEmpty())EmptyCard("No matching chapters","Change the filters or add a custom chapter.")
     if(seedReady) visible.forEachIndexed { index, item ->
         val items=topics.filter{it.chapterId==item.id}
@@ -1750,12 +1762,12 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
             SectionTitle("TOPICS","Rename or remove existing topics.")
             topics.filter{it.chapterId==target.id}.forEach{topicItem->
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    AtelierField(editTopicName.takeIf{false}?:topicItem.title,{value->
-                        editTopicName=value
+                    AtelierField(topicNames[topicItem.id]?:topicItem.title,{value->
+                        topicNames=topicNames+ (topicItem.id to value)
                     },"Topic name",Modifier.weight(1f))
                     AtelierButton("Save",compact=true,onClick={
-                        runCatching{StudyTopicStore.rename(activity,topicItem.id,editTopicName.ifBlank{topicItem.title})}
-                            .onSuccess{editTopicName="";revision++;activity.refreshUi()}
+                        runCatching{StudyTopicStore.rename(activity,topicItem.id,(topicNames[topicItem.id]?:topicItem.title).ifBlank{topicItem.title})}
+                            .onSuccess{topicNames=topicNames-topicItem.id;revision++;activity.refreshUi()}
                             .onFailure{error=it.message?:"Could not rename topic."}
                     })
                     AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{deleteTopic=topicItem}.padding(5.dp))
