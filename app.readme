@@ -1,6 +1,6 @@
 # Vigil — complete feature, interaction, permissions and storage reference
 
-**Scope:** Native Android app in `app1/`, branch feature currently reviewed in PR #9. This is an implementation guide, not a claim that every Android behaviour is guaranteed. Keep it synchronized with source whenever a screen, button, permission, storage path or network action changes.
+**Scope:** Native Android app in `app1/`, branch feature currently reviewed in PR #11. This is an implementation guide, not a claim that every Android behaviour is guaranteed. Keep it synchronized with source whenever a screen, button, permission, storage path or network action changes.
 
 ## Product and shell
 
@@ -141,7 +141,7 @@ The app is local-first. A provider receives data only after a user explicitly re
 
 ## UI refresh — planner, sessions and controls
 
-- The Planner chapter library uses a larger, scrollable expanded panel. Chapter actions are grouped in a compact action row; each topic is presented as its own card with a clear overall status, three-column study-component controls and a dedicated create-task action. Component states remain Not started → Done → Backlog → Not started.
+- The Planner chapter library follows a compact syllabus-tree layout: numbered chapter rows show subject/class, topic count and progress stage; expanding a chapter reveals lettered topics with inline stage controls and a compact chapter-stage row. Chapter editing supports subject, class, name, weightage and topic maintenance.
 - Recorded sessions use a readable card hierarchy: session name and date, duration and mode, subject/chapter, optional topic/specification, and a full-width **Edit session details** action. Editing continues to update the existing local session record.
 - Controls/Settings is organised into five focused sections: **General** (profile, focus lock and friction gate), **Schedule** (protected windows, coaching and day boundary), **Notifications**, **AI & Content** (High/Low providers and YouTube channel rules), and **Backup** (settings and planner JSON import/export). Existing local storage and approval flows are unchanged.
 - These are layout and navigation improvements; they do not add new permissions, background tracking, network upload or automatic AI requests.
@@ -157,3 +157,12 @@ The app is local-first. A provider receives data only after a user explicitly re
 - Reports include a **Performance** view with Daily, Weekly and Monthly ranges, previous-period navigation, task completion, focus time, break time and unexpected-break time. History is based on locally retained task and session records.
 - The Chapter Library displays an animated loading indicator while the syllabus catalog is prepared. Chapter cards show the actual topic count. The expanded view has compact topic-stage selectors: Not started, Lecture completed, Notes completed, Practice completed, Revision done and Backlog. The chapter stage is the least-complete stage across its topics; Mastery completed is shown when all topic mastery flags are complete. Chapter editing supports changing the chapter name/subject, adding/renaming/removing topics and deleting the chapter.
 - Session/task links, exact phase durations and timer log events are stored locally. Existing session records remain readable; legacy single-task links are migrated into the new task ID list on read.
+
+
+## Chapter library and date picker visual update
+
+- Chapter Library rows use a compact hierarchy inspired by the supplied VIGIL Study Plans & Syllabus reference: numbered chapter, subject/class metadata, title, topic/mastery count, stage badge and expansion affordance.
+- Expanded chapters show lettered topic rows with compact stage controls instead of large topic cards. Chapter stage remains derived from the least-complete topic; the chapter-stage action can apply a stage to all topics. Topic deletion, add-topic, create-task and chapter edit actions remain available.
+- The Edit Chapter dialog includes class selection in addition to subject, chapter name, weightage and topic maintenance.
+- The custom Choose Date modal uses a dark elevated surface, previous/next month navigation, a combined month/year selector, an eight-year selection grid, a twelve-month grid, circular day cells, disabled out-of-range dates and a Cancel action. It remains a native Compose dialog and preserves each caller's date bounds.
+- PR #11 is now the single active work PR targeting `main`; PR #10 was closed without merging. Future implementation changes for this batch continue on the PR #11 branch.
