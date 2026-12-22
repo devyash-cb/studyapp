@@ -79,6 +79,12 @@ class MainActivity : SingleWindowActivity() {
         pendingMarksTaskId = null
     }
 
+    fun openMarksForTask(taskId: String) {
+        currentPage = "Planner"
+        pendingMarksTaskId = taskId
+        refreshUi()
+    }
+
     override fun onResume() {
         super.onResume()
         UsageTracker.closeSiteSession(this)

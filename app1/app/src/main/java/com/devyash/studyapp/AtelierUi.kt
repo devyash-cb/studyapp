@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -341,6 +342,14 @@ fun VigilAtelierApp(
             quick.edit().putBoolean("open", false).apply()
         }
     }
+    LaunchedEffect(activity.pendingMarksTaskId, revision) {
+        val targetId = activity.pendingMarksTaskId
+        if (!targetId.isNullOrBlank()) {
+            val found = PlannerStore.all(activity).firstOrNull { it.id == targetId }
+            if (found != null) marksTask = found
+            activity.consumePendingMarksTaskId()
+        }
+    }
 
     CompositionLocalProvider(LocalAtelierRevision provides revision) {
     Column(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -434,15 +443,22 @@ fun VigilAtelierApp(
         }
     )
     marksTask?.let { task ->
-        MarksDialog(task, onDismiss = { marksTask = null }, onSave = { score, maximum, correct, incorrect, skipped, duration ->
-            activity.updateTask(task.copy(testScore = score, testMaximum = maximum, correctAnswers = correct, incorrectAnswers = incorrect, skippedQuestions = skipped, testDurationMinutes = duration))
-            marksTask = null
-        })
+        MarksDialog(
+            activity = activity,
+            task = task,
+            onDismiss = { marksTask = null },
+            onSave = { updated ->
+                activity.updateTask(updated)
+                marksTask = null
+            }
+        )
     }
     deleteTask?.let { task ->
+        val revertHint = if (task.status == "completed" && task.taskType != "general")
+            " Deleting this completed task will also revert its linked progress in Chapter Library." else ""
         ConfirmDialog(
             title = "Delete this task?",
-            message = "This removes “${task.title}” from your local planner.",
+            message = "This removes “${task.title}” from your local planner.$revertHint",
             confirm = "Delete",
             onDismiss = { deleteTask = null },
             onConfirm = { activity.removeTask(task.id); deleteTask = null }
@@ -1285,9 +1301,8 @@ private fun TodayQueueCard(activity: MainActivity) {
                         status = next,
                         completedAt = if (next == "completed") System.currentTimeMillis() else null
                     ))
-                    if (next == "completed") StudyTopicStore.applyTaskCompletion(activity, task)
                 },
-                onMarks = { activity.navigateTo("Planner") },
+                onMarks = { activity.openMarksForTask(task.id) },
                 onDelete = { deleteTask = task }
             )
         }
@@ -1550,7 +1565,8 @@ private data class KkChapterRowState(
     val chapter: SyllabusChapter,
     val topics: List<StudyTopic>,
     val stageOpt: KkStageOpt,
-    val masteredCount: Int
+    val masteredCount: Int,
+    val syncedTopicIds: Set<String>
 )
 
 private data class KkTopicDraft(
@@ -2306,6 +2322,25 @@ private fun KkChapterCard(
                                         ),
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
+                                    if (tp.id in row.syncedTopicIds) {
+                                        Spacer(Modifier.width(4.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .background(c.accentSoft, RoundedCornerShape(4.dp))
+                                                .border(1.dp, c.accent.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                        ) {
+                                            BasicText(
+                                                "TASK",
+                                                style = TextStyle(
+                                                    color = if (dark) Color(0xFFA5B4FC) else c.accent,
+                                                    fontSize = 7.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = Technical
+                                                )
+                                            )
+                                        }
+                                    }
                                 }
                                 KkStageDropdown(
                                     options = KK_TOPIC_STAGES,
@@ -2411,9 +2446,12 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
     val topics = remember(revision, refreshRevision, seedReady) {
         if (seedReady) StudyTopicStore.all(activity) else emptyList()
     }
+    val syncedTopics = remember(revision, refreshRevision, seedReady) {
+        if (seedReady) StudyTopicStore.syncedTopicIds(activity) else emptySet()
+    }
     val topicsByChapter = remember(topics) { topics.groupBy { it.chapterId } }
     val q = search.trim()
-    val visibleRows = remember(chapters, topicsByChapter, subjectFilter, classFilter, q) {
+    val visibleRows = remember(chapters, topicsByChapter, syncedTopics, subjectFilter, classFilter, q) {
         chapters.filter { ch ->
             (subjectFilter == "All" || ch.subject == subjectFilter) &&
                 (classFilter == "All" || ch.classLevel.toString() == classFilter) &&
@@ -2430,7 +2468,7 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
                     val st = StudyTopicStore.stage(tp)
                     st == "Revision done" || st == "Mastery completed"
                 }
-                KkChapterRowState(ch, chTopics, stageOpt, mastered)
+                KkChapterRowState(ch, chTopics, stageOpt, mastered, syncedTopics)
             }
     }
 
@@ -2445,7 +2483,7 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
             modalOpen = true
         }
     }
-        val onTopicStageChange: (String, String) -> Unit = remember(activity) {
+    val onTopicStageChange: (String, String) -> Unit = remember(activity) {
         { topicId: String, stageId: String ->
             StudyTopicStore.setStage(activity, topicId, stageId)
             revision += 1
@@ -2831,42 +2869,69 @@ private fun PlannerTasksPanel(
             "analysis" to "Test analysis", "assignment" to "Assignments", "other" to "Other"
         )
         visibleTasks.groupBy { it.category }.forEach { (category, grouped) ->
-            SectionTitle(labels[category] ?: category.replace('_', ' ').uppercase(), "${grouped.size} task${if (grouped.size == 1) "" else "s"}")
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                AText(
+                    (labels[category] ?: category.replace('_', ' ')).uppercase(Locale.ROOT),
+                    size = 10, color = c.muted, weight = FontWeight.Bold, family = Technical, tracking = .8f
+                )
+                Box(
+                    Modifier
+                        .background(c.surface, RoundedCornerShape(99.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(99.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    AText("${grouped.size} task${if (grouped.size == 1) "" else "s"}", size = 9, color = c.muted, weight = FontWeight.SemiBold)
+                }
+            }
             grouped.forEach { task ->
-                TaskCard(activity, task, onStatus = {
-                    if (horizon == "Past") {
-                        activity.showNotice("Past task history is read-only. Move unfinished work to Today first.")
-                    } else {
-                        val next = when (task.status) { "pending" -> "in_progress"; "in_progress" -> "completed"; else -> "pending" }
-                        if(next=="in_progress") {
-                            val activeTask=PlannerStore.all(activity).firstOrNull{it.status=="in_progress"&&it.id!=task.id}
-                            if(activeTask!=null) pendingStartTask=task
-                            else {
-                                FocusTimerStore.bindTask(activity,task.id)
-                                activity.updateTask(task.copy(status="in_progress",completedAt=null))
+                TaskCard(
+                    activity = activity,
+                    task = task,
+                    onStatus = {
+                        when (horizon) {
+                            "Past" -> activity.showNotice("Past task history is read-only.")
+                            "Future" -> activity.showNotice("Move this task to Today first to start or mark it done.")
+                            else -> {
+                                val next = when (task.status) { "pending" -> "in_progress"; "in_progress" -> "completed"; else -> "pending" }
+                                if (next == "in_progress") {
+                                    val activeTask = PlannerStore.all(activity).firstOrNull { it.status == "in_progress" && it.id != task.id }
+                                    if (activeTask != null) pendingStartTask = task
+                                    else {
+                                        FocusTimerStore.bindTask(activity, task.id)
+                                        activity.updateTask(task.copy(status = "in_progress", completedAt = null))
+                                    }
+                                } else {
+                                    if (next == "completed" && FocusTimerStore.snapshot(activity).let { it.active && it.boundTaskId == task.id }) {
+                                        FocusTimerStore.finish(activity, "finish")
+                                        activity.refreshUi()
+                                    } else {
+                                        activity.updateTask(task.copy(
+                                            status = next,
+                                            completedAt = if (next == "completed") System.currentTimeMillis() else null
+                                        ))
+                                    }
+                                    if (next == "pending" && FocusTimerStore.snapshot(activity).boundTaskId == task.id) {
+                                        FocusTimerStore.bindTask(activity, null)
+                                    }
+                                }
                             }
-                        } else {
-                            if(next=="completed" && FocusTimerStore.snapshot(activity).let{it.active&&it.boundTaskId==task.id}) {
-                                FocusTimerStore.finish(activity,"finish")
-                            } else activity.updateTask(task.copy(status=next,
-                                completedAt=if(next=="completed")System.currentTimeMillis() else null))
-                            if(next=="completed")StudyTopicStore.applyTaskCompletion(activity,task)
-                            if(next=="pending"&&FocusTimerStore.snapshot(activity).boundTaskId==task.id)FocusTimerStore.bindTask(activity,null)
                         }
-                    }
-                }, onMarks = { if (horizon == "Past") activity.showNotice("Past tasks are read-only.") else onMarks(task) }, onDelete = {
-                    if (horizon == "Past") activity.showNotice("Past tasks cannot be deleted.")
-                    else onDelete(task)
-                }, onEdit = {
-                    if (horizon == "Past") activity.showNotice("Past tasks cannot be edited.")
-                    else onEdit(task)
-                }, showEdit = horizon != "Past", readOnly = horizon == "Past")
-                if (horizon == "Future" && task.status != "completed") {
-                    AtelierButton("→ Move to Today", compact = true, onClick = {
+                    },
+                    onMarks = { if (horizon == "Past") activity.showNotice("Past tasks are read-only.") else onMarks(task) },
+                    onDelete = { if (horizon == "Past") activity.showNotice("Past tasks cannot be deleted.") else onDelete(task) },
+                    onEdit = { if (horizon == "Past") activity.showNotice("Past tasks cannot be edited.") else onEdit(task) },
+                    showEdit = horizon != "Past",
+                    readOnly = horizon == "Past",
+                    horizon = horizon,
+                    onMoveToToday = if (horizon == "Future" && task.status != "completed") ({
                         activity.updateTask(task.copy(plannedDate = today))
                         activity.showNotice("Task moved to Today.")
-                    })
-                }
+                    }) else null
+                )
             }
         }
     }
@@ -2880,7 +2945,6 @@ private fun PlannerTasksPanel(
                 val timer=FocusTimerStore.snapshot(activity)
                 if(timer.active&&timer.boundTaskId==current.id)FocusTimerStore.finish(activity,"finish")
                 else activity.updateTask(current.copy(status="completed",completedAt=System.currentTimeMillis()))
-                StudyTopicStore.applyTaskCompletion(activity,current)
                 FocusTimerStore.bindTask(activity,null)
                 FocusTimerStore.bindTask(activity,requested.id)
                 activity.updateTask(requested.copy(status="in_progress",completedAt=null))
@@ -3045,92 +3109,483 @@ private fun ScheduleProtectionCard(activity: MainActivity) {
     }
 }
 
+@Immutable
+private data class TaskBadgeSpec(
+    val bg: Color,
+    val border: Color,
+    val fg: Color,
+    val text: String,
+    val showDot: Boolean
+)
+
+@Immutable
+private data class TaskPrimaryActionSpec(
+    val bg: Color,
+    val border: Color,
+    val fg: Color,
+    val text: String
+)
+
 @Composable
-private fun TaskCard(activity:MainActivity,task: StudyTask, onStatus: () -> Unit, onMarks: () -> Unit, onDelete: () -> Unit, onEdit: () -> Unit = {}, showEdit: Boolean = false, readOnly: Boolean = false) {
+private fun TaskCard(
+    activity: MainActivity,
+    task: StudyTask,
+    onStatus: () -> Unit,
+    onMarks: () -> Unit,
+    onDelete: () -> Unit,
+    onEdit: () -> Unit = {},
+    showEdit: Boolean = false,
+    readOnly: Boolean = false,
+    horizon: String = "Today",
+    onMoveToToday: (() -> Unit)? = null
+) {
     val c = LocalAtelier.current
-    val topicName=StudyTopicStore.all(activity).firstOrNull{it.id==task.topicId}?.title.orEmpty()
+    val dark = c.isDarkSurface()
+    val today = StudyPlanningStore.today(activity)
+    val isFuture = horizon == "Future" || (horizon != "Past" && task.plannedDate.isNotBlank() && task.plannedDate > today)
+    val isDone = task.status == "completed"
+    val isLive = task.status == "in_progress"
+    val yellowDot = if (dark) Color(0xFFFACC15) else Color(0xFFEAB308)
+    val yellowBg = if (dark) Color(0x28FACC15) else Color(0x22EAB308)
+    val rev = LocalAtelierRevision.current
+    val topicName = remember(task.topicId, rev) {
+        if (task.topicId.isNullOrBlank()) "" else StudyTopicStore.all(activity).firstOrNull { it.id == task.topicId }?.title.orEmpty()
+    }
     var boundEditor by remember(task.id) { mutableStateOf(false) }
     var selectedSessions by remember(task.id) { mutableStateOf(setOf<String>()) }
-    val linkedSessions=FocusTimerStore.sessionsForTask(activity,task.id)
-    val allSessions=FocusTimerStore.recentSessions(activity,100).filter{it.endedReason=="record"||it.endedReason=="finish"}
-    AtelierCard(compact = true) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(22.dp).clip(CircleShape)
-                    .background(if (task.status == "completed") c.sage else Color.Transparent)
-                    .border(2.dp, if (task.status == "completed") c.sage else if (task.status == "in_progress") c.ochre else c.borderStrong, CircleShape)
-                    .clickable { onStatus() }, contentAlignment = Alignment.Center
-            ) { if (task.status == "completed") AText("✓", size = 12, color = Color.White, weight = FontWeight.Bold) }
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                AText(task.title, size = 14, color = c.ink, weight = FontWeight.SemiBold)
-                val context = listOf(task.subject, task.chapter, topicName).filter { it.isNotBlank() }.joinToString(" · ")
-                if (context.isNotBlank()) AText(context, size = 10, color = c.muted)
+    val linkedSessions = remember(task.id, rev) { FocusTimerStore.sessionsForTask(activity, task.id) }
+    val allSessions = remember(boundEditor, rev) {
+        if (boundEditor) FocusTimerStore.recentSessions(activity, 100).filter { it.endedReason == "record" || it.endedReason == "finish" }
+        else emptyList()
+    }
+
+    val railColor = when {
+        isDone -> c.sage
+        isLive -> yellowDot
+        task.priority == 3 -> c.crimson
+        task.priority == 2 -> c.ochre
+        else -> c.muted
+    }
+    val cardBg = if (isLive) (if (dark) Color(0xFF141724) else c.elevated) else c.surface
+    val cardBorder = when {
+        isLive -> yellowDot.copy(alpha = 0.55f)
+        isDone -> c.sage.copy(alpha = 0.35f)
+        else -> c.border
+    }
+
+    val typeLabel = when (task.taskType.ifBlank { task.category }) {
+        "lecture" -> "Lecture"
+        "notes", "short_notes" -> "Notes"
+        "practice", "question_practice" -> "Practice"
+        "revision" -> "Revision"
+        "chapter_mastery" -> "Mastery"
+        "test", "analysis" -> "Test"
+        else -> "General"
+    }
+    val crumbRest = listOf(task.chapter.takeIf { !it.equals("General", true) }, topicName)
+        .filterNotNull().filter { it.isNotBlank() }.joinToString(" › ")
+    val nowMs = System.currentTimeMillis()
+    val resultDue = (task.category == "test" || task.taskType == "test") &&
+        task.testResultAt != null && nowMs >= task.testResultAt && task.testScore == null
+
+    val badgeSpec = when {
+        isLive -> TaskBadgeSpec(yellowBg, yellowDot.copy(alpha = 0.45f), yellowDot, "IN PROGRESS", true)
+        isDone -> TaskBadgeSpec(c.sageSoft, c.sage.copy(alpha = 0.35f), c.sage, "DONE", true)
+        task.priority == 3 -> TaskBadgeSpec(c.crimsonSoft, c.crimson.copy(alpha = 0.35f), c.crimson, "HIGH", false)
+        task.priority == 2 -> TaskBadgeSpec(c.ochreSoft, c.ochre.copy(alpha = 0.35f), c.ochre, "MED", false)
+        else -> TaskBadgeSpec(c.surface2, c.border, c.ink2, "LOW", false)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
+            .drawBehind {
+                drawRect(
+                    color = railColor,
+                    topLeft = Offset.Zero,
+                    size = Size(3.dp.toPx(), size.height)
+                )
             }
-            AtelierStamp(when (task.status) { "completed" -> "Done"; "in_progress" -> "In progress"; else -> "Pending" }, when (task.status) { "completed" -> "sage"; "in_progress" -> "ochre"; else -> "neutral" })
-        }
-        Spacer(Modifier.height(7.dp))
-        AText("${task.plannedDate.ifBlank { "No date" }}   ·   ${task.plannedStartMinute?.let { RestSlot.format(it) + " · " } ?: ""}${task.plannedMinutes} min   ·   Priority ${task.priority}", size = 9, color = c.muted, family = Technical)
-        if (task.category == "test" && task.testScore != null && task.testMaximum != null) {
-            val percent = if (task.testMaximum > 0) task.testScore / task.testMaximum * 100.0 else 0.0
-            AText("SCORE  /  ${task.testScore}/${task.testMaximum}  ·  ${"%.1f".format(Locale.getDefault(), percent)}%", size = 11, color = c.sage, family = Technical, weight = FontWeight.Bold)
-            if(task.correctAnswers!=null&&task.incorrectAnswers!=null&&task.skippedQuestions!=null){
-                val attempted=task.correctAnswers+task.incorrectAnswers
-                val accuracy=if(attempted==0)0.0 else task.correctAnswers*100.0/attempted
-                AText("ACCURACY ${"%.1f".format(Locale.getDefault(),accuracy)}% · ${task.correctAnswers} correct · ${task.incorrectAnswers} incorrect · ${task.skippedQuestions} skipped",size=9,color=c.muted,family=Technical)
-                task.testDurationMinutes?.let{duration->
-                    val total=task.correctAnswers+task.incorrectAnswers+task.skippedQuestions
-                    if(total>0)AText("TIME ${"%.1f".format(Locale.getDefault(),duration*60.0/total)} sec/question",size=9,color=c.muted,family=Technical)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(start = 13.dp, end = 10.dp, top = 9.dp, bottom = 8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(21.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                isDone -> c.sage
+                                isLive -> yellowBg
+                                else -> Color.Transparent
+                            }
+                        )
+                        .border(
+                            width = 1.8.dp,
+                            color = when {
+                                isDone -> c.sage
+                                isLive -> yellowDot
+                                isFuture || readOnly -> c.border
+                                else -> c.borderStrong
+                            },
+                            shape = CircleShape
+                        )
+                        .clickable(enabled = !readOnly) { onStatus() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        isDone -> BasicText("✓", style = TextStyle(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                        isLive -> Box(Modifier.size(8.dp).clip(CircleShape).background(yellowDot))
+                    }
+                }
+                Spacer(Modifier.width(9.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    BasicText(
+                        text = (task.subject.ifBlank { "General" }).uppercase(Locale.ROOT) +
+                            if (crumbRest.isNotBlank()) " · $crumbRest" else "",
+                        style = TextStyle(
+                            color = if (dark) Color(0xFF818CF8) else c.accent,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.35.sp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    BasicText(
+                        text = task.title,
+                        style = TextStyle(
+                            color = if (isDone) c.muted else c.ink,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = Interface,
+                            lineHeight = 17.sp,
+                            textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None
+                        )
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Row(
+                    modifier = Modifier
+                        .background(badgeSpec.bg, RoundedCornerShape(99.dp))
+                        .border(1.dp, badgeSpec.border, RoundedCornerShape(99.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (badgeSpec.showDot) {
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(badgeSpec.fg))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    BasicText(
+                        text = badgeSpec.text,
+                        style = TextStyle(
+                            color = badgeSpec.fg,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = Technical,
+                            letterSpacing = 0.4.sp
+                        ),
+                        maxLines = 1
+                    )
                 }
             }
-        }
-        if (task.notes.isNotBlank()) AText(task.notes, size = 10, color = c.ink2, modifier = Modifier.padding(top = 5.dp))
-        if(task.plannedDate==StudyPlanningStore.today(activity)) {
-            Spacer(Modifier.height(5.dp))
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AText("Bound Sessions",size=10,color=c.ink,weight=FontWeight.SemiBold)
-                    AText(if(linkedSessions.isEmpty())"No sessions linked" else linkedSessions.joinToString(" · "){it.displayName+" ("+formatDuration(it.rawStudySeconds*1000L)+")"},size=9,color=c.muted,maxLines=2)
+
+            Spacer(Modifier.height(7.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 30.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val timeStr = (task.plannedStartMinute?.let { RestSlot.format(it) + " · " } ?: "") + "${task.plannedMinutes}m"
+                Box(
+                    Modifier
+                        .background(c.surface2, RoundedCornerShape(6.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                ) {
+                    BasicText("⏱ $timeStr", style = TextStyle(color = c.ink2, fontSize = 10.sp, fontFamily = Technical, fontWeight = FontWeight.SemiBold))
                 }
-                AtelierButton("Edit",compact=true,onClick={
-                    selectedSessions=allSessions.filter{task.id in it.taskIds||it.taskId==task.id}.map{it.id}.toSet()
-                    boundEditor=true
-                })
+                Box(
+                    Modifier
+                        .background(c.surface2, RoundedCornerShape(6.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                ) {
+                    BasicText(typeLabel, style = TextStyle(color = c.ink2, fontSize = 10.sp, fontWeight = FontWeight.SemiBold))
+                }
+                if (horizon != "Today" && task.plannedDate.isNotBlank()) {
+                    Box(
+                        Modifier
+                            .background(c.surface2, RoundedCornerShape(6.dp))
+                            .border(1.dp, c.border, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        BasicText(task.plannedDate, style = TextStyle(color = c.muted, fontSize = 10.sp, fontFamily = Technical))
+                    }
+                }
+                if (task.plannedDate == today) {
+                    val sessSec = linkedSessions.sumOf { it.rawStudySeconds }
+                    val hasSess = linkedSessions.isNotEmpty()
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (hasSess) c.accentSoft else Color.Transparent)
+                            .border(1.dp, if (hasSess) c.accent.copy(alpha = 0.4f) else c.borderStrong, RoundedCornerShape(6.dp))
+                            .clickable(enabled = !readOnly) {
+                                selectedSessions = linkedSessions.map { it.id }.toSet()
+                                boundEditor = true
+                            }
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        BasicText(
+                            text = if (hasSess) "⚡ ${linkedSessions.size} session${if (linkedSessions.size > 1) "s" else ""} · ${formatDuration(sessSec * 1000L)}" else "+ Link session",
+                            style = TextStyle(
+                                color = if (hasSess) (if (dark) Color(0xFFA5B4FC) else c.accent) else c.muted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                    }
+                }
+                if (resultDue) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(c.ochreSoft)
+                            .border(1.dp, c.ochre.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                            .clickable(enabled = !readOnly) { onMarks() }
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        BasicText("🔔 Result out · Enter marks", style = TextStyle(color = c.ochre, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                    }
+                } else if (task.testResultAt != null && (task.category == "test" || task.taskType == "test")) {
+                    val rFmt = SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date(task.testResultAt))
+                    Box(
+                        Modifier
+                            .background(c.surface2, RoundedCornerShape(6.dp))
+                            .border(1.dp, c.border, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        BasicText("🔔 Result $rFmt", style = TextStyle(color = c.muted, fontSize = 10.sp, fontFamily = Technical))
+                    }
+                }
+                if (readOnly) {
+                    Box(
+                        Modifier
+                            .border(1.dp, c.border, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        BasicText("READ-ONLY", style = TextStyle(color = c.muted, fontSize = 9.sp, fontFamily = Technical, fontWeight = FontWeight.Bold))
+                    }
+                }
+            }
+
+            if ((task.category == "test" || task.taskType == "test") && task.testScore != null && task.testMaximum != null) {
+                val pct = if (task.testMaximum > 0) task.testScore / task.testMaximum * 100.0 else 0.0
+                val hasQ = task.correctAnswers != null && task.incorrectAnswers != null && task.skippedQuestions != null
+                val attempted = if (hasQ) task.correctAnswers!! + task.incorrectAnswers!! else 0
+                val acc = if (hasQ && attempted > 0) task.correctAnswers!! * 100.0 / attempted else 0.0
+                val totalQ = if (hasQ) task.correctAnswers!! + task.incorrectAnswers!! + task.skippedQuestions!! else 0
+                val pace = if (hasQ && task.testDurationMinutes != null && totalQ > 0)
+                    "${(task.testDurationMinutes * 60.0 / totalQ).roundToInt()}s/q" else "—"
+                Spacer(Modifier.height(7.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 30.dp)
+                        .background(c.surface2, RoundedCornerShape(8.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            BasicText("SCORE", style = TextStyle(color = c.muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = Technical))
+                            BasicText("${task.testScore}/${task.testMaximum}", style = TextStyle(color = c.sage, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = Technical))
+                            BasicText("${"%.1f".format(Locale.getDefault(), pct)}%", style = TextStyle(color = c.muted, fontSize = 9.sp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            BasicText("ACCURACY", style = TextStyle(color = c.muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = Technical))
+                            BasicText(if (hasQ) "${"%.1f".format(Locale.getDefault(), acc)}%" else "—", style = TextStyle(color = c.ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = Technical))
+                            BasicText(if (hasQ) "${task.correctAnswers}✓ ${task.incorrectAnswers}✕ ${task.skippedQuestions}–" else "No counts", style = TextStyle(color = c.muted, fontSize = 9.sp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            BasicText("PACE", style = TextStyle(color = c.muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = Technical))
+                            BasicText(pace, style = TextStyle(color = c.ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = Technical))
+                            BasicText(task.testDurationMinutes?.let { "${it}m" } ?: "Dur —", style = TextStyle(color = c.muted, fontSize = 9.sp))
+                        }
+                    }
+                    if (task.subjectResults.isNotEmpty()) {
+                        Spacer(Modifier.height(5.dp))
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                        Spacer(Modifier.height(4.dp))
+                        task.subjectResults.forEach { sr ->
+                            val sPct = if (sr.maximum > 0) sr.score / sr.maximum * 100.0 else 0.0
+                            val qSummary = if (sr.correct != null && sr.incorrect != null && sr.skipped != null)
+                                " · ${sr.correct}✓ ${sr.incorrect}✕ ${sr.skipped}–" else ""
+                            Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                BasicText(sr.subject, style = TextStyle(color = c.ink2, fontSize = 9.sp, fontWeight = FontWeight.SemiBold))
+                                BasicText(
+                                    "${sr.score}/${sr.maximum} (${"%.0f".format(Locale.getDefault(), sPct)}%)$qSummary",
+                                    style = TextStyle(color = c.sage, fontSize = 9.sp, fontFamily = Technical, fontWeight = FontWeight.SemiBold)
+                                )
+                            }
+                        }
+                    }
+                    if (task.testNotes.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        BasicText(task.testNotes, style = TextStyle(color = c.ink2, fontSize = 9.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+
+            if (task.notes.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 30.dp)
+                        .drawBehind {
+                            drawLine(c.borderStrong, Offset(0f, 0f), Offset(0f, size.height), 1.5.dp.toPx())
+                        }
+                        .padding(start = 7.dp)
+                ) {
+                    BasicText(task.notes, style = TextStyle(color = c.ink2, fontSize = 11.sp, lineHeight = 15.sp))
+                }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        if (!readOnly) Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            AtelierButton(when (task.status) { "pending" -> "Start"; "in_progress" -> "Mark done"; else -> "Reopen" }, compact = true, modifier = Modifier.weight(1f), onClick = onStatus)
-            if (task.category == "test") AtelierButton("Marks", compact = true, modifier = Modifier.weight(1f), onClick = onMarks)
-            if (showEdit) AtelierButton("Edit", compact = true, modifier = Modifier.weight(1f), onClick = onEdit)
-            AtelierButton("Delete", compact = true, modifier = Modifier.weight(1f), onClick = onDelete)
+        if (!readOnly) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(if (dark) Color.White.copy(alpha = 0.015f) else c.elevated.copy(alpha = 0.55f))
+                    .padding(start = 13.dp, end = 10.dp, top = 6.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (isFuture) {
+                        if (onMoveToToday != null && !isDone) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(c.accentSoft)
+                                    .border(1.dp, c.accent.copy(alpha = 0.4f), RoundedCornerShape(7.dp))
+                                    .clickable { onMoveToToday() }
+                                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                            ) {
+                                BasicText(
+                                    "→ Move to Today",
+                                    style = TextStyle(color = if (dark) Color(0xFFA5B4FC) else c.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                )
+                            }
+                        } else {
+                            BasicText("Move to Today to start", style = TextStyle(color = c.muted, fontSize = 10.sp))
+                        }
+                    } else {
+                        val primarySpec = when {
+                            isLive -> TaskPrimaryActionSpec(c.sageSoft, c.sage.copy(alpha = 0.4f), c.sage, "✓ Mark done")
+                            isDone -> TaskPrimaryActionSpec(Color.Transparent, c.borderStrong, c.ink2, "↺ Reopen")
+                            else -> TaskPrimaryActionSpec(c.accentSoft, c.accent.copy(alpha = 0.4f), if (dark) Color(0xFFA5B4FC) else c.accent, "Start")
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(primarySpec.bg)
+                                .border(1.dp, primarySpec.border, RoundedCornerShape(7.dp))
+                                .clickable { onStatus() }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            BasicText(primarySpec.text, style = TextStyle(color = primarySpec.fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (task.category == "test" || task.taskType == "test") {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(c.ochreSoft)
+                                .border(1.dp, c.ochre.copy(alpha = 0.4f), RoundedCornerShape(7.dp))
+                                .clickable { onMarks() }
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) {
+                            BasicText("Marks", style = TextStyle(color = c.ochre, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
+                        }
+                    }
+                    if (showEdit) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .border(1.dp, c.borderStrong, RoundedCornerShape(7.dp))
+                                .clickable { onEdit() }
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) {
+                            BasicText("Edit", style = TextStyle(color = c.ink2, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(c.crimsonSoft)
+                            .border(1.dp, c.crimson.copy(alpha = 0.35f), RoundedCornerShape(7.dp))
+                            .clickable { onDelete() }
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    ) {
+                        BasicText("×", style = TextStyle(color = c.crimson, fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                    }
+                }
+            }
         }
     }
-    if(boundEditor) AtelierDialog("Bound sessions",onDismiss={boundEditor=false}) {
-        AText("Link or unlink recorded sessions. Linking a session does not complete this task.",size=10,color=c.muted)
-        allSessions.forEach{session->
-            Row(Modifier.fillMaxWidth().clickable{
-                selectedSessions=if(session.id in selectedSessions)selectedSessions-session.id else selectedSessions+session.id
-            }.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.size(20.dp).border(1.dp,if(session.id in selectedSessions)c.accent else c.borderStrong,RoundedCornerShape(5.dp))
-                    .background(if(session.id in selectedSessions)c.accentSoft else Color.Transparent,RoundedCornerShape(5.dp)),contentAlignment=Alignment.Center) {
-                    if(session.id in selectedSessions)AText("✓",size=12,color=c.accent,weight=FontWeight.Bold)
+
+    if (boundEditor) AtelierDialog("Bound sessions", onDismiss = { boundEditor = false }) {
+        AText("Link or unlink recorded sessions. Linking a session does not complete this task.", size = 10, color = c.muted)
+        if (allSessions.isEmpty()) AText("No recorded sessions yet.", size = 10, color = c.muted, modifier = Modifier.padding(vertical = 8.dp))
+        allSessions.forEach { session ->
+            Row(
+                Modifier.fillMaxWidth().clickable {
+                    selectedSessions = if (session.id in selectedSessions) selectedSessions - session.id else selectedSessions + session.id
+                }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(20.dp)
+                        .border(1.dp, if (session.id in selectedSessions) c.accent else c.borderStrong, RoundedCornerShape(5.dp))
+                        .background(if (session.id in selectedSessions) c.accentSoft else Color.Transparent, RoundedCornerShape(5.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (session.id in selectedSessions) AText("✓", size = 12, color = c.accent, weight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    AText(session.displayName,size=10,color=c.ink,weight=FontWeight.SemiBold)
-                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(session.endedAt))+" · "+formatDuration(session.rawStudySeconds*1000L),size=8,color=c.muted)
+                    AText(session.displayName, size = 10, color = c.ink, weight = FontWeight.SemiBold)
+                    AText(
+                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(session.endedAt)) +
+                            " · " + formatDuration(session.rawStudySeconds * 1000L),
+                        size = 8, color = c.muted
+                    )
                 }
             }
         }
-        AtelierButton("Save links",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
-            allSessions.forEach{session->
-                val ids=(session.taskIds.toSet()+if(session.id in selectedSessions)setOf(task.id) else emptySet())-
-                    if(session.id in selectedSessions) emptySet() else setOf(task.id)
-                FocusTimerStore.updateSessionTaskBindings(activity,session.id,ids.toList())
+        AtelierButton("Save links", modifier = Modifier.fillMaxWidth(), compact = true, accent = true, onClick = {
+            allSessions.forEach { session ->
+                val ids = (session.taskIds.toSet() + if (session.id in selectedSessions) setOf(task.id) else emptySet()) -
+                    if (session.id in selectedSessions) emptySet() else setOf(task.id)
+                FocusTimerStore.updateSessionTaskBindings(activity, session.id, ids.toList())
             }
-            boundEditor=false;activity.refreshUi()
+            boundEditor = false
+            activity.refreshUi()
         })
     }
 }
@@ -3991,110 +4446,168 @@ private fun YouTubeRulesSettings(activity: MainActivity) {
 @Composable
 private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, onDismiss: () -> Unit, onSave: (StudyTask) -> Unit) {
     val c = LocalAtelier.current
-    val refreshRevision = LocalAtelierRevision.current
     var title by remember { mutableStateOf(task?.title ?: "") }
-    var subject by remember { mutableStateOf(task?.subject ?: activity.getSharedPreferences("vigil_today_quick_add",0).getString("subject","").orEmpty().takeIf { it!="All" } ?: "") }
+    var subject by remember { mutableStateOf(task?.subject ?: activity.getSharedPreferences("vigil_today_quick_add", 0).getString("subject", "").orEmpty().takeIf { it != "All" } ?: "") }
     var chapter by remember { mutableStateOf(task?.chapter ?: "") }
-    var selectedChapterId by remember { mutableStateOf(if(task!=null) task.chapterId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add",0).getString("chapterId","All").orEmpty().takeIf { it!="All" } ?: "") }
-    var selectedTopicId by remember { mutableStateOf(if(task!=null) task.topicId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add",0).getString("topicId","All").orEmpty().takeIf { it!="All" } ?: "") }
-    var taskType by remember { mutableStateOf(task?.taskType ?: "practice") }
+    var selectedChapterId by remember { mutableStateOf(if (task != null) task.chapterId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add", 0).getString("chapterId", "All").orEmpty().takeIf { it != "All" } ?: "") }
+    var selectedTopicId by remember { mutableStateOf(if (task != null) task.topicId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add", 0).getString("topicId", "All").orEmpty().takeIf { it != "All" } ?: "") }
+    var taskType by remember { mutableStateOf(task?.taskType?.ifBlank { "practice" } ?: "practice") }
     var taskTypeOpen by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
     var calendarOpen by remember { mutableStateOf(false) }
+    var resultCalOpen by remember { mutableStateOf(false) }
     var syllabusRevision by remember { mutableIntStateOf(0) }
     var chapterPickerOpen by remember { mutableStateOf(false) }
     var topicPickerOpen by remember { mutableStateOf(false) }
     var chapterSearch by remember { mutableStateOf("") }
     var topicSearch by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }; syllabusRevision++ }
-    val syllabusChapters = remember(syllabusRevision, subject) { StudyPlanningStore.chapters(activity).filter { subject.isBlank() || it.subject==subject } }
-    val chosenChapter = syllabusChapters.firstOrNull { it.id==selectedChapterId }
-    val syllabusTopics = remember(syllabusRevision, selectedChapterId) { StudyTopicStore.all(activity).filter { it.chapterId==selectedChapterId } }
-    val chosenTopic = syllabusTopics.firstOrNull { it.id==selectedTopicId }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }; syllabusRevision += 1 }
+    val syllabusChapters = remember(syllabusRevision, subject) { StudyPlanningStore.chapters(activity).filter { subject.isBlank() || it.subject == subject } }
+    val chosenChapter = syllabusChapters.firstOrNull { it.id == selectedChapterId }
+    val syllabusTopics = remember(syllabusRevision, selectedChapterId) { StudyTopicStore.all(activity).filter { it.chapterId == selectedChapterId } }
+    val chosenTopic = syllabusTopics.firstOrNull { it.id == selectedTopicId }
     var category by remember { mutableStateOf(task?.category ?: "question_practice") }
     var date by remember { mutableStateOf(task?.plannedDate ?: StudyPlanningStore.today(activity)) }
+    var startTime by remember { mutableStateOf(task?.plannedStartMinute?.let { RestSlot.format(it) } ?: "") }
     var minutes by remember { mutableStateOf((task?.plannedMinutes ?: 45).toString()) }
     var priority by remember { mutableStateOf((task?.priority ?: 2).toString()) }
     var notes by remember { mutableStateOf(task?.notes ?: "") }
+    var resultDate by remember {
+        mutableStateOf(
+            task?.testResultAt?.let { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(it)) }
+                ?: task?.plannedDate
+                ?: StudyPlanningStore.today(activity)
+        )
+    }
+    var resultTime by remember {
+        mutableStateOf(
+            task?.testResultAt?.let { SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(it)) } ?: ""
+        )
+    }
     var error by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
-        activity.getSharedPreferences("vigil_today_quick_add",0).edit()
+        activity.getSharedPreferences("vigil_today_quick_add", 0).edit()
             .remove("subject").remove("chapterId").remove("topicId").apply()
+    }
+    fun parseHm(raw: String): Int? {
+        val parts = raw.trim().split(":")
+        if (parts.size != 2) return null
+        val h = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        return if (h in 0..23 && m in 0..59) h * 60 + m else null
     }
     AtelierDialog(if (task == null) "New study task" else "Edit study task", onDismiss) {
         AText("A task should be specific enough to begin.", size = 11, color = c.muted)
         Spacer(Modifier.height(10.dp))
         AtelierField(title, { title = it; error = "" }, "Task title")
         Spacer(Modifier.height(7.dp))
-        AText("SUBJECT",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-            listOf("Physics","Chemistry","Maths","General").forEach { value ->
-                AtelierButton(value,compact=true,accent=subject==value,onClick={subject=value;selectedChapterId="";selectedTopicId="";chapter="General"})
+        AText("SUBJECT", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("Physics", "Chemistry", "Maths", "General").forEach { value ->
+                AtelierButton(value, compact = true, accent = subject == value, onClick = { subject = value; selectedChapterId = ""; selectedTopicId = ""; chapter = "General" })
             }
         }
-        AtelierField(subject,{subject=it;selectedChapterId="";selectedTopicId="";chapter="General"},"Custom subject (optional)")
-        AText("CHAPTER",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
-        if(syllabusChapters.isEmpty()) AText("Choose a subject to load its chapters.",size=9,color=c.muted)
-        AtelierButton(chosenChapter?.chapter ?: "Choose chapter",modifier=Modifier.fillMaxWidth(),compact=true,onClick={chapterPickerOpen=true})
-        if(chapterPickerOpen) AtelierDialog("Choose chapter",onDismiss={chapterPickerOpen=false}) {
-            AtelierField(chapterSearch,{chapterSearch=it},"Search chapters")
-            AtelierButton("General / no syllabus chapter",modifier=Modifier.fillMaxWidth(),compact=true,accent=selectedChapterId.isBlank(),onClick={
-                selectedChapterId="";selectedTopicId="";chapter="General";chapterPickerOpen=false
+        AtelierField(subject, { subject = it; selectedChapterId = ""; selectedTopicId = ""; chapter = "General" }, "Custom subject (optional)")
+        AText("CHAPTER", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        if (syllabusChapters.isEmpty()) AText("Choose a subject to load its chapters.", size = 9, color = c.muted)
+        AtelierButton(chosenChapter?.chapter ?: "Choose chapter", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { chapterPickerOpen = true })
+        if (chapterPickerOpen) AtelierDialog("Choose chapter", onDismiss = { chapterPickerOpen = false }) {
+            AtelierField(chapterSearch, { chapterSearch = it }, "Search chapters")
+            AtelierButton("General / no syllabus chapter", modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedChapterId.isBlank(), onClick = {
+                selectedChapterId = ""; selectedTopicId = ""; chapter = "General"; chapterPickerOpen = false
             })
-            syllabusChapters.filter { chapterSearch.isBlank() || it.chapter.contains(chapterSearch,true) }.forEach { item ->
-                AtelierButton(item.chapter,modifier=Modifier.fillMaxWidth(),compact=true,accent=selectedChapterId==item.id,onClick={
-                    selectedChapterId=item.id;chapter=item.chapter;selectedTopicId="";chapterPickerOpen=false;chapterSearch=""
+            syllabusChapters.filter { chapterSearch.isBlank() || it.chapter.contains(chapterSearch, true) }.forEach { item ->
+                AtelierButton(item.chapter, modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedChapterId == item.id, onClick = {
+                    selectedChapterId = item.id; chapter = item.chapter; selectedTopicId = ""; chapterPickerOpen = false; chapterSearch = ""
                 })
             }
         }
-        if(chosenChapter!=null) {
-            AText("TOPIC / SUB-TOPIC",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
-            AtelierButton(syllabusTopics.firstOrNull{it.id==selectedTopicId}?.title ?: "Choose topic",modifier=Modifier.fillMaxWidth(),compact=true,onClick={topicPickerOpen=true})
-            if(topicPickerOpen) AtelierDialog("Choose topic",onDismiss={topicPickerOpen=false}) {
-                AtelierField(topicSearch,{topicSearch=it},"Search topics")
-                AtelierButton("General / no specific topic",modifier=Modifier.fillMaxWidth(),compact=true,accent=selectedTopicId.isBlank(),onClick={
-                    selectedTopicId="";topicPickerOpen=false
+        if (chosenChapter != null) {
+            AText("TOPIC / SUB-TOPIC", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+            AtelierButton(syllabusTopics.firstOrNull { it.id == selectedTopicId }?.title ?: "Choose topic", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { topicPickerOpen = true })
+            if (topicPickerOpen) AtelierDialog("Choose topic", onDismiss = { topicPickerOpen = false }) {
+                AtelierField(topicSearch, { topicSearch = it }, "Search topics")
+                AtelierButton("General / entire chapter", modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedTopicId.isBlank(), onClick = {
+                    selectedTopicId = ""; topicPickerOpen = false
                 })
-                syllabusTopics.filter { topicSearch.isBlank() || it.title.contains(topicSearch,true) }.forEach { item ->
-                    AtelierButton(item.title,modifier=Modifier.fillMaxWidth(),compact=true,accent=selectedTopicId==item.id,onClick={selectedTopicId=item.id;topicPickerOpen=false;topicSearch=""})
+                syllabusTopics.filter { topicSearch.isBlank() || it.title.contains(topicSearch, true) }.forEach { item ->
+                    AtelierButton(item.title, modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedTopicId == item.id, onClick = { selectedTopicId = item.id; topicPickerOpen = false; topicSearch = "" })
                 }
             }
         }
-        if(chapter.isNotBlank() && chosenChapter==null) AtelierField(chapter,{chapter=it},"Custom chapter / topic")
+        if (chapter.isNotBlank() && chosenChapter == null) AtelierField(chapter, { chapter = it }, "Custom chapter / topic")
         Spacer(Modifier.height(10.dp))
-        AText("TASK TYPE · SYLLABUS COMPLETION RULE",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
-        val taskTypeLabels=mapOf("practice" to "DPP / Practice / PYQs","revision" to "Notes & Revision","lecture" to "Lecture / Theory","chapter_mastery" to "Full Chapter Mastery","test" to "Test / Paper Analysis","general" to "General / Routine")
-        AtelierButton(taskTypeLabels[taskType] ?: "Choose task type",modifier=Modifier.fillMaxWidth(),compact=true,onClick={taskTypeOpen=true})
-        if(taskTypeOpen) AtelierDialog("Choose task type",onDismiss={taskTypeOpen=false}) {
-            listOf("practice","revision","lecture","chapter_mastery","test","general").forEach { value ->
-                AtelierButton(taskTypeLabels[value] ?: value,modifier=Modifier.fillMaxWidth(),compact=true,accent=taskType==value,onClick={
-                    taskType=value
-                    category=when(value){"practice"->"question_practice";"revision"->"revision";"lecture"->"lecture";"test"->"test";else->"other"}
-                    taskTypeOpen=false
+        AText("TASK TYPE · CHAPTER LIBRARY SYNC RULE", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        val taskTypeLabels = linkedMapOf(
+            "lecture" to "Lecture / Theory",
+            "notes" to "Notes / Short Notes",
+            "practice" to "Practice / DPP / PYQs",
+            "revision" to "Revision",
+            "chapter_mastery" to "Full Chapter Mastery",
+            "test" to "Test / Paper Analysis",
+            "general" to "General / Routine"
+        )
+        AtelierButton(taskTypeLabels[taskType] ?: "Choose task type", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { taskTypeOpen = true })
+        if (taskTypeOpen) AtelierDialog("Choose task type", onDismiss = { taskTypeOpen = false }) {
+            taskTypeLabels.keys.forEach { value ->
+                AtelierButton(taskTypeLabels[value] ?: value, modifier = Modifier.fillMaxWidth(), compact = true, accent = taskType == value, onClick = {
+                    taskType = value
+                    category = when (value) {
+                        "lecture" -> "lecture"
+                        "notes" -> "notes"
+                        "practice" -> "question_practice"
+                        "revision" -> "revision"
+                        "test" -> "test"
+                        else -> "other"
+                    }
+                    taskTypeOpen = false
                 })
             }
         }
-        AText(when(taskType) {
-            "chapter_mastery" -> "Finishing marks the chapter and all linked topics mastered."
-            "lecture" -> "Finishing records the lecture milestone for the linked topic."
-            "notes" -> "Notes tasks are tracked without marking the topic mastered."
-            "test" -> "Test analysis does not auto-complete untouched syllabus items."
-            "general" -> "Standalone task; no syllabus status changes."
-            else -> "Finishing marks the linked topic mastered and the chapter when all topics are complete."
-        },size=9,color=c.muted)
+        AText(
+            when (taskType) {
+                "lecture" -> "Completing marks Lecture completed in Chapter Library. Editing/deleting reverts it."
+                "notes" -> "Completing marks Notes completed in Chapter Library. Editing/deleting reverts it."
+                "practice" -> "Completing marks Practice completed in Chapter Library. Editing/deleting reverts it."
+                "revision" -> "Completing marks Revision done in Chapter Library. Editing/deleting reverts it."
+                "chapter_mastery" -> "Completing marks the chapter & all its topics Mastery completed."
+                "test" -> "Unlocks Result Time notification, Marks & subject-wise analytics."
+                else -> "Standalone task; no Chapter Library stage changes."
+            },
+            size = 9, color = c.muted
+        )
         Spacer(Modifier.height(9.dp))
-        AtelierButton("Planned date · "+date,modifier=Modifier.fillMaxWidth(),compact=true,onClick={calendarOpen=true})
+        AtelierButton("Planned date · $date", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { calendarOpen = true })
         Spacer(Modifier.height(7.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            AtelierField(minutes, { minutes = it }, "Minutes", Modifier.weight(1f), keyboard = KeyboardType.Number)
-            AtelierButton("Priority · "+when(priority){"3"->"High";"2"->"Medium";else->"Low"},modifier=Modifier.weight(1f),compact=true,onClick={priorityOpen=true})
+            AtelierField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, "Minutes", Modifier.weight(1f), keyboard = KeyboardType.Number)
+            AtelierField(startTime, { startTime = it.take(5) }, "Start HH:mm (opt)", Modifier.weight(1f))
         }
-        if(priorityOpen) AtelierDialog("Choose priority",onDismiss={priorityOpen=false}) {
-            listOf("3" to "High","2" to "Medium","1" to "Low").forEach { item ->
-                AtelierButton(item.second,modifier=Modifier.fillMaxWidth(),compact=true,accent=priority==item.first,onClick={priority=item.first;priorityOpen=false})
+        Spacer(Modifier.height(7.dp))
+        AtelierButton("Priority · " + when (priority) { "3" -> "High"; "2" -> "Medium"; else -> "Low" }, modifier = Modifier.fillMaxWidth(), compact = true, onClick = { priorityOpen = true })
+
+        if (taskType == "test" || category == "test") {
+            Spacer(Modifier.height(9.dp))
+            AText("TEST RESULT TIME · NOTIFICATION", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                AtelierButton("Result · $resultDate", modifier = Modifier.weight(1.2f), compact = true, onClick = { resultCalOpen = true })
+                AtelierField(resultTime, { resultTime = it.take(5) }, "HH:mm (24h)", Modifier.weight(1f))
+            }
+            AText("When this time passes, Vigil sends a notification to record marks, accuracy & subject-wise scores.", size = 9, color = c.muted)
+        }
+
+        if (priorityOpen) AtelierDialog("Choose priority", onDismiss = { priorityOpen = false }) {
+            listOf("3" to "High", "2" to "Medium", "1" to "Low").forEach { item ->
+                AtelierButton(item.second, modifier = Modifier.fillMaxWidth(), compact = true, accent = priority == item.first, onClick = { priority = item.first; priorityOpen = false })
             }
         }
-        if(calendarOpen) VigilCalendarDialog(date, StudyPlanningStore.today(activity), null, onDismiss={calendarOpen=false}, onSelect={date=it;calendarOpen=false})
+        if (calendarOpen) VigilCalendarDialog(date, StudyPlanningStore.today(activity), null, onDismiss = { calendarOpen = false }, onSelect = {
+            date = it
+            if (resultDate < it) resultDate = it
+            calendarOpen = false
+        })
+        if (resultCalOpen) VigilCalendarDialog(resultDate, date, null, onDismiss = { resultCalOpen = false }, onSelect = { resultDate = it; resultCalOpen = false })
         Spacer(Modifier.height(7.dp))
         AtelierField(notes, { notes = it }, "Notes (optional)", singleLine = false)
         if (error.isNotBlank()) AText(error, size = 10, color = c.crimson, modifier = Modifier.padding(top = 6.dp))
@@ -4102,21 +4615,71 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
         AtelierButton(if (task == null) "Save task" else "Save changes", accent = true, onClick = {
             val mins = minutes.toIntOrNull()
             val prio = priority.toIntOrNull()
+            val startMin = if (startTime.isBlank()) null else parseHm(startTime)
             val validDate = date.isBlank() || runCatching {
                 SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }.parse(date)
             }.getOrNull() != null
+            val isTest = taskType == "test" || category == "test"
+            val parsedResultMin = if (!isTest || resultTime.isBlank()) null else parseHm(resultTime)
+            val parsedResultAt: Long? = if (isTest && parsedResultMin != null) {
+                runCatching {
+                    val d = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }.parse(resultDate) ?: return@runCatching null
+                    Calendar.getInstance().apply {
+                        time = d
+                        set(Calendar.HOUR_OF_DAY, parsedResultMin / 60)
+                        set(Calendar.MINUTE, parsedResultMin % 60)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }.timeInMillis
+                }.getOrNull()
+            } else null
+
             when {
                 title.isBlank() -> error = "Enter a task title."
                 mins == null || mins !in 1..1440 -> error = "Minutes must be between 1 and 1440."
                 prio == null || prio !in 1..3 -> error = "Priority must be 1, 2 or 3."
+                startTime.isNotBlank() && startMin == null -> error = "Start time must use 24h HH:mm format (e.g. 16:30)."
                 !validDate -> error = "Use YYYY-MM-DD for the planned date."
                 date < StudyPlanningStore.today(activity) -> error = "Tasks cannot be scheduled in the past."
-                else -> onSave(
-                    if (task == null) PlannerStore.newTask(title, subject, chosenChapter?.chapter ?: chapter, category, date, mins, prio, notes, chosenChapter?.id, chosenTopic?.id, taskType)
-                    else task.copy(title=title.trim().take(120),subject=subject.trim().take(60),chapter=chosenChapter?.chapter ?: chapter,
-                        category=category,plannedDate=date,plannedMinutes=mins,priority=prio,notes=notes.trim().take(1000),
-                        chapterId=chosenChapter?.id,topicId=chosenTopic?.id,taskType=taskType)
-                )
+                isTest && resultTime.isNotBlank() && parsedResultAt == null -> error = "Result time must use 24h HH:mm format (e.g. 20:00)."
+                else -> {
+                    if (parsedResultAt != null) activity.requestNotificationPermission()
+                    onSave(
+                        if (task == null) {
+                            PlannerStore.newTask(
+                                title = title,
+                                subject = subject,
+                                chapter = chosenChapter?.chapter ?: chapter,
+                                category = category,
+                                date = date,
+                                minutes = mins,
+                                priority = prio,
+                                notes = notes,
+                                chapterId = chosenChapter?.id,
+                                topicId = chosenTopic?.id,
+                                taskType = taskType,
+                                plannedStartMinute = startMin,
+                                testResultAt = parsedResultAt
+                            )
+                        } else {
+                            task.copy(
+                                title = title.trim().take(120),
+                                subject = subject.trim().take(60),
+                                chapter = chosenChapter?.chapter ?: chapter,
+                                category = category,
+                                plannedDate = date,
+                                plannedMinutes = mins,
+                                priority = prio,
+                                notes = notes.trim().take(1000),
+                                plannedStartMinute = startMin,
+                                chapterId = chosenChapter?.id,
+                                topicId = chosenTopic?.id,
+                                taskType = taskType,
+                                testResultAt = if (isTest) parsedResultAt else null
+                            )
+                        }
+                    )
+                }
             }
         })
         Spacer(Modifier.height(6.dp))
@@ -4278,50 +4841,223 @@ private fun VigilCalendarDialog(
     }
 }
 
+private data class SubjectScoreDraft(
+    val subject: String,
+    val score: String,
+    val maximum: String,
+    val correct: String,
+    val incorrect: String,
+    val skipped: String,
+    val duration: String
+)
+
 @Composable
 private fun MarksDialog(
+    activity: MainActivity,
     task: StudyTask,
     onDismiss: () -> Unit,
-    onSave: (Double, Double, Int?, Int?, Int?, Int?) -> Unit
+    onSave: (StudyTask) -> Unit
 ) {
     val c = LocalAtelier.current
-    val refreshRevision = LocalAtelierRevision.current
-    var score by remember { mutableStateOf(task.testScore?.toString() ?: "") }
-    var maximum by remember { mutableStateOf(task.testMaximum?.toString() ?: "") }
-    var correct by remember { mutableStateOf(task.correctAnswers?.toString() ?: "") }
-    var incorrect by remember { mutableStateOf(task.incorrectAnswers?.toString() ?: "") }
-    var skipped by remember { mutableStateOf(task.skippedQuestions?.toString() ?: "") }
-    var duration by remember { mutableStateOf(task.testDurationMinutes?.toString() ?: "") }
-    var error by remember { mutableStateOf("") }
+    var score by remember(task.id) { mutableStateOf(task.testScore?.toString() ?: "") }
+    var maximum by remember(task.id) { mutableStateOf(task.testMaximum?.toString() ?: "") }
+    var correct by remember(task.id) { mutableStateOf(task.correctAnswers?.toString() ?: "") }
+    var incorrect by remember(task.id) { mutableStateOf(task.incorrectAnswers?.toString() ?: "") }
+    var skipped by remember(task.id) { mutableStateOf(task.skippedQuestions?.toString() ?: "") }
+    var duration by remember(task.id) { mutableStateOf(task.testDurationMinutes?.toString() ?: "") }
+    var testNotes by remember(task.id) { mutableStateOf(task.testNotes) }
+    var subjects by remember(task.id) {
+        mutableStateOf(
+            task.subjectResults.map {
+                SubjectScoreDraft(
+                    subject = it.subject,
+                    score = it.score.toString(),
+                    maximum = it.maximum.toString(),
+                    correct = it.correct?.toString() ?: "",
+                    incorrect = it.incorrect?.toString() ?: "",
+                    skipped = it.skipped?.toString() ?: "",
+                    duration = it.durationMinutes?.toString() ?: ""
+                )
+            }
+        )
+    }
+    var jsonOpen by remember(task.id) { mutableStateOf(false) }
+    var rawJson by remember(task.id) { mutableStateOf("") }
+    var error by remember(task.id) { mutableStateOf("") }
+
+    fun addSubjectRow(name: String) {
+        subjects = subjects + SubjectScoreDraft(name, "", "100", "", "", "", "")
+    }
+
     AtelierDialog("Record test result", onDismiss) {
         AText(task.title, size = 12, color = c.muted)
         Spacer(Modifier.height(10.dp))
-        AtelierField(score, { score = it }, "Marks obtained", keyboard = KeyboardType.Decimal)
-        Spacer(Modifier.height(7.dp))
-        AtelierField(maximum, { maximum = it }, "Maximum marks", keyboard = KeyboardType.Decimal)
-        Spacer(Modifier.height(10.dp))
-        AText("QUESTION BREAKDOWN · OPTIONAL", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AtelierField(correct, { correct = it }, "Correct", Modifier.weight(1f), keyboard = KeyboardType.Number)
-            AtelierField(incorrect, { incorrect = it }, "Incorrect", Modifier.weight(1f), keyboard = KeyboardType.Number)
-            AtelierField(skipped, { skipped = it }, "Skipped", Modifier.weight(1f), keyboard = KeyboardType.Number)
+            AtelierField(score, { score = it }, "Total marks", Modifier.weight(1f), keyboard = KeyboardType.Decimal)
+            AtelierField(maximum, { maximum = it }, "Max marks", Modifier.weight(1f), keyboard = KeyboardType.Decimal)
         }
-        AtelierField(duration, { duration = it }, "Test duration in minutes (optional)", keyboard = KeyboardType.Number)
-        AText("Enter all three question counts together. Duration enables time-per-question analysis.", size = 9, color = c.muted)
-        if (error.isNotBlank()) AText(error, size = 10, color = c.crimson)
+        Spacer(Modifier.height(9.dp))
+        AText("TOTAL QUESTION BREAKDOWN · OPTIONAL", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AtelierField(correct, { correct = it.filter(Char::isDigit).take(4) }, "Correct", Modifier.weight(1f), keyboard = KeyboardType.Number)
+            AtelierField(incorrect, { incorrect = it.filter(Char::isDigit).take(4) }, "Incorrect", Modifier.weight(1f), keyboard = KeyboardType.Number)
+            AtelierField(skipped, { skipped = it.filter(Char::isDigit).take(4) }, "Skipped", Modifier.weight(1f), keyboard = KeyboardType.Number)
+        }
+        Spacer(Modifier.height(6.dp))
+        AtelierField(duration, { duration = it.filter(Char::isDigit).take(4) }, "Total duration in minutes (optional)", keyboard = KeyboardType.Number)
+        Spacer(Modifier.height(6.dp))
+        AtelierField(testNotes, { testNotes = it }, "Analysis / mistake notes (optional)", singleLine = false)
+
+        Spacer(Modifier.height(10.dp))
+        AText("SUBJECT-WISE BREAKDOWN · OPTIONAL", size = 9, color = c.accent, family = Technical, weight = FontWeight.Bold)
+        Spacer(Modifier.height(5.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("Physics", "Chemistry", "Maths", "Custom").forEach { preset ->
+                AtelierButton("+ $preset", compact = true, onClick = { addSubjectRow(if (preset == "Custom") "" else preset) })
+            }
+        }
+        if (subjects.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            subjects.forEachIndexed { idx, row ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 7.dp)
+                        .background(c.surface2, RoundedCornerShape(10.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(10.dp))
+                        .padding(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AtelierField(row.subject, { v -> subjects = subjects.toMutableList().also { it[idx] = row.copy(subject = v) } }, "Subject", Modifier.weight(1f))
+                        AText("×", size = 18, color = c.crimson, modifier = Modifier.clickable {
+                            subjects = subjects.toMutableList().also { it.removeAt(idx) }
+                        }.padding(4.dp))
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        AtelierField(row.score, { v -> subjects = subjects.toMutableList().also { it[idx] = row.copy(score = v) } }, "Marks", Modifier.weight(1f), keyboard = KeyboardType.Decimal)
+                        AtelierField(row.maximum, { v -> subjects = subjects.toMutableList().also { it[idx] = row.copy(maximum = v) } }, "Max", Modifier.weight(1f), keyboard = KeyboardType.Decimal)
+                        AtelierField(row.duration, { v -> subjects = subjects.toMutableList().also { it[idx] = row.copy(duration = v.filter(Char::isDigit).take(4)) } }, "Min", Modifier.weight(0.8f), keyboard = KeyboardType.Number)
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        AtelierField(row.correct, { v -> subjects = subjects.toMutableList().also { it[idx] = row.copy(correct = v.filter(Char::isDigit).take(4)) } }, "✓ Cor", Modifier.weight(1f), keyboard = KeyboardType.Number)
+                        AtelierField(row.incorrect, { v -> subjects = subjects.toMutableList().also { it[idx] = row.copy(incorrect = v.filter(Char::isDigit).take(4)) } }, "✕ Inc", Modifier.weight(1f), keyboard = KeyboardType.Number)
+                        AtelierField(row.skipped, { v -> subjects = subjects.toMutableList().also { it[idx] = row.copy(skipped = v.filter(Char::isDigit).take(4)) } }, "– Skp", Modifier.weight(1f), keyboard = KeyboardType.Number)
+                    }
+                }
+            }
+            AtelierButton("Sum subjects → totals", modifier = Modifier.fillMaxWidth(), compact = true, onClick = {
+                val parsedScores = subjects.mapNotNull { it.score.toDoubleOrNull() }
+                val parsedMaxes = subjects.mapNotNull { it.maximum.toDoubleOrNull() }
+                if (parsedScores.size == subjects.size && parsedMaxes.size == subjects.size) {
+                    score = parsedScores.sum().toString()
+                    maximum = parsedMaxes.sum().toString()
+                }
+                val cs = subjects.mapNotNull { it.correct.toIntOrNull() }
+                val ins = subjects.mapNotNull { it.incorrect.toIntOrNull() }
+                val sks = subjects.mapNotNull { it.skipped.toIntOrNull() }
+                if (cs.size == subjects.size && ins.size == subjects.size && sks.size == subjects.size) {
+                    correct = cs.sum().toString()
+                    incorrect = ins.sum().toString()
+                    skipped = sks.sum().toString()
+                }
+                val ds = subjects.mapNotNull { it.duration.toIntOrNull() }
+                if (ds.size == subjects.size) duration = ds.sum().toString()
+            })
+        }
+
+        Spacer(Modifier.height(8.dp))
+        AtelierButton(if (jsonOpen) "Hide JSON schema / import" else "JSON schema (${PlannerStore.TEST_RESULT_SCHEMA})", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { jsonOpen = !jsonOpen })
+        if (jsonOpen) {
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AtelierButton("Copy schema", modifier = Modifier.weight(1f), compact = true, onClick = {
+                    activity.copyText("Vigil test result schema", PlannerStore.testResultSchemaDoc())
+                })
+                AtelierButton("Copy this JSON", modifier = Modifier.weight(1f), compact = true, onClick = {
+                    activity.copyText("Vigil test result JSON", PlannerStore.exportTestResultJson(task))
+                })
+            }
+            Spacer(Modifier.height(6.dp))
+            AtelierField(rawJson, { rawJson = it; error = "" }, "Paste vigil.test-result.v1 JSON here", singleLine = false)
+            Spacer(Modifier.height(5.dp))
+            AtelierButton("Apply test JSON", modifier = Modifier.fillMaxWidth(), compact = true, accent = true, onClick = {
+                runCatching { PlannerStore.applyTestResultJson(activity, rawJson, task.id) }
+                    .onSuccess { count ->
+                        activity.refreshUi()
+                        activity.showNotice("Updated $count test result(s) from JSON.")
+                        onDismiss()
+                    }
+                    .onFailure { error = it.message ?: "Invalid test result JSON." }
+            })
+        }
+
+        if (error.isNotBlank()) AText(error, size = 10, color = c.crimson, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(12.dp))
         AtelierButton("Save marks", accent = true, onClick = {
-            val got = score.toDoubleOrNull()
-            val total = maximum.toDoubleOrNull()
-            val counts = listOf(correct, incorrect, skipped)
-            val supplied = counts.any { it.isNotBlank() }
-            val parsedCounts = counts.map { if (it.isBlank()) null else it.toIntOrNull() }
-            val mins = if (duration.isBlank()) null else duration.toIntOrNull()
-            when {
-                got == null || total == null || total <= 0 || got < 0 || got > total -> error = "Enter valid marks; obtained marks cannot exceed the maximum."
-                supplied && parsedCounts.any { it == null || it < 0 } -> error = "Enter valid non-negative correct, incorrect and skipped counts."
-                duration.isNotBlank() && (mins == null || mins !in 1..1440) -> error = "Duration must be between 1 and 1440 minutes."
-                else -> onSave(got, total, parsedCounts[0], parsedCounts[1], parsedCounts[2], mins)
+            val builtSubjects = ArrayList<SubjectTestResult>()
+            var subjErr = ""
+            subjects.forEachIndexed { idx, row ->
+                if (subjErr.isBlank()) {
+                    val sName = row.subject.trim()
+                    val sGot = row.score.toDoubleOrNull()
+                    val sMax = row.maximum.toDoubleOrNull()
+                    val sCounts = listOf(row.correct, row.incorrect, row.skipped)
+                    val sSupplied = sCounts.any { it.isNotBlank() }
+                    val sParsed = sCounts.map { if (it.isBlank()) null else it.toIntOrNull() }
+                    val sDur = if (row.duration.isBlank()) null else row.duration.toIntOrNull()
+                    when {
+                        sName.isBlank() -> subjErr = "Subject row ${idx + 1}: enter a subject name."
+                        sGot == null || sMax == null || sMax <= 0 || sGot < 0 || sGot > sMax ->
+                            subjErr = "$sName: enter valid marks (0 to max)."
+                        sSupplied && sParsed.any { it == null || it < 0 } ->
+                            subjErr = "$sName: enter correct, incorrect and skipped together."
+                        row.duration.isNotBlank() && (sDur == null || sDur !in 1..1440) ->
+                            subjErr = "$sName: duration must be 1–1440 min."
+                        else -> builtSubjects += SubjectTestResult(sName, sGot, sMax, sParsed[0], sParsed[1], sParsed[2], sDur)
+                    }
+                }
+            }
+            if (subjErr.isNotBlank()) {
+                error = subjErr
+            } else {
+                val got = score.toDoubleOrNull() ?: if (builtSubjects.isNotEmpty() && score.isBlank() && maximum.isBlank()) builtSubjects.sumOf { it.score } else null
+                val total = maximum.toDoubleOrNull() ?: if (builtSubjects.isNotEmpty() && score.isBlank() && maximum.isBlank()) builtSubjects.sumOf { it.maximum } else null
+                val counts = listOf(correct, incorrect, skipped)
+                val supplied = counts.any { it.isNotBlank() }
+                val parsedCounts = counts.map { if (it.isBlank()) null else it.toIntOrNull() }
+                val finalCor = if (!supplied && builtSubjects.isNotEmpty() && builtSubjects.all { it.correct != null && it.incorrect != null && it.skipped != null })
+                    builtSubjects.sumOf { it.correct!! } else parsedCounts[0]
+                val finalInc = if (!supplied && builtSubjects.isNotEmpty() && builtSubjects.all { it.correct != null && it.incorrect != null && it.skipped != null })
+                    builtSubjects.sumOf { it.incorrect!! } else parsedCounts[1]
+                val finalSkp = if (!supplied && builtSubjects.isNotEmpty() && builtSubjects.all { it.correct != null && it.incorrect != null && it.skipped != null })
+                    builtSubjects.sumOf { it.skipped!! } else parsedCounts[2]
+                val mins = if (duration.isBlank()) {
+                    if (builtSubjects.isNotEmpty() && builtSubjects.all { it.durationMinutes != null }) builtSubjects.sumOf { it.durationMinutes!! } else null
+                } else duration.toIntOrNull()
+
+                when {
+                    got == null || total == null || total <= 0 || got < 0 || got > total ->
+                        error = "Enter valid marks; obtained marks cannot exceed the maximum."
+                    supplied && parsedCounts.any { it == null || it < 0 } ->
+                        error = "Enter valid non-negative correct, incorrect and skipped counts together."
+                    duration.isNotBlank() && (mins == null || mins !in 1..1440) ->
+                        error = "Duration must be between 1 and 1440 minutes."
+                    else -> onSave(
+                        task.copy(
+                            testScore = got,
+                            testMaximum = total,
+                            correctAnswers = finalCor,
+                            incorrectAnswers = finalInc,
+                            skippedQuestions = finalSkp,
+                            testDurationMinutes = mins,
+                            subjectResults = builtSubjects,
+                            testNotes = testNotes.trim().take(1000)
+                        )
+                    )
+                }
             }
         })
     }
@@ -4878,7 +5614,14 @@ private fun BacklogHub(activity: MainActivity) {
         }
     }
     val syllabusBacklogs=StudyTopicStore.all(activity).flatMap { topic ->
-        topic.backlogParts.map { part -> Triple(topic,part,if(part=="chapter_test")"Chapter test" else part.replaceFirstChar{it.uppercase()}) }
+        topic.backlogParts.map { part ->
+            val partLabel=when(part) {
+                "stage" -> "Chapter Library · Backlog"
+                "chapter_test" -> "Chapter test"
+                else -> part.replaceFirstChar{it.uppercase()}
+            }
+            Triple(topic,part,partLabel)
+        }
     }
     if(syllabusBacklogs.isNotEmpty()) {
         SectionTitle("SYLLABUS BACKLOG","${syllabusBacklogs.size} unfinished topic milestones")

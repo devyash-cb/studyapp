@@ -147,32 +147,44 @@ object StudyPlanningStore {
     }
     fun rollovers(c:Context):List<BacklogMove>{val a=read(c,"rollovers");return (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->BacklogMove(o.optString("title"),o.optString("from"),o.optString("to"),o.optLong("at"))}}.sortedByDescending{it.movedAt}}
     fun rollover(c:Context) {
-        val logicalToday=today(c)
-        val boundary=VigilSettingsStore.dayConcludeMinute(c)
-        val cal=Calendar.getInstance()
-        val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
-        if(minute<boundary)return
-        val sourceDate=shiftDate(logicalToday,-1)
-        val targetDate=logicalToday
+        // today(c) already applies dayConcludeMinute:
+        //   - boundary <= 06:00 (e.g. 03:00): Dec 3 concludes at Dec 4 03:00
+        //   - boundary > 06:00  (e.g. 23:00): Dec 3 concludes at Dec 3 23:00
+        // Any unfinished task with plannedDate < logicalToday belongs to a concluded logical day.
+        val targetDate=today(c)
         val state=p(c)
-        if(state.getString("last_rollover_target","")==targetDate)return
         val tasks=PlannerStore.all(c)
         val processed=runCatching { JSONArray(state.getString("rolled_task_ids","[]")) }.getOrDefault(JSONArray())
         val processedIds=(0 until processed.length()).mapNotNull{processed.optString(it).takeIf(String::isNotBlank)}.toMutableSet()
-        val due=tasks.filter{it.status!="completed" && it.plannedDate==sourceDate && it.id !in processedIds}
+        val due=tasks.filter {
+            it.status!="completed" && it.plannedDate.isNotBlank() && it.plannedDate<targetDate && it.id !in processedIds
+        }
         if(due.isNotEmpty()) {
-            StudyEventLedger.record(c,"backlog_rollover",JSONObject().put("count",due.size).put("logicalDate",sourceDate))
+            StudyEventLedger.record(c,"backlog_rollover",JSONObject().put("count",due.size).put("targetDate",targetDate))
             val history=JSONArray()
             (rollovers(c).take(400).reversed()+due.map{BacklogMove(it.title,it.plannedDate,targetDate,System.currentTimeMillis())})
                 .forEach{history.put(JSONObject().put("title",it.title).put("from",it.fromDate).put("to",it.toDate).put("at",it.movedAt))}
             write(c,"rollovers",history)
-            val copies=due.map{it.copy(id=UUID.randomUUID().toString(),plannedDate=targetDate,plannedStartMinute=null,status="pending",completedAt=null,loggedMinutes=0,createdAt=System.currentTimeMillis())}
-            PlannerStore.save(c,tasks+copies)
+            val now=System.currentTimeMillis()
+            val pairs=due.map { orig ->
+                val copy=orig.copy(
+                    id=UUID.randomUUID().toString(),
+                    plannedDate=targetDate,
+                    plannedStartMinute=null,
+                    status="pending",
+                    completedAt=null,
+                    loggedMinutes=0,
+                    createdAt=now
+                )
+                orig to copy
+            }
+            // Retain originals in Past history and append copies for the new logical day
+            PlannerStore.save(c,tasks+pairs.map{it.second})
+            pairs.forEach { (orig,copy) -> StudyBacklogStore.addFromRollover(c,orig,copy) }
             processedIds.addAll(due.map{it.id})
             val packed=JSONArray();processedIds.toList().takeLast(2000).forEach{packed.put(it)}
-            state.edit().putString("rolled_task_ids",packed.toString()).apply()
+            state.edit().putString("rolled_task_ids",packed.toString()).putString("last_rollover_target",targetDate).apply()
         }
-        state.edit().putString("last_rollover_target",targetDate).apply()
     }
     fun reminders(c:Context)=p(c).getBoolean("reminders",false)
     fun setReminders(c:Context,v:Boolean)=p(c).edit().putBoolean("reminders",v).apply()
@@ -180,13 +192,50 @@ object StudyPlanningStore {
 
 object SmartFocusNotifications {
     private const val CHANNEL="vigil_study_reminders"
-    fun evaluate(c:Context){if(!StudyPlanningStore.reminders(c))return;if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return
-        val state=c.getSharedPreferences("vigil_smart_notification_state",0);val now=System.currentTimeMillis();if(now-state.getLong("last_check",0L)<55_000L)return;state.edit().putLong("last_check",now).apply()
-        val cal=Calendar.getInstance();val today=StudyPlanningStore.today(c);val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
-        val task=PlannerStore.all(c).firstOrNull{it.status!="completed"&&it.plannedDate==today&&it.plannedStartMinute!=null&&minute>=it.plannedStartMinute&&minute<it.plannedStartMinute+10}?:return
-        val key=today+":"+task.id;if(state.getString("last_task","")==key)return
+    fun evaluate(c:Context,force:Boolean=false) {
+        if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return
+        val state=c.getSharedPreferences("vigil_smart_notification_state",0)
+        val now=System.currentTimeMillis()
+        if(!force && now-state.getLong("last_check",0L)<55_000L)return
+        state.edit().putLong("last_check",now).apply()
+        val tasks=PlannerStore.all(c)
         val manager=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(NotificationChannel(CHANNEL,"Study reminders",NotificationManager.IMPORTANCE_DEFAULT))
+
+        // 1. Test result time reached — prompt user to record marks & subject-wise breakdown
+        val sentResults=state.getStringSet("notified_test_results",emptySet())?.toMutableSet()?:mutableSetOf()
+        var sentChanged=false
+        tasks.filter { (it.category=="test"||it.taskType=="test") && it.testResultAt!=null && now>=it.testResultAt && it.testScore==null }
+            .forEach { testTask ->
+                val resultKey="${testTask.id}:${testTask.testResultAt}"
+                if(resultKey !in sentResults) {
+                    val reqCode=772 + ((testTask.id.hashCode() and 0x7FFFFFFF) % 200)
+                    val intent=Intent(c,MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra("open_page","Planner")
+                        .putExtra("open_marks_task_id",testTask.id)
+                    val pending=PendingIntent.getActivity(c,reqCode,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                    @Suppress("DEPRECATION") val builder=if(Build.VERSION.SDK_INT>=26)android.app.Notification.Builder(c,CHANNEL) else android.app.Notification.Builder(c)
+                    manager.notify(
+                        reqCode,
+                        builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                            .setContentTitle("Vigil · Test result out")
+                            .setContentText("Record marks & subject-wise data for ${testTask.title}")
+                            .setContentIntent(pending)
+                            .setAutoCancel(true)
+                            .build()
+                    )
+                    sentResults.add(resultKey)
+                    sentChanged=true
+                }
+            }
+        if(sentChanged) state.edit().putStringSet("notified_test_results",sentResults.toList().takeLast(200).toSet()).apply()
+
+        // 2. Study block start reminder (opt-in)
+        if(!StudyPlanningStore.reminders(c))return
+        val cal=Calendar.getInstance();val today=StudyPlanningStore.today(c);val minute=cal.get(Calendar.HOUR_OF_DAY)*60+cal.get(Calendar.MINUTE)
+        val task=tasks.firstOrNull{it.status!="completed"&&it.plannedDate==today&&it.plannedStartMinute!=null&&minute>=it.plannedStartMinute&&minute<it.plannedStartMinute+10}?:return
+        val key=today+":"+task.id;if(state.getString("last_task","")==key)return
         val intent=Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pending=PendingIntent.getActivity(c,771,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         @Suppress("DEPRECATION") val builder=if(Build.VERSION.SDK_INT>=26)android.app.Notification.Builder(c,CHANNEL) else android.app.Notification.Builder(c)
@@ -531,22 +580,196 @@ object StudyTopicStore {
         }
         return chapterRows.length()+topicRows.length()
     }
-    fun applyTaskCompletion(c:Context,task:StudyTask) {
-        val chapter=StudyPlanningStore.chapters(c).firstOrNull{it.id==task.chapterId}
-            ?:StudyPlanningStore.chapters(c).firstOrNull{it.subject.equals(task.subject,true)&&it.chapter.equals(task.chapter,true)}
-            ?:return
-        val linked=all(c).filter{it.chapterId==chapter.id}
-        val target=linked.firstOrNull{it.id==task.topicId}
-        when(task.taskType.ifBlank{"practice"}) {
-            "chapter_mastery" -> {
-                linked.forEach{setProgress(c,it.id,"mastery","done")}
-                StudyPlanningStore.setChapterStatus(c,chapter.id,"Mastered")
+    private const val TASK_SNAPS="task_sync_snapshots"
+    private fun readTaskSnapshots(c:Context):JSONObject =
+        runCatching { JSONObject(p(c).getString(TASK_SNAPS,"{}")) }.getOrDefault(JSONObject())
+    private fun writeTaskSnapshots(c:Context,obj:JSONObject) {
+        p(c).edit().putString(TASK_SNAPS,obj.toString()).apply()
+    }
+    fun syncedTopicIds(c:Context):Set<String> {
+        val snaps=readTaskSnapshots(c)
+        val out=mutableSetOf<String>()
+        val keys=snaps.keys()
+        while(keys.hasNext()) {
+            val entry=snaps.optJSONObject(keys.next()) ?: continue
+            val arr=entry.optJSONArray("topics") ?: continue
+            for(i in 0 until arr.length()) {
+                val tid=arr.optJSONObject(i)?.optString("id").orEmpty()
+                if(tid.isNotBlank()) out.add(tid)
             }
-            "lecture" -> target?.let{setProgress(c,it.id,"lecture","done")}
-            "notes","short_notes" -> target?.let{setProgress(c,it.id,"notes","done")}
-            "revision" -> target?.let{setProgress(c,it.id,"revision","done")}
-            "test" -> linked.forEach{setProgress(c,it.id,"chapter_test","done")}
-            "practice","question_practice" -> target?.let{setProgress(c,it.id,"practice","done")}
+        }
+        return out
+    }
+    private fun resolveTaskTargets(c:Context,task:StudyTask):Pair<SyllabusChapter,List<StudyTopic>>? {
+        val type=task.taskType.ifBlank{task.category}
+        if(type=="general") return null
+        val chapter=StudyPlanningStore.chapters(c).firstOrNull{!task.chapterId.isNullOrBlank() && it.id==task.chapterId}
+            ?:StudyPlanningStore.chapters(c).firstOrNull{task.subject.isNotBlank() && task.chapter.isNotBlank() && it.subject.equals(task.subject,true) && it.chapter.equals(task.chapter,true)}
+            ?:return null
+        val linked=all(c).filter{it.chapterId==chapter.id}
+        if(linked.isEmpty()) return null
+        val targets=when {
+            type=="chapter_mastery" || type=="test" -> linked
+            !task.topicId.isNullOrBlank() -> linked.filter{it.id==task.topicId}
+            else -> linked
+        }
+        return if(targets.isEmpty()) null else chapter to targets
+    }
+    private fun applyTypeToTopic(topic:StudyTopic,taskType:String):StudyTopic {
+        val normalized=taskType.ifBlank{"practice"}
+        return when(normalized) {
+            "lecture" -> topic.copy(
+                lectureDone=true,
+                lectureStatus="done",
+                backlogParts=topic.backlogParts-"stage"-"lecture"
+            )
+            "notes","short_notes" -> topic.copy(
+                status=if(topic.status=="Not started")"Learning" else topic.status,
+                lectureDone=true,
+                lectureStatus="done",
+                notesStatus="done",
+                backlogParts=topic.backlogParts-"stage"-"lecture"-"notes"
+            )
+            "practice","question_practice" -> topic.copy(
+                status=if(topic.status=="Not started")"Learning" else topic.status,
+                lectureDone=true,
+                lectureStatus="done",
+                notesStatus="done",
+                practiceStatus="done",
+                backlogParts=topic.backlogParts-"stage"-"lecture"-"notes"-"practice"
+            )
+            "revision" -> topic.copy(
+                status=if(topic.status=="Mastered")"Mastered" else "Revision",
+                lectureDone=true,
+                lectureStatus="done",
+                notesStatus="done",
+                practiceStatus="done",
+                revisionStatus="done",
+                backlogParts=topic.backlogParts-"stage"-"lecture"-"notes"-"practice"-"revision"
+            )
+            "chapter_mastery" -> topic.copy(
+                status="Mastered",
+                lectureDone=true,
+                lectureStatus="done",
+                notesStatus="done",
+                practiceStatus="done",
+                revisionStatus="done",
+                masteryStatus="done",
+                backlogParts=topic.backlogParts-"stage"-"lecture"-"notes"-"practice"-"revision"-"mastery"
+            )
+            "test" -> topic.copy(
+                chapterTestStatus="done",
+                backlogParts=topic.backlogParts-"chapter_test"
+            )
+            else -> topic
+        }
+    }
+    fun applyTaskCompletion(c:Context,task:StudyTask) {
+        val resolved=resolveTaskTargets(c,task) ?: return
+        val (chapter,targets)=resolved
+        val targetIds=targets.map{it.id}.toSet()
+        val type=task.taskType.ifBlank{task.category}
+        val snaps=readTaskSnapshots(c)
+        if(!snaps.has(task.id)) {
+            val snapArr=JSONArray()
+            targets.forEach { t ->
+                snapArr.put(
+                    JSONObject()
+                        .put("id",t.id)
+                        .put("status",t.status)
+                        .put("lectureDone",t.lectureDone)
+                        .put("lectureStatus",t.lectureStatus)
+                        .put("notesStatus",t.notesStatus)
+                        .put("practiceStatus",t.practiceStatus)
+                        .put("chapterTestStatus",t.chapterTestStatus)
+                        .put("revisionStatus",t.revisionStatus)
+                        .put("masteryStatus",t.masteryStatus)
+                        .put("backlogParts",JSONArray(t.backlogParts.toList()))
+                )
+            }
+            snaps.put(task.id,JSONObject().put("chapterId",chapter.id).put("chapterStatus",chapter.status).put("topics",snapArr))
+            writeTaskSnapshots(c,snaps)
+        }
+        val updated=all(c).map { t -> if(t.id in targetIds) applyTypeToTopic(t,type) else t }
+        save(c,updated)
+        val chTopics=updated.filter{it.chapterId==chapter.id}
+        if(type=="chapter_mastery" || (chTopics.isNotEmpty() && chTopics.all{it.masteryStatus=="done"||it.status=="Mastered"})) {
+            StudyPlanningStore.setChapterStatus(c,chapter.id,"Mastered")
+        }
+    }
+    fun revertTaskCompletion(c:Context,task:StudyTask) {
+        val snaps=readTaskSnapshots(c)
+        val entry=snaps.optJSONObject(task.id) ?: return
+        val snapTopics=entry.optJSONArray("topics") ?: JSONArray()
+        val restoreMap=mutableMapOf<String,JSONObject>()
+        for(i in 0 until snapTopics.length()) {
+            val o=snapTopics.optJSONObject(i) ?: continue
+            val tid=o.optString("id")
+            if(tid.isNotBlank()) restoreMap[tid]=o
+        }
+        val chapterId=entry.optString("chapterId")
+        val prevChapterStatus=entry.optString("chapterStatus","Not started")
+        snaps.remove(task.id)
+        writeTaskSnapshots(c,snaps)
+
+        var updated=all(c).map { t ->
+            val prev=restoreMap[t.id] ?: return@map t
+            val bp=prev.optJSONArray("backlogParts")
+            t.copy(
+                status=prev.optString("status","Not started"),
+                lectureDone=prev.optBoolean("lectureDone",false),
+                lectureStatus=prev.optString("lectureStatus","not_started"),
+                notesStatus=prev.optString("notesStatus","not_started"),
+                practiceStatus=prev.optString("practiceStatus","not_started"),
+                chapterTestStatus=prev.optString("chapterTestStatus","not_started"),
+                revisionStatus=prev.optString("revisionStatus","not_started"),
+                masteryStatus=prev.optString("masteryStatus","not_started"),
+                backlogParts=if(bp==null) emptySet() else (0 until bp.length()).mapNotNull{j->bp.optString(j)}.toSet()
+            )
+        }
+
+        // Re-apply any other still-completed tasks targeting the restored topics so credit is never lost
+        val restoredIds=restoreMap.keys
+        val remainingCompleted=PlannerStore.all(c).filter{it.id!=task.id && it.status=="completed"}
+        remainingCompleted.forEach { other ->
+            val otherTargets=resolveTaskTargets(c,other)?.second?.map{it.id}?.toSet().orEmpty()
+            val overlap=otherTargets.intersect(restoredIds)
+            if(overlap.isNotEmpty()) {
+                val otherType=other.taskType.ifBlank{other.category}
+                updated=updated.map{t->if(t.id in overlap) applyTypeToTopic(t,otherType) else t}
+            }
+        }
+        save(c,updated)
+        if(chapterId.isNotBlank()) {
+            val chTopics=updated.filter{it.chapterId==chapterId}
+            val nextChStatus=when {
+                chTopics.isNotEmpty() && chTopics.all{it.masteryStatus=="done"||it.status=="Mastered"} -> "Mastered"
+                prevChapterStatus in listOf("Not started","Learning","Revision","Mastered") -> prevChapterStatus
+                else -> "Learning"
+            }
+            StudyPlanningStore.setChapterStatus(c,chapterId,nextChStatus)
+        }
+    }
+    fun syncTaskChange(c:Context,previous:StudyTask?,current:StudyTask?) {
+        val wasDone=previous?.status=="completed"
+        val isDone=current?.status=="completed"
+        when {
+            wasDone && !isDone && previous!=null -> revertTaskCompletion(c,previous)
+            wasDone && isDone && previous!=null && current!=null -> {
+                val linkChanged=previous.chapterId!=current.chapterId ||
+                    previous.topicId!=current.topicId ||
+                    previous.taskType!=current.taskType ||
+                    !previous.subject.equals(current.subject,true) ||
+                    !previous.chapter.equals(current.chapter,true)
+                if(linkChanged) {
+                    revertTaskCompletion(c,previous)
+                    applyTaskCompletion(c,current)
+                }
+            }
+            !wasDone && isDone && current!=null -> applyTaskCompletion(c,current)
+        }
+        if(isDone && current!=null) {
+            StudyBacklogStore.clearMatchingBacklogs(c,current)
         }
     }
     fun remove(c:Context,id:String) {
