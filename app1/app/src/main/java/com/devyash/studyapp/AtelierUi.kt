@@ -45,8 +45,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import java.util.UUID
 import androidx.compose.ui.viewinterop.AndroidView
 import android.os.SystemClock
 import kotlinx.coroutines.delay
@@ -1530,290 +1537,1145 @@ private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit
     }
 }
 
+private data class KkStageOpt(
+    val id: String,
+    val label: String,
+    val key: String,
+    val dot: Color
+)
+
+private data class KkTopicDraft(
+    val existingId: String?,
+    val title: String
+)
+
+private val KK_TOPIC_STAGES = listOf(
+    KkStageOpt("Backlog", "Backlog", "backlog", Color(0xFFF87171)),
+    KkStageOpt("Not started", "Not Started", "not_start", Color(0xFF64748B)),
+    KkStageOpt("Lecture completed", "Lecture completed", "lecture", Color(0xFF38BDF8)),
+    KkStageOpt("Notes completed", "Notes completed", "notes", Color(0xFFFBBF24)),
+    KkStageOpt("Practice completed", "Practice completed", "practice", Color(0xFFF59E0B)),
+    KkStageOpt("Revision done", "Revision done", "revision", Color(0xFF22C55E))
+)
+
+private val KK_CHAPTER_STAGES = listOf(
+    KkStageOpt("Backlog", "Backlog", "backlog", Color(0xFFF87171)),
+    KkStageOpt("Not started", "Not Started", "not_start", Color(0xFF64748B)),
+    KkStageOpt("Lecture completed", "Theory completed", "theory", Color(0xFF38BDF8)),
+    KkStageOpt("Notes completed", "Notes completed", "notes", Color(0xFFFBBF24)),
+    KkStageOpt("Practice completed", "Practice completed", "practice", Color(0xFFF59E0B)),
+    KkStageOpt("Revision completed", "Revision completed", "revision", Color(0xFF22C55E)),
+    KkStageOpt("Mastery completed", "Mastery completed", "mastery", Color(0xFF10B981))
+)
+
+private val KK_MASTERY_OPT =
+    KkStageOpt("Mastery completed", "Mastery completed", "mastery", Color(0xFF10B981))
+
+private fun AtelierPalette.isDarkSurface(): Boolean =
+    (bg.red * 0.299f + bg.green * 0.587f + bg.blue * 0.114f) < 0.5f
+
+private fun kkStageOptForTopic(stage: String): KkStageOpt =
+    if (stage == "Mastery completed") KK_MASTERY_OPT
+    else KK_TOPIC_STAGES.firstOrNull { it.id == stage } ?: KK_TOPIC_STAGES[1]
+
+private fun kkStageOptForChapter(stage: String): KkStageOpt =
+    KK_CHAPTER_STAGES.firstOrNull { it.id == stage } ?: KK_CHAPTER_STAGES[1]
+
+private fun kkLetter(index: Int): String =
+    if (index < 26) ('A' + index).toString() else (index + 1).toString()
+
 @Composable
-private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
-    val c=LocalAtelier.current
-    var subject by remember { mutableStateOf("") }
-    var chapter by remember { mutableStateOf("") }
-    var weight by remember { mutableStateOf("") }
-    var classLevel by remember { mutableIntStateOf(11) }
-    var topic by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+private fun KkBadge(opt: KkStageOpt) {
+    val c = LocalAtelier.current
+    val dark = c.isDarkSurface()
+    val (bg, border, fg) = when (opt.key) {
+        "backlog" -> if (dark) Triple(Color(0x24EF4444), Color(0x4DEF4444), Color(0xFFFCA5A5))
+                     else Triple(Color(0x1EEF4444), Color(0x47EF4444), Color(0xFFB91C1C))
+        "lecture", "theory" -> if (dark) Triple(Color(0x1F38BDF8), Color(0x4038BDF8), Color(0xFF7DD3FC))
+                               else Triple(Color(0x1A0284C7), Color(0x3D0284C7), Color(0xFF0369A1))
+        "notes", "practice" -> if (dark) Triple(Color(0x1FF59E0B), Color(0x40F59E0B), Color(0xFFFCD34D))
+                               else Triple(Color(0x1FF59E0B), Color(0x47F59E0B), Color(0xFFB45309))
+        "revision", "mastery" -> if (dark) Triple(Color(0x2422C55E), Color(0x4D22C55E), Color(0xFF86EFAC))
+                                 else Triple(Color(0x1F22C55E), Color(0x4722C55E), Color(0xFF15803D))
+        else -> if (dark) Triple(Color.White.copy(alpha = 0.05f), c.border, c.ink2)
+                else Triple(c.surface2, c.border, c.ink2)
+    }
+    Box(
+        modifier = Modifier
+            .background(bg, RoundedCornerShape(99.dp))
+            .border(1.dp, border, RoundedCornerShape(99.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        BasicText(
+            text = opt.label.uppercase(Locale.ROOT),
+            style = TextStyle(
+                color = fg,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = Interface,
+                letterSpacing = 0.35.sp
+            ),
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun KkStageDropdown(
+    options: List<KkStageOpt>,
+    active: KkStageOpt,
+    onSelect: (String) -> Unit
+) {
+    val c = LocalAtelier.current
+    val dark = c.isDarkSurface()
+    val density = LocalDensity.current
+    val gapPx = remember(density) { with(density) { 2.dp.roundToPx() } }
+    var expanded by remember { mutableStateOf(false) }
+    var buttonHeightPx by remember { mutableIntStateOf(0) }
+    val btnBg = if (dark) c.elevated else c.surface2
+    val menuBg = if (dark) Color(0xFF1B1F30) else c.elevated
+
+    Box {
+        Row(
+            modifier = Modifier
+                .widthIn(min = 128.dp, max = 160.dp)
+                .onGloballyPositioned { buttonHeightPx = it.size.height }
+                .clip(RoundedCornerShape(6.dp))
+                .background(btnBg)
+                .border(1.dp, if (expanded) c.accent else c.borderStrong, RoundedCornerShape(6.dp))
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 7.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f, fill = false),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(active.dot)
+                )
+                Spacer(Modifier.width(5.dp))
+                BasicText(
+                    text = active.label,
+                    style = TextStyle(
+                        color = c.ink,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = Interface
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(5.dp))
+            BasicText(
+                text = "▼",
+                style = TextStyle(color = c.ink2, fontSize = 8.sp)
+            )
+        }
+
+        if (expanded) {
+            Popup(
+                alignment = Alignment.TopEnd,
+                offset = IntOffset(0, buttonHeightPx + gapPx),
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(166.dp)
+                        .shadow(12.dp, RoundedCornerShape(8.dp))
+                        .background(menuBg, RoundedCornerShape(8.dp))
+                        .border(1.dp, c.borderStrong, RoundedCornerShape(8.dp))
+                        .padding(3.dp)
+                ) {
+                    options.forEach { opt ->
+                        val isOn = opt.id == active.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (isOn) c.accentSoft else Color.Transparent)
+                                .clickable {
+                                    expanded = false
+                                    onSelect(opt.id)
+                                }
+                                .padding(horizontal = 7.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(opt.dot)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            BasicText(
+                                text = opt.label,
+                                style = TextStyle(
+                                    color = if (isOn) c.ink else c.ink2,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontFamily = Interface
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KkInlineSelect(
+    label: String,
+    value: String,
+    options: List<String>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = LocalAtelier.current
+    val dark = c.isDarkSurface()
+    val density = LocalDensity.current
+    val gapPx = remember(density) { with(density) { 2.dp.roundToPx() } }
+    var expanded by remember { mutableStateOf(false) }
+    var anchorH by remember { mutableIntStateOf(0) }
+    val fieldBg = if (dark) c.elevated else c.surface2
+    val menuBg = if (dark) Color(0xFF1B1F30) else c.elevated
+
+    Column(modifier) {
+        BasicText(
+            label.uppercase(Locale.ROOT),
+            style = TextStyle(
+                color = c.ink2,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = Interface
+            ),
+            modifier = Modifier.padding(bottom = 3.dp)
+        )
+        Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { anchorH = it.size.height }
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(fieldBg)
+                    .border(1.dp, if (expanded) c.accent else c.borderStrong, RoundedCornerShape(7.dp))
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 9.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                BasicText(
+                    value,
+                    style = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = Interface),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                BasicText("▼", style = TextStyle(color = c.ink2, fontSize = 8.sp))
+            }
+            if (expanded) {
+                Popup(
+                    alignment = Alignment.TopStart,
+                    offset = IntOffset(0, anchorH + gapPx),
+                    onDismissRequest = { expanded = false },
+                    properties = PopupProperties(focusable = true)
+                ) {
+                    Column(
+                        Modifier
+                            .width(170.dp)
+                            .shadow(12.dp, RoundedCornerShape(8.dp))
+                            .background(menuBg, RoundedCornerShape(8.dp))
+                            .border(1.dp, c.borderStrong, RoundedCornerShape(8.dp))
+                            .padding(3.dp)
+                    ) {
+                        options.forEach { opt ->
+                            val on = opt == value
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(if (on) c.accentSoft else Color.Transparent)
+                                    .clickable { expanded = false; onSelect(opt) }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                BasicText(
+                                    opt,
+                                    style = TextStyle(
+                                        color = if (on) c.ink else c.ink2,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                        fontFamily = Interface
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KkChapterModal(
+    title: String,
+    isNew: Boolean,
+    initialSubject: String,
+    initialName: String,
+    initialClass: Int,
+    initialWeight: String,
+    initialTopics: List<KkTopicDraft>,
+    error: String,
+    onDismiss: () -> Unit,
+    onCreateTask: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
+    onSave: (subject: String, name: String, classLevel: Int, weightRaw: String, topics: List<KkTopicDraft>) -> Unit
+) {
+    val c = LocalAtelier.current
+    val dark = c.isDarkSurface()
+    val fieldBg = if (dark) c.elevated else c.surface2
+    var name by remember { mutableStateOf(initialName) }
+    var subject by remember { mutableStateOf(initialSubject) }
+    var classLevel by remember { mutableIntStateOf(if (initialClass in 11..12) initialClass else 11) }
+    var weight by remember { mutableStateOf(initialWeight) }
+    var drafts by remember { mutableStateOf(initialTopics) }
+    val subjects = remember(initialSubject) {
+        (listOf("Physics", "Chemistry", "Maths", "General") +
+            if (initialSubject.isNotBlank() && initialSubject !in listOf("Physics", "Chemistry", "Maths", "General"))
+                listOf(initialSubject) else emptyList())
+    }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 420.dp)
+                .heightIn(max = 640.dp)
+                .shadow(20.dp, RoundedCornerShape(14.dp))
+                .background(if (dark) Color(0xFF141724) else c.surface, RoundedCornerShape(14.dp))
+                .border(1.dp, c.borderStrong, RoundedCornerShape(14.dp))
+                .padding(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                BasicText(
+                    title,
+                    style = TextStyle(color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = Interface)
+                )
+                BasicText(
+                    "×",
+                    style = TextStyle(color = c.ink2, fontSize = 20.sp),
+                    modifier = Modifier.clickable { onDismiss() }.padding(horizontal = 4.dp)
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                BasicText(
+                    "CHAPTER NAME",
+                    style = TextStyle(color = c.ink2, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = Interface),
+                    modifier = Modifier.padding(bottom = 3.dp)
+                )
+                BasicTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = Interface),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(fieldBg, RoundedCornerShape(7.dp))
+                        .border(1.dp, c.borderStrong, RoundedCornerShape(7.dp))
+                        .padding(horizontal = 9.dp, vertical = 8.dp),
+                    decorationBox = { inner ->
+                        Box {
+                            if (name.isEmpty()) BasicText("e.g. Rotational Motion", style = TextStyle(color = c.muted, fontSize = 12.sp))
+                            inner()
+                        }
+                    }
+                )
+
+                Spacer(Modifier.height(9.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    KkInlineSelect("Bound Subject", subject, subjects, { subject = it }, Modifier.weight(1f))
+                    KkInlineSelect(
+                        "Class",
+                        "Class $classLevel",
+                        listOf("Class 11", "Class 12"),
+                        { classLevel = if (it == "Class 12") 12 else 11 },
+                        Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(Modifier.height(9.dp))
+                BasicText(
+                    "WEIGHTAGE % (OPTIONAL)",
+                    style = TextStyle(color = c.ink2, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = Interface),
+                    modifier = Modifier.padding(bottom = 3.dp)
+                )
+                BasicTextField(
+                    value = weight,
+                    onValueChange = { weight = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    textStyle = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = Interface),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(fieldBg, RoundedCornerShape(7.dp))
+                        .border(1.dp, c.borderStrong, RoundedCornerShape(7.dp))
+                        .padding(horizontal = 9.dp, vertical = 8.dp),
+                    decorationBox = { inner ->
+                        Box {
+                            if (weight.isEmpty()) BasicText("Optional (0–100)", style = TextStyle(color = c.muted, fontSize = 12.sp))
+                            inner()
+                        }
+                    }
+                )
+
+                Spacer(Modifier.height(10.dp))
+                BasicText(
+                    "TOPICS",
+                    style = TextStyle(color = c.ink2, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = Interface),
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    drafts.forEachIndexed { idx, item ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            BasicText(
+                                "${kkLetter(idx)}.",
+                                style = TextStyle(color = c.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                modifier = Modifier.width(18.dp)
+                            )
+                            BasicTextField(
+                                value = item.title,
+                                onValueChange = { v ->
+                                    drafts = drafts.toMutableList().also { it[idx] = item.copy(title = v) }
+                                },
+                                singleLine = true,
+                                textStyle = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = Interface),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(fieldBg, RoundedCornerShape(7.dp))
+                                    .border(1.dp, c.borderStrong, RoundedCornerShape(7.dp))
+                                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                                decorationBox = { inner ->
+                                    Box {
+                                        if (item.title.isEmpty()) BasicText("Topic ${idx + 1}", style = TextStyle(color = c.muted, fontSize = 12.sp))
+                                        inner()
+                                    }
+                                }
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0x26EF4444))
+                                    .border(1.dp, Color(0x4DEF4444), RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        drafts = drafts.toMutableList().also { it.removeAt(idx) }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                BasicText("✕", style = TextStyle(color = if (dark) Color(0xFFFCA5A5) else Color(0xFFB91C1C), fontSize = 11.sp))
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(c.accentSoft)
+                        .drawBehind {
+                            drawRoundRect(
+                                color = c.accent.copy(alpha = 0.45f),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(7.dp.toPx()),
+                                style = Stroke(
+                                    width = 1.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()), 0f)
+                                )
+                            )
+                        }
+                        .clickable { drafts = drafts + KkTopicDraft(null, "") }
+                        .padding(vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BasicText(
+                        "+ Add new topic",
+                        style = TextStyle(
+                            color = if (dark) Color(0xFFA5B4FC) else c.accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = Interface
+                        )
+                    )
+                }
+
+                if (!isNew && onCreateTask != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(fieldBg)
+                            .border(1.dp, c.border, RoundedCornerShape(7.dp))
+                            .clickable { onCreateTask() }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BasicText(
+                            "+ Create task for this chapter",
+                            style = TextStyle(color = c.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = Interface)
+                        )
+                    }
+                }
+
+                if (error.isNotBlank()) {
+                    Spacer(Modifier.height(7.dp))
+                    BasicText(error, style = TextStyle(color = c.crimson, fontSize = 10.sp, fontFamily = Interface))
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+            Spacer(Modifier.height(9.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                if (!isNew && onDelete != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0x26EF4444))
+                            .border(1.dp, Color(0x4DEF4444), RoundedCornerShape(6.dp))
+                            .clickable { onDelete() }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        BasicText(
+                            "Delete chapter",
+                            style = TextStyle(
+                                color = if (dark) Color(0xFFFCA5A5) else Color(0xFFB91C1C),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = Interface
+                            )
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(1.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(c.accent)
+                        .clickable { onSave(subject, name, classLevel, weight, drafts) }
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    BasicText(
+                        "Save changes",
+                        style = TextStyle(
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = Interface
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
+    val c = LocalAtelier.current
+    val dark = c.isDarkSurface()
     var selected by remember { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
     var seedReady by remember { mutableStateOf(false) }
     var subjectFilter by remember { mutableStateOf("All") }
     var classFilter by remember { mutableStateOf("All") }
     var search by remember { mutableStateOf("") }
-    var topicSearch by remember { mutableStateOf("") }
+    var searchFocused by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var addChapterOpen by remember { mutableStateOf(false) }
     var aiJsonOpen by remember { mutableStateOf(false) }
     var aiJson by remember { mutableStateOf("") }
     var aiPreviewCount by remember { mutableIntStateOf(-1) }
     var aiPreviewSummary by remember { mutableStateOf("") }
+    var modalOpen by remember { mutableStateOf(false) }
+    var modalTarget by remember { mutableStateOf<SyllabusChapter?>(null) }
+    var modalIndex by remember { mutableIntStateOf(0) }
+    var modalError by remember { mutableStateOf("") }
     var deleteChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
-    var deleteTopic by remember { mutableStateOf<StudyTopic?>(null) }
-    var topicStageEditor by remember { mutableStateOf<StudyTopic?>(null) }
-    var chapterStageOpen by remember { mutableStateOf(false) }
-    var editingChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
-    var editSubject by remember { mutableStateOf("") }
-    var editChapterName by remember { mutableStateOf("") }
-    var editWeight by remember { mutableStateOf("") }
-    var editClassLevel by remember { mutableIntStateOf(11) }
-    var editTopicName by remember { mutableStateOf("") }
-    var editNewTopic by remember { mutableStateOf("") }
-    var topicNames by remember { mutableStateOf<Map<String,String>>(emptyMap()) }
-    fun createTaskFor(ch:SyllabusChapter,tp:String="All") {
-        activity.getSharedPreferences("vigil_today_quick_add",0).edit().putString("subject",ch.subject)
-            .putString("chapterId",ch.id).putString("topicId",tp).apply()
+
+    fun createTaskFor(ch: SyllabusChapter, tp: String = "All") {
+        activity.getSharedPreferences("vigil_today_quick_add", 0).edit()
+            .putString("subject", ch.subject)
+            .putString("chapterId", ch.id)
+            .putString("topicId", tp)
+            .apply()
         onAdd()
     }
+
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }
-        seedReady=true
+        seedReady = true
     }
-    val refreshRevision=LocalAtelierRevision.current
-    val chapters=remember(revision,refreshRevision,seedReady){StudyPlanningStore.chapters(activity)}
-    val topics=remember(revision,refreshRevision,seedReady){StudyTopicStore.all(activity)}
-    val visible=chapters.filter {
-        (subjectFilter=="All"||it.subject==subjectFilter) &&
-        (classFilter=="All"||it.classLevel.toString()==classFilter) &&
-        (search.isBlank()||it.chapter.contains(search,true)||it.subject.contains(search,true))
-    }.sortedWith(compareBy<SyllabusChapter>{it.subject}.thenBy{it.classLevel}.thenBy{it.chapter})
-    val active=visible.firstOrNull{it.id==selected}
-    val linked=topics.filter{it.chapterId==active?.id&& (topicSearch.isBlank()||it.title.contains(topicSearch,true))}
-    SectionTitle("SYLLABUS","Full Class 11–12 JEE chapter and topic catalog. Progress is stored locally.")
-    AtelierButton("AI progress JSON",modifier=Modifier.fillMaxWidth(),compact=true,onClick={aiJsonOpen=true})
-    if(aiJsonOpen) AtelierDialog("Apply AI syllabus update",onDismiss={aiJsonOpen=false}) {
-        AText("Paste structured progress JSON from AI Coach. Matching chapters and topics are updated; missing ones are added.",size=10,color=c.muted)
-        AtelierField(aiJson,{aiJson=it;aiPreviewCount=-1;aiPreviewSummary=""},"Syllabus progress JSON",singleLine=false)
-        AText("Schema: vigil.syllabus-progress.v1 · Values: not_started, done, backlog.",size=9,color=c.muted)
-        if(aiPreviewCount>=0) {
-            AText("Validated preview: $aiPreviewCount chapter/topic updates. Nothing has changed yet.",size=10,color=c.sage)
-            AText(aiPreviewSummary,size=9,color=c.ink)
+
+    val refreshRevision = LocalAtelierRevision.current
+    val chapters = remember(revision, refreshRevision, seedReady) { StudyPlanningStore.chapters(activity) }
+    val topics = remember(revision, refreshRevision, seedReady) { StudyTopicStore.all(activity) }
+    val topicsByChapter = remember(topics) { topics.groupBy { it.chapterId } }
+    val q = search.trim()
+    val visible = chapters.filter { ch ->
+        (subjectFilter == "All" || ch.subject == subjectFilter) &&
+            (classFilter == "All" || ch.classLevel.toString() == classFilter) &&
+            (q.isBlank() ||
+                ch.chapter.contains(q, true) ||
+                ch.subject.contains(q, true) ||
+                topicsByChapter[ch.id].orEmpty().any { it.title.contains(q, true) })
+    }.sortedWith(compareBy<SyllabusChapter> { it.subject }.thenBy { it.classLevel }.thenBy { it.chapter })
+
+    SectionTitle("SYLLABUS", "Full Class 11–12 JEE chapter and topic catalog. Progress is stored locally.")
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(9.dp))
+                .background(c.surface)
+                .border(1.dp, c.border, RoundedCornerShape(9.dp))
+                .clickable { error = ""; aiJsonOpen = true }
+                .padding(vertical = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            BasicText("AI progress JSON", style = TextStyle(color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = Interface))
         }
-        AtelierButton(if(aiPreviewCount>=0)"Apply approved update" else "Preview and validate",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
-            if(aiPreviewCount<0) runCatching{
-                val count=StudyTopicStore.previewCoachProgressJson(aiJson)
-                val root=JSONObject(aiJson)
-                val chapters=root.optJSONArray("chapters")?:org.json.JSONArray()
-                val topics=root.optJSONArray("topics")?:org.json.JSONArray()
-                val lines=mutableListOf<String>()
-                for(i in 0 until chapters.length()) { val row=chapters.getJSONObject(i);lines.add("Chapter · "+row.optString("subject")+" · "+row.optString("chapter")+" → "+row.optString("status")) }
-                for(i in 0 until topics.length()) { val row=topics.getJSONObject(i);val progress=row.optJSONObject("progress")?:JSONObject();lines.add("Topic · "+row.optString("subject")+" · "+row.optString("chapter")+" / "+row.optString("topic")+" · "+progress.toString()) }
-                count to lines.take(30).joinToString("\n")
-            }.onSuccess{aiPreviewCount=it.first;aiPreviewSummary=it.second;error=""}.onFailure{error=it.message?:"Invalid syllabus JSON."}
-            else runCatching{StudyTopicStore.applyCoachProgressJson(activity,aiJson)}
-                .onSuccess{count->aiJson="";aiPreviewCount=-1;aiPreviewSummary="";aiJsonOpen=false;revision++;activity.refreshUi();activity.showNotice("$count syllabus entries updated.")}
-                .onFailure{error=it.message?:"Could not apply syllabus JSON."}
-        })
-    }
-    AtelierButton(if(addChapterOpen) "Close custom chapter form" else "＋ Add custom chapter",
-        modifier=Modifier.fillMaxWidth(),compact=true,onClick={addChapterOpen=!addChapterOpen})
-    if(addChapterOpen) AtelierCard(compact=true) {
-        AText("CUSTOM CHAPTER",size=9,color=c.muted,family=Technical,weight=FontWeight.Bold)
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            AtelierField(subject,{subject=it},"Subject",Modifier.weight(1f))
-            AtelierField(chapter,{chapter=it},"Chapter",Modifier.weight(1f))
-        }
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            AtelierButton("Class 11",modifier=Modifier.weight(1f),compact=true,accent=classLevel==11,onClick={classLevel=11})
-            AtelierButton("Class 12",modifier=Modifier.weight(1f),compact=true,accent=classLevel==12,onClick={classLevel=12})
-        }
-        AtelierField(weight,{weight=it.filter{ch->ch.isDigit()||ch=='.'}.take(5)},"Weightage % (optional)",keyboard=KeyboardType.Decimal)
-        if(error.isNotBlank()) AText(error,size=9,color=c.crimson)
-        AtelierButton("Save chapter",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
-            val w=if(weight.isBlank())null else weight.toDoubleOrNull()
-            if(weight.isNotBlank()&&(w==null||w !in 0.0..100.0))error="Weightage must be between 0 and 100."
-            else runCatching{StudyPlanningStore.saveChapter(activity,subject,chapter,w,classLevel)}
-                .onSuccess{subject="";chapter="";weight="";error="";addChapterOpen=false;revision++;activity.refreshUi()}
-                .onFailure{error=it.message?:"Could not save chapter."}
-        })
-    }
-    SectionTitle("CHAPTER LIBRARY",if(seedReady)chapters.size.toString()+" chapters · "+topics.size+" topics" else "Loading the syllabus catalog…")
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-        listOf("All","Physics","Chemistry","Maths","General").forEach{value->
-            AtelierButton(value,compact=true,accent=subjectFilter==value,onClick={subjectFilter=value;selected=""})
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(9.dp))
+                .background(c.surface)
+                .border(1.dp, c.border, RoundedCornerShape(9.dp))
+                .clickable {
+                    modalTarget = null
+                    modalIndex = 0
+                    modalError = ""
+                    modalOpen = true
+                }
+                .padding(vertical = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            BasicText("+ Add custom chapter", style = TextStyle(color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = Interface))
         }
     }
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-        listOf("All","11","12").forEach{value->
-            AtelierButton(if(value=="All")"Both Classes" else "Class "+value,modifier=Modifier.weight(1f),compact=true,
-                accent=classFilter==value,onClick={classFilter=value;selected=""})
+
+    SectionTitle(
+        "CHAPTER LIBRARY",
+        if (seedReady) "${chapters.size} chapters · ${topics.size} topics" else "Loading the syllabus catalog…"
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(bottom = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        listOf("All", "Physics", "Chemistry", "Maths", "General").forEach { value ->
+            val on = subjectFilter == value
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(if (on) c.accent else c.surface)
+                    .border(1.dp, if (on) c.accent else c.border, RoundedCornerShape(7.dp))
+                    .clickable { subjectFilter = value; selected = "" }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                BasicText(
+                    value,
+                    style = TextStyle(
+                        color = if (on) Color.White else c.ink2,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = Interface
+                    )
+                )
+            }
         }
     }
-    AtelierField(search,{search=it},"Search chapters or subjects")
-    if(!seedReady) {
-        val transition=rememberInfiniteTransition(label="chapter-loading")
-        val rotation by transition.animateFloat(0f,360f,infiniteRepeatable(tween(900,easing=LinearEasing)),label="chapter-spinner")
-        Row(Modifier.fillMaxWidth().padding(28.dp),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(c.surface, RoundedCornerShape(9.dp))
+            .border(1.dp, c.border, RoundedCornerShape(9.dp))
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        listOf("All" to "Both Classes", "11" to "Class 11", "12" to "Class 12").forEach { (value, label) ->
+            val on = classFilter == value
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(if (on) c.accent else Color.Transparent)
+                    .clickable { classFilter = value; selected = "" }
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                BasicText(
+                    label,
+                    style = TextStyle(
+                        color = if (on) Color.White else c.ink2,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = Interface
+                    )
+                )
+            }
+        }
+    }
+
+    BasicTextField(
+        value = search,
+        onValueChange = { search = it },
+        singleLine = true,
+        textStyle = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = Interface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 7.dp, bottom = 8.dp)
+            .onFocusChanged { searchFocused = it.isFocused }
+            .background(c.surface, RoundedCornerShape(9.dp))
+            .border(1.dp, if (searchFocused) c.accent else c.border, RoundedCornerShape(9.dp))
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        decorationBox = { inner ->
+            Box {
+                if (search.isEmpty()) {
+                    BasicText(
+                        "Search chapters or subjects",
+                        style = TextStyle(color = c.muted, fontSize = 12.sp, fontFamily = Interface)
+                    )
+                }
+                inner()
+            }
+        }
+    )
+
+    if (!seedReady) {
+        val transition = rememberInfiniteTransition(label = "chapter-loading")
+        val rotation by transition.animateFloat(
+            0f, 360f,
+            infiniteRepeatable(tween(900, easing = LinearEasing)),
+            label = "chapter-spinner"
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(28.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Canvas(Modifier.size(22.dp).rotate(rotation)) {
-                drawArc(c.accent,0f,275f,false,style=Stroke(width=3.dp.toPx(),cap=StrokeCap.Round))
+                drawArc(c.accent, 0f, 275f, false, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
             }
             Spacer(Modifier.width(10.dp))
-            AText("Loading chapters…",size=11,color=c.muted)
+            AText("Loading chapters…", size = 11, color = c.muted)
         }
-    }
-    else if(visible.isEmpty())EmptyCard("No matching chapters","Change the filters or add a custom chapter.")
-    if(seedReady) visible.forEachIndexed { index, item ->
-        val items=topics.filter{it.chapterId==item.id}
-        val mastered=items.count{it.status=="Mastered"}
-        Column(Modifier.fillMaxWidth()
-            .background(if(active?.id==item.id)c.accentSoft.copy(alpha=.55f) else c.surface,RoundedCornerShape(12.dp))
-            .border(1.dp,if(active?.id==item.id)c.accent.copy(alpha=.45f) else c.border,RoundedCornerShape(12.dp))
-            .clickable{selected=if(selected==item.id)"" else item.id}
-            .padding(horizontal=11.dp,vertical=9.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.size(25.dp).clip(CircleShape).background(c.surface2),contentAlignment=Alignment.Center) {
-                    AText((index+1).toString(),size=9,color=c.muted,weight=FontWeight.Bold)
+    } else if (visible.isEmpty()) {
+        EmptyCard("No matching chapters", "Change the filters or add a custom chapter.")
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+            visible.forEachIndexed { index, item ->
+                val chTopics = topicsByChapter[item.id].orEmpty()
+                val isOpen = selected == item.id
+                val chStageOpt = kkStageOptForChapter(StudyTopicStore.chapterStage(activity, item.id))
+                val mastered = chTopics.count { tp ->
+                    val st = StudyTopicStore.stage(activity, tp)
+                    st == "Revision done" || st == "Mastery completed"
                 }
-                Spacer(Modifier.width(9.dp))
-                Column(Modifier.weight(1f)) {
-                    AText(item.subject.uppercase()+" · CLASS "+if(item.classLevel==0)"—" else item.classLevel.toString(),size=8,color=c.accent,weight=FontWeight.Bold)
-                    AText(item.chapter,size=12,color=c.ink,weight=FontWeight.SemiBold,maxLines=2)
-                    AText("${items.size} topics · $mastered mastered",size=8,color=c.muted)
-                }
-                AtelierStamp(StudyTopicStore.chapterStage(activity,item.id),if(StudyTopicStore.chapterStage(activity,item.id)=="Mastery completed")"sage" else "neutral")
-                AText(if(active?.id==item.id)"⌄" else "›",size=18,color=c.accent,modifier=Modifier.padding(start=6.dp))
-            }
-        }
-        if(active?.id==item.id) {
-            val activeTopics=topics.filter{it.chapterId==item.id}
-            val doneCount=activeTopics.count{it.status=="Mastered"}
-            Column(
-                Modifier.fillMaxWidth()
-                    .background(c.surface,RoundedCornerShape(11.dp))
-                    .border(1.dp,c.borderStrong,RoundedCornerShape(11.dp))
-                    .padding(horizontal=10.dp,vertical=9.dp)
-            ) {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        AText((index+1).toString()+". "+item.chapter,size=14,color=c.ink,weight=FontWeight.SemiBold,family=Editorial)
-                        AText(item.subject+" · Class "+(if(item.classLevel==0)"—" else item.classLevel.toString())+" · "+doneCount+"/"+activeTopics.size+" mastered",size=9,color=c.muted)
-                    }
-                    AtelierButton("Edit",compact=true,onClick={
-                        editingChapter=item;editSubject=item.subject;editChapterName=item.chapter
-                        editWeight=item.weightage?.toString().orEmpty();editClassLevel=if(item.classLevel==0)11 else item.classLevel
-                    })
-                }
-                Spacer(Modifier.height(7.dp))
-                if(linked.isNotEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(start=7.dp)) {
-                        linked.forEachIndexed { topicIndex, topicItem ->
-                            Row(Modifier.fillMaxWidth().padding(vertical=2.dp),verticalAlignment=Alignment.CenterVertically) {
-                                AText((65+topicIndex).toChar().toString()+".",size=10,color=c.muted,weight=FontWeight.Bold,modifier=Modifier.width(19.dp))
-                                AText(topicItem.title,modifier=Modifier.weight(1f),size=11,color=c.ink,maxLines=2)
-                                AtelierButton(StudyTopicStore.stage(activity,topicItem)+"  ▾",
-                                    modifier=Modifier.widthIn(min=122.dp),compact=true,onClick={topicStageEditor=topicItem})
-                                AText("×",size=15,color=c.crimson,modifier=Modifier.padding(start=5.dp).clickable{deleteTopic=topicItem})
+                val openBg = if (dark) Color(0xFF141724) else c.elevated
+                val cardBg = if (isOpen) openBg else c.surface
+                val cardBorder = if (isOpen) c.accent.copy(alpha = 0.45f) else c.border
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(11.dp))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selected = if (isOpen) "" else item.id }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(if (dark) Color.White.copy(alpha = 0.05f) else c.surface2),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                BasicText(
+                                    (index + 1).toString(),
+                                    style = TextStyle(color = c.ink2, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                BasicText(
+                                    "${item.subject.uppercase(Locale.ROOT)} · CLASS ${if (item.classLevel == 0) "—" else item.classLevel}",
+                                    style = TextStyle(
+                                        color = if (dark) Color(0xFF818CF8) else c.accent,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.45.sp
+                                    ),
+                                    maxLines = 1
+                                )
+                                BasicText(
+                                    item.chapter,
+                                    style = TextStyle(
+                                        color = c.ink,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = Interface
+                                    ),
+                                    maxLines = if (isOpen) Int.MAX_VALUE else 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (!isOpen) {
+                                    BasicText(
+                                        "${chTopics.size} topics · $mastered mastered",
+                                        style = TextStyle(color = c.muted, fontSize = 10.sp, fontFamily = Interface),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        if (isOpen) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(c.accentSoft)
+                                    .border(1.dp, c.accent.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        modalTarget = item
+                                        modalIndex = index + 1
+                                        modalError = ""
+                                        modalOpen = true
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                BasicText(
+                                    "Edit",
+                                    style = TextStyle(
+                                        color = if (dark) Color(0xFFA5B4FC) else c.accent,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                KkBadge(chStageOpt)
+                                BasicText("›", style = TextStyle(color = c.muted, fontSize = 16.sp))
                             }
                         }
                     }
-                } else {
-                    AText("No topics match this search.",size=10,color=c.muted,modifier=Modifier.padding(vertical=5.dp))
-                }
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    AtelierButton("Chapter stage · "+StudyTopicStore.chapterStage(activity,item.id),
-                        modifier=Modifier.weight(1f),compact=true,onClick={chapterStageOpen=true})
-                    Spacer(Modifier.width(6.dp))
-                    AtelierButton("＋ Task",compact=true,accent=true,onClick={createTaskFor(item)})
-                }
-                Spacer(Modifier.height(7.dp))
-                AText("ADD A TOPIC",size=9,color=c.accent,weight=FontWeight.Bold,family=Technical)
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    AtelierField(topic,{topic=it},"New topic / sub-topic",Modifier.weight(1f))
-                    Spacer(Modifier.width(6.dp))
-                    AtelierButton("＋ Add",compact=true,accent=true,onClick={
-                        runCatching{StudyTopicStore.add(activity,item,topic,note)}
-                            .onSuccess{topic="";note="";error="";revision++;activity.refreshUi()}
-                            .onFailure{error=it.message?:"Could not add topic."}
-                    })
-                }
-                AtelierField(note,{note=it},"Optional note")
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-    }
-    topicStageEditor?.let { target ->
-        AtelierDialog("Topic progress",onDismiss={topicStageEditor=null}) {
-            listOf("Not started","Lecture completed","Notes completed","Practice completed","Revision done","Backlog").forEach{stage->
-                AtelierButton(stage,modifier=Modifier.fillMaxWidth(),compact=true,accent=StudyTopicStore.stage(activity,target)==stage,onClick={
-                    StudyTopicStore.setStage(activity,target.id,stage);topicStageEditor=null;revision++;activity.refreshUi()
-                })
-            }
-        }
-    }
-    if(chapterStageOpen) {
-        val stageOptions=listOf("Not started","Lecture completed","Notes completed","Practice completed","Revision completed","Mastery completed","Backlog")
-        AtelierDialog("Set complete chapter stage",onDismiss={chapterStageOpen=false}) {
-            AText("This applies the selected stage to every topic in this chapter. The displayed chapter stage is then calculated from the least-complete topic.",size=10,color=c.muted)
-            stageOptions.forEach{stage->
-                AtelierButton(stage,modifier=Modifier.fillMaxWidth(),compact=true,onClick={
-                    topics.filter{it.chapterId==active?.id}.forEach{topicItem->
-                        if(stage=="Mastery completed")StudyTopicStore.setProgress(activity,topicItem.id,"mastery","done")
-                        else StudyTopicStore.setStage(activity,topicItem.id,if(stage=="Revision completed")"Revision done" else stage)
+
+                    if (isOpen) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 10.dp, top = 6.dp, bottom = 8.dp)
+                        ) {
+                            if (chTopics.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .drawBehind {
+                                            val sw = 1.5.dp.toPx()
+                                            drawLine(
+                                                color = c.accent.copy(alpha = 0.35f),
+                                                start = Offset(sw / 2f, 0f),
+                                                end = Offset(sw / 2f, size.height),
+                                                strokeWidth = sw
+                                            )
+                                        }
+                                        .padding(start = 9.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    chTopics.forEachIndexed { tIdx, tp ->
+                                        val tpOpt = kkStageOptForTopic(StudyTopicStore.stage(activity, tp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(modifier = Modifier.weight(1f)) {
+                                                BasicText(
+                                                    "${kkLetter(tIdx)}.",
+                                                    style = TextStyle(
+                                                        color = c.muted,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                )
+                                                Spacer(Modifier.width(5.dp))
+                                                BasicText(
+                                                    tp.title,
+                                                    style = TextStyle(
+                                                        color = c.ink,
+                                                        fontSize = 12.sp,
+                                                        fontFamily = Interface,
+                                                        lineHeight = 16.sp
+                                                    ),
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                            }
+                                            KkStageDropdown(
+                                                options = KK_TOPIC_STAGES,
+                                                active = tpOpt,
+                                                onSelect = { stageId ->
+                                                    StudyTopicStore.setStage(activity, tp.id, stageId)
+                                                    revision++
+                                                    activity.refreshUi()
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                BasicText(
+                                    "No topics yet. Tap Edit to add topics.",
+                                    style = TextStyle(color = c.muted, fontSize = 11.sp, fontFamily = Interface),
+                                    modifier = Modifier.padding(vertical = 4.dp)
+                                )
+                            }
+
+                            Canvas(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp, bottom = 5.dp)
+                                    .height(1.dp)
+                            ) {
+                                drawLine(
+                                    color = c.borderStrong.copy(alpha = 0.65f),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, 0f),
+                                    strokeWidth = 1.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()), 0f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                BasicText(
+                                    "Complete chapter stage",
+                                    style = TextStyle(
+                                        color = c.ink2,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = Interface
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                KkStageDropdown(
+                                    options = KK_CHAPTER_STAGES,
+                                    active = chStageOpt,
+                                    onSelect = { stageId ->
+                                        if (stageId == "Mastery completed") {
+                                            chTopics.forEach { StudyTopicStore.setProgress(activity, it.id, "mastery", "done") }
+                                            if (chTopics.isNotEmpty()) StudyPlanningStore.setChapterStatus(activity, item.id, "Mastered")
+                                        } else {
+                                            val mapped = if (stageId == "Revision completed") "Revision done" else stageId
+                                            chTopics.forEach { StudyTopicStore.setStage(activity, it.id, mapped) }
+                                        }
+                                        revision++
+                                        activity.refreshUi()
+                                    }
+                                )
+                            }
+                        }
                     }
-                    chapterStageOpen=false;revision++;activity.refreshUi()
-                })
-            }
-        }
-    }
-    editingChapter?.let { target ->
-        AtelierDialog("Edit chapter",onDismiss={editingChapter=null}) {
-            AtelierField(editSubject,{editSubject=it},"Bound subject")
-            AtelierField(editChapterName,{editChapterName=it},"Chapter name")
-            AText("CLASS",size=9,color=c.muted,weight=FontWeight.Bold,family=Technical)
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                AtelierButton("Class 11",modifier=Modifier.weight(1f),compact=true,accent=editClassLevel==11,onClick={editClassLevel=11})
-                AtelierButton("Class 12",modifier=Modifier.weight(1f),compact=true,accent=editClassLevel==12,onClick={editClassLevel=12})
-            }
-            AtelierField(editWeight,{editWeight=it.filter{ch->ch.isDigit()||ch=='.'}},"Weightage % (optional)",keyboard=KeyboardType.Decimal)
-            SectionTitle("TOPICS","Rename or remove existing topics.")
-            topics.filter{it.chapterId==target.id}.forEach{topicItem->
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    AtelierField(topicNames[topicItem.id]?:topicItem.title,{value->
-                        topicNames=topicNames+ (topicItem.id to value)
-                    },"Topic name",Modifier.weight(1f))
-                    AtelierButton("Save",compact=true,onClick={
-                        runCatching{StudyTopicStore.rename(activity,topicItem.id,(topicNames[topicItem.id]?:topicItem.title).ifBlank{topicItem.title})}
-                            .onSuccess{topicNames=topicNames-topicItem.id;revision++;activity.refreshUi()}
-                            .onFailure{error=it.message?:"Could not rename topic."}
-                    })
-                    AText("×",size=16,color=c.crimson,modifier=Modifier.clickable{deleteTopic=topicItem}.padding(5.dp))
                 }
             }
-            AtelierField(editNewTopic,{editNewTopic=it},"Add a topic")
-            AtelierButton("＋ Add topic",modifier=Modifier.fillMaxWidth(),compact=true,onClick={
-                runCatching{StudyTopicStore.add(activity,target,editNewTopic,"")}
-                    .onSuccess{editNewTopic="";revision++;activity.refreshUi()}
-                    .onFailure{error=it.message?:"Could not add topic."}
-            })
-            AtelierButton("Delete chapter",modifier=Modifier.fillMaxWidth(),compact=true,onClick={editingChapter=null;deleteChapter=target})
-            AtelierButton("Save chapter",modifier=Modifier.fillMaxWidth(),compact=true,accent=true,onClick={
-                val w=editWeight.toDoubleOrNull()
-                runCatching{StudyPlanningStore.updateChapter(activity,target.id,editSubject,editChapterName,w,editClassLevel)}
-                    .onSuccess{editingChapter=null;revision++;activity.refreshUi()}
-                    .onFailure{error=it.message?: "Could not update chapter."}
-            })
-            AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick={editingChapter=null})
         }
     }
+
+    if (aiJsonOpen) {
+        AtelierDialog("Apply AI syllabus update", onDismiss = { aiJsonOpen = false; error = "" }) {
+            AText("Paste structured progress JSON from AI Coach. Matching chapters and topics are updated; missing ones are added.", size = 10, color = c.muted)
+            AtelierField(aiJson, { aiJson = it; aiPreviewCount = -1; aiPreviewSummary = "" }, "Syllabus progress JSON", singleLine = false)
+            AText("Schema: vigil.syllabus-progress.v1 · Values: not_started, done, backlog.", size = 9, color = c.muted)
+            if (aiPreviewCount >= 0) {
+                AText("Validated preview: $aiPreviewCount chapter/topic updates. Nothing has changed yet.", size = 10, color = c.sage)
+                AText(aiPreviewSummary, size = 9, color = c.ink)
+            }
+            if (error.isNotBlank()) AText(error, size = 9, color = c.crimson)
+            AtelierButton(
+                if (aiPreviewCount >= 0) "Apply approved update" else "Preview and validate",
+                modifier = Modifier.fillMaxWidth(),
+                compact = true,
+                accent = true,
+                onClick = {
+                    if (aiPreviewCount < 0) runCatching {
+                        val count = StudyTopicStore.previewCoachProgressJson(aiJson)
+                        val root = JSONObject(aiJson)
+                        val chArr = root.optJSONArray("chapters") ?: org.json.JSONArray()
+                        val tpArr = root.optJSONArray("topics") ?: org.json.JSONArray()
+                        val lines = mutableListOf<String>()
+                        for (i in 0 until chArr.length()) {
+                            val row = chArr.getJSONObject(i)
+                            lines.add("Chapter · ${row.optString("subject")} · ${row.optString("chapter")} → ${row.optString("status")}")
+                        }
+                        for (i in 0 until tpArr.length()) {
+                            val row = tpArr.getJSONObject(i)
+                            val progress = row.optJSONObject("progress") ?: JSONObject()
+                            lines.add("Topic · ${row.optString("subject")} · ${row.optString("chapter")} / ${row.optString("topic")} · $progress")
+                        }
+                        count to lines.take(30).joinToString("\n")
+                    }.onSuccess { aiPreviewCount = it.first; aiPreviewSummary = it.second; error = "" }
+                        .onFailure { error = it.message ?: "Invalid syllabus JSON." }
+                    else runCatching { StudyTopicStore.applyCoachProgressJson(activity, aiJson) }
+                        .onSuccess { count ->
+                            aiJson = ""; aiPreviewCount = -1; aiPreviewSummary = ""; error = ""
+                            aiJsonOpen = false; revision++; activity.refreshUi()
+                            activity.showNotice("$count syllabus entries updated.")
+                        }.onFailure { error = it.message ?: "Could not apply syllabus JSON." }
+                }
+            )
+        }
+    }
+
+    if (modalOpen) {
+        val target = modalTarget
+        val initTopics = if (target == null) listOf(KkTopicDraft(null, ""))
+                         else topicsByChapter[target.id].orEmpty().map { KkTopicDraft(it.id, it.title) }
+        key(target?.id ?: "new_chapter_modal") {
+            KkChapterModal(
+                title = if (target == null) "Add Chapter" else "Edit Chapter $modalIndex",
+                isNew = target == null,
+                initialSubject = target?.subject ?: if (subjectFilter in listOf("Physics", "Chemistry", "Maths", "General")) subjectFilter else "Physics",
+                initialName = target?.chapter.orEmpty(),
+                initialClass = target?.classLevel ?: if (classFilter == "12") 12 else 11,
+                initialWeight = target?.weightage?.toString().orEmpty(),
+                initialTopics = initTopics,
+                error = modalError,
+                onDismiss = { modalOpen = false; modalError = "" },
+                onCreateTask = if (target != null) ({ modalOpen = false; createTaskFor(target) }) else null,
+                onDelete = if (target != null) ({ modalOpen = false; deleteChapter = target }) else null,
+                onSave = { subj, rawName, cls, weightRaw, drafts ->
+                    val cleanSubj = subj.trim()
+                    val cleanName = rawName.trim()
+                    val parsedWeight = if (weightRaw.isBlank()) null else weightRaw.toDoubleOrNull()
+                    val cleanTopics = drafts.map { it.copy(title = it.title.trim()) }.filter { it.title.isNotBlank() }
+                    val hasDupTopic = cleanTopics.map { it.title.lowercase(Locale.ROOT) }.let { it.size != it.toSet().size }
+                    when {
+                        cleanName.isBlank() || cleanSubj.isBlank() -> modalError = "Enter a chapter name and subject."
+                        weightRaw.isNotBlank() && (parsedWeight == null || parsedWeight !in 0.0..100.0) ->
+                            modalError = "Weightage must be between 0 and 100."
+                        hasDupTopic -> modalError = "Duplicate topic names in the same chapter."
+                        target == null && chapters.any { it.subject.equals(cleanSubj, true) && it.chapter.equals(cleanName, true) } ->
+                            modalError = "A chapter with this name already exists in $cleanSubj."
+                        else -> runCatching {
+                            if (target == null) {
+                                StudyPlanningStore.saveChapter(activity, cleanSubj, cleanName, parsedWeight, cls)
+                                val created = StudyPlanningStore.chapters(activity)
+                                    .first { it.subject.equals(cleanSubj, true) && it.chapter.equals(cleanName, true) }
+                                cleanTopics.forEach { StudyTopicStore.add(activity, created, it.title, "") }
+                                selected = created.id
+                            } else {
+                                StudyPlanningStore.updateChapter(activity, target.id, cleanSubj, cleanName, parsedWeight, cls)
+                                val allTopics = StudyTopicStore.all(activity)
+                                val others = allTopics.filterNot { it.chapterId == target.id }
+                                val existingById = allTopics.filter { it.chapterId == target.id }.associateBy { it.id }
+                                val updatedList = cleanTopics.map { draft ->
+                                    val old = draft.existingId?.let { existingById[it] }
+                                    if (old != null) {
+                                        old.copy(subject = cleanSubj, chapter = cleanName, title = draft.title.take(120))
+                                    } else {
+                                        StudyTopic(
+                                            id = UUID.randomUUID().toString(),
+                                            chapterId = target.id,
+                                            subject = cleanSubj,
+                                            chapter = cleanName,
+                                            title = draft.title.take(120),
+                                            status = "Not started",
+                                            note = "",
+                                            lectureDone = false
+                                        )
+                                    }
+                                }
+                                StudyTopicStore.replaceAll(activity, others + updatedList)
+                                val allMastered = updatedList.isNotEmpty() && updatedList.all {
+                                    it.masteryStatus == "done" || it.status == "Mastered"
+                                }
+                                val currentStatus = StudyPlanningStore.chapters(activity)
+                                    .firstOrNull { it.id == target.id }?.status
+                                if (allMastered) StudyPlanningStore.setChapterStatus(activity, target.id, "Mastered")
+                                else if (currentStatus == "Mastered") StudyPlanningStore.setChapterStatus(activity, target.id, "Learning")
+                            }
+                        }.onSuccess {
+                            modalOpen = false
+                            modalError = ""
+                            revision++
+                            activity.refreshUi()
+                        }.onFailure {
+                            modalError = it.message ?: "Could not save chapter."
+                        }
+                    }
+                }
+            )
+        }
+    }
+
     deleteChapter?.let { item ->
-        ConfirmDialog("Delete chapter?", "Remove "+item.chapter+" and all its topics from "+item.subject+". Existing tasks keep their saved chapter text.",
-            "Delete",onDismiss={deleteChapter=null},onConfirm={
-                StudyTopicStore.removeChapter(activity,item.id)
-                StudyPlanningStore.removeChapter(activity,item.id)
-                selected="";deleteChapter=null;revision++;activity.refreshUi()
-            })
+        ConfirmDialog(
+            "Delete chapter?",
+            "Remove ${item.chapter} and all its topics from ${item.subject}. Existing tasks keep their saved chapter text.",
+            "Delete",
+            onDismiss = { deleteChapter = null },
+            onConfirm = {
+                StudyTopicStore.removeChapter(activity, item.id)
+                StudyPlanningStore.removeChapter(activity, item.id)
+                if (selected == item.id) selected = ""
+                deleteChapter = null
+                revision++
+                activity.refreshUi()
+            }
+        )
     }
-    deleteTopic?.let { item ->
-        ConfirmDialog("Delete sub-topic?", "Remove "+item.title+" from "+item.chapter+". Linked tasks retain their saved details.",
-            "Delete",onDismiss={deleteTopic=null},onConfirm={
-                StudyTopicStore.remove(activity,item.id);deleteTopic=null;revision++;activity.refreshUi()
-            })
-    }
-    if(error.isNotBlank())AText(error,size=10,color=c.crimson)
+
     Spacer(Modifier.height(8.dp))
 }
 

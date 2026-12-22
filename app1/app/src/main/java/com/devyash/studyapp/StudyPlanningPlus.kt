@@ -240,9 +240,12 @@ object StudyTopicStore {
             masteryStatus="not_started",backlogParts=backlog
         )
         save(c,all(c).map{if(it.id==id)updated else it})
+        if(StudyPlanningStore.chapters(c).firstOrNull{it.id==topic.chapterId}?.status=="Mastered")
+            StudyPlanningStore.setChapterStatus(c,topic.chapterId,"Learning")
     }
     fun stage(c:Context,t:StudyTopic):String {
         if("stage" in t.backlogParts)return "Backlog"
+        if(t.masteryStatus=="done"||t.status=="Mastered")return "Mastery completed"
         return when {
             t.revisionStatus=="done"->"Revision done"
             t.practiceStatus=="done"->"Practice completed"
@@ -255,8 +258,26 @@ object StudyTopicStore {
         val items=all(c).filter{it.chapterId==chapterId}
         if(items.isEmpty())return "Not started"
         if(items.all{it.masteryStatus=="done"||it.status=="Mastered"})return "Mastery completed"
-        val rank=items.minOf{t->when(stage(c,t)){"Backlog"->-1;"Not started"->0;"Lecture completed"->1;"Notes completed"->2;"Practice completed"->3;"Revision done"->4;else->0}}
-        return when(rank){-1->"Backlog";0->"Not started";1->"Lecture completed";2->"Notes completed";3->"Practice completed";else->"Revision completed"}
+        val rank=items.minOf{t->
+            when(stage(c,t)){
+                "Backlog"->-1
+                "Not started"->0
+                "Lecture completed"->1
+                "Notes completed"->2
+                "Practice completed"->3
+                "Revision done"->4
+                "Mastery completed"->5
+                else->0
+            }
+        }
+        return when(rank){
+            -1->"Backlog"
+            0->"Not started"
+            1->"Lecture completed"
+            2->"Notes completed"
+            3->"Practice completed"
+            else->"Revision completed"
+        }
     }
     fun add(c:Context,ch:SyllabusChapter,title:String,note:String) {
         val clean=title.trim()
@@ -286,11 +307,18 @@ object StudyTopicStore {
         })
     }
     fun setProgress(c:Context,id:String,part:String,status:String) {
+        if(part=="stage") {
+            setStage(c,id,if(status=="done")"Revision done" else if(status=="backlog")"Backlog" else "Not started")
+            return
+        }
         require(part in listOf("lecture","notes","practice","chapter_test","revision","mastery"))
         require(status in listOf("not_started","done","backlog"))
         val updated=all(c).map { topic ->
             if(topic.id!=id) topic else {
-                val backlog=topic.backlogParts.toMutableSet().apply { if(status=="backlog")add(part) else remove(part) }
+                val backlog=topic.backlogParts.toMutableSet().apply {
+                    if(status=="backlog")add(part) else remove(part)
+                    if(part=="mastery"&&status=="done")remove("stage")
+                }
                 when(part) {
                     "lecture"->topic.copy(lectureStatus=status,lectureDone=status=="done",backlogParts=backlog)
                     "notes"->topic.copy(notesStatus=status,backlogParts=backlog)
