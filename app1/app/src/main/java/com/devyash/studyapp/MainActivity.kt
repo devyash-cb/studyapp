@@ -24,6 +24,8 @@ class MainActivity : SingleWindowActivity() {
         private set
     var darkTheme by mutableStateOf(false)
         private set
+    var pendingMarksTaskId by mutableStateOf<String?>(null)
+        private set
 
     private val plannerImportRequest = 41
     private val settingsImportRequest = 42
@@ -37,6 +39,7 @@ class MainActivity : SingleWindowActivity() {
             appearance.edit().putString("theme", if (darkTheme) "obsidian" else "paper").apply()
         }
         applySystemBars()
+        handleLaunchIntent(intent)
         Thread { AppIconCache.prewarm(applicationContext) }.start()
         setContent {
             VigilAtelierTheme(darkTheme) {
@@ -53,11 +56,35 @@ class MainActivity : SingleWindowActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLaunchIntent(intent)
+        refreshUi()
+    }
+
+    private fun handleLaunchIntent(intent: Intent?) {
+        if (intent == null) return
+        val openPage = intent.getStringExtra("open_page")
+        if (!openPage.isNullOrBlank()) currentPage = openPage
+        val marksId = intent.getStringExtra("open_marks_task_id")
+        if (!marksId.isNullOrBlank()) {
+            currentPage = "Planner"
+            pendingMarksTaskId = marksId
+            intent.removeExtra("open_marks_task_id")
+        }
+    }
+
+    fun consumePendingMarksTaskId() {
+        pendingMarksTaskId = null
+    }
+
     override fun onResume() {
         super.onResume()
         UsageTracker.closeSiteSession(this)
         StudyPlanningStore.rollover(this)
-        SmartFocusNotifications.evaluate(this)
+        StudyBacklogStore.reconcileWithCompletedTasks(this)
+        SmartFocusNotifications.evaluate(this, force = true)
         StudyEventLedger.prune(this)
         refreshUi()
     }
@@ -141,6 +168,7 @@ class MainActivity : SingleWindowActivity() {
     fun updateTask(task: StudyTask) {
         val previous = PlannerStore.all(this).firstOrNull { it.id == task.id }
         PlannerStore.update(this, task)
+        StudyTopicStore.syncTaskChange(this, previous, task)
         StudyEventLedger.record(this, "task_updated", JSONObject()
             .put("taskId", task.id)
             .put("previousStatus", previous?.status ?: JSONObject.NULL)
@@ -153,6 +181,7 @@ class MainActivity : SingleWindowActivity() {
         if (FocusTimerStore.snapshot(this).boundTaskId == id) FocusTimerStore.bindTask(this, null)
         val previous = PlannerStore.all(this).firstOrNull { it.id == id }
         PlannerStore.remove(this, id)
+        if (previous != null) StudyTopicStore.syncTaskChange(this, previous, null)
         StudyEventLedger.record(this, "task_deleted", JSONObject()
             .put("taskId", id).put("category", previous?.category ?: JSONObject.NULL))
         refreshUi()
@@ -198,9 +227,20 @@ class MainActivity : SingleWindowActivity() {
                 ?: error("Could not read the selected file.")
         }.onSuccess { raw ->
             if (requestCode == plannerImportRequest) {
-                runCatching { PlannerStore.importJson(this, raw) }
-                    .onSuccess { count -> showNotice("Imported $count planner tasks."); refreshUi() }
-                    .onFailure { error -> showNotice(error.message ?: "The JSON file is invalid.") }
+                val isTestResult = runCatching { JSONObject(raw).optString("schema") == PlannerStore.TEST_RESULT_SCHEMA }.getOrDefault(false)
+                if (isTestResult) {
+                    runCatching { PlannerStore.applyTestResultJson(this, raw) }
+                        .onSuccess { count -> showNotice("Updated $count test result(s)."); refreshUi() }
+                        .onFailure { error -> showNotice(error.message ?: "The test result JSON is invalid.") }
+                } else {
+                    runCatching { PlannerStore.importJson(this, raw) }
+                        .onSuccess { count ->
+                            StudyBacklogStore.reconcileWithCompletedTasks(this)
+                            showNotice("Imported $count planner tasks.")
+                            refreshUi()
+                        }
+                        .onFailure { error -> showNotice(error.message ?: "The JSON file is invalid.") }
+                }
             } else if (requestCode == studyBackupImportRequest) {
                 runCatching { StudyIntelligenceEngine.importBackup(this, raw) }
                     .onSuccess { count -> showNotice("Study backup restored. Imported " + count + " tasks."); refreshUi() }

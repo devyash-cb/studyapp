@@ -235,10 +235,11 @@ object FocusTimerStore {
         p(context).edit().putString(SESSIONS,keep.toString()).apply()
         if(!abandoned&&task!=null){
             val logged=studyMins
-            PlannerStore.update(context,task.copy(status=if(reason=="finish")"completed" else task.status,
-                loggedMinutes=task.loggedMinutes+logged,completedAt=if(reason=="finish")System.currentTimeMillis() else task.completedAt))
+            val updatedTask=task.copy(status=if(reason=="finish")"completed" else task.status,
+                loggedMinutes=task.loggedMinutes+logged,completedAt=if(reason=="finish")System.currentTimeMillis() else task.completedAt)
+            PlannerStore.update(context,updatedTask)
             StudyEventLedger.record(context,"timer_task_time_logged",JSONObject().put("taskId",task.id).put("minutes",logged))
-            if(reason=="finish") StudyTopicStore.applyTaskCompletion(context,task)
+            if(reason=="finish") StudyTopicStore.syncTaskChange(context,task,updatedTask)
         }
         val reset=s.copy(active=false,paused=false,fullscreen=false,phase="study",phaseIndex=1,phaseElapsedSec=0,phaseTargetSec=targetFor(s,context),
             totalStudySec=0,totalBreakSec=0,plannedBreakSec=0,totalUnexpectedSec=0,breaksUsed=0,
