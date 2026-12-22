@@ -367,27 +367,47 @@ internal fun AtelierTimeDialog(
             AText(if (segment == "hour") "SELECT HOUR" else "SELECT MINUTE", size = 9,
                 color = Color(0xFF8E95AD), family = Technical, weight = FontWeight.Bold)
             Spacer(Modifier.height(7.dp))
-            val values = if (segment == "hour") (1..12).toList() else (0..55 step 5).toList()
-            values.chunked(3).forEach { group ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    group.forEach { number ->
-                        val candidate = if (segment == "hour") {
-                            val h = if (am) number % 12 else number % 12 + 12
-                            h * 60 + minute
-                        } else hour24 * 60 + number
-                        val blocked = segment == "minute" && minMinute != null && candidate < minMinute
-                        val selected = if (segment == "hour") number == hour12 else number == minute
-                        AtelierButton("%02d".format(number), modifier = Modifier.weight(1f), compact = false,
-                            accent = selected, enabled = !blocked, onClick = {
-                                if (!blocked) {
-                                    if (segment == "hour") {
-                                        hour24 = if (am) number % 12 else number % 12 + 12
-                                        segment = "minute"
-                                    } else minute = number
-                                }
-                            })
+            val dialValues = if (segment == "hour") listOf(12,1,2,3,4,5,6,7,8,9,10,11) else (0..55 step 5).toList()
+            Box(
+                Modifier.size(232.dp).align(Alignment.CenterHorizontally)
+                    .background(Color(0xFF0D0F17), CircleShape)
+                    .border(1.dp, Color(0xFF212536), CircleShape)
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val degrees = if (segment == "hour") (hour24 % 12) * 30.0 else minute * 6.0
+                    val radians = Math.toRadians(degrees - 90.0)
+                    val radius = 88.dp.toPx()
+                    drawLine(Color(0xFF7367F0), center,
+                        Offset(center.x + radius * Math.cos(radians).toFloat(), center.y + radius * Math.sin(radians).toFloat()),
+                        strokeWidth = 2.dp.toPx())
+                    drawCircle(Color(0xFF7367F0), 4.dp.toPx(), center)
+                }
+                dialValues.forEachIndexed { index, number ->
+                    val radians = Math.toRadians(index * 30.0 - 90.0)
+                    val x = (116 + 88 * Math.cos(radians) - 17).dp
+                    val y = (116 + 88 * Math.sin(radians) - 17).dp
+                    val candidate = if (segment == "hour") {
+                        val h = if (am) number % 12 else number % 12 + 12
+                        h * 60 + minute
+                    } else hour24 * 60 + number
+                    val blocked = segment == "minute" && minMinute != null && candidate < minMinute
+                    val selected = if (segment == "hour") number == hour12 else number == minute
+                    Box(
+                        Modifier.offset(x = x, y = y).size(34.dp).clip(CircleShape)
+                            .background(if (selected) Color(0xFF7367F0) else Color(0xFF171A26))
+                            .border(1.dp, if (selected) Color(0xFF7367F0) else Color(0xFF292E42), CircleShape)
+                            .clickable(enabled = !blocked) {
+                                if (segment == "hour") {
+                                    hour24 = if (am) number % 12 else number % 12 + 12
+                                    segment = "minute"
+                                } else minute = number
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AText("%02d".format(number), size = 12,
+                            color = if (blocked) Color(0xFF4B5060) else if (selected) Color.White else Color(0xFF9CA3AF),
+                            weight = FontWeight.SemiBold)
                     }
-                    repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             Spacer(Modifier.height(10.dp))
