@@ -3187,95 +3187,147 @@ private fun VigilCalendarDialog(
     onSelect: (String) -> Unit
 ) {
     val c=LocalAtelier.current
-    val initial=runCatching{SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply{isLenient=false}.parse(selectedDate)}.getOrNull()
-    val seed=Calendar.getInstance().apply{time=initial?:Date()}
+    val parsed=runCatching{SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply{isLenient=false}.parse(selectedDate)}.getOrNull()
+    val seed=Calendar.getInstance().apply{time=parsed?:Date()}
     var shownYear by remember{mutableIntStateOf(seed.get(Calendar.YEAR))}
     var shownMonth by remember{mutableIntStateOf(seed.get(Calendar.MONTH))}
     var pickerOpen by remember{mutableStateOf(false)}
-    val month=Calendar.getInstance().apply{set(Calendar.YEAR,shownYear);set(Calendar.MONTH,shownMonth);set(Calendar.DAY_OF_MONTH,1)}
+    var yearBase by remember{mutableIntStateOf((seed.get(Calendar.YEAR)-1).coerceAtLeast(2000))}
+    val month=Calendar.getInstance().apply{
+        set(Calendar.YEAR,shownYear);set(Calendar.MONTH,shownMonth);set(Calendar.DAY_OF_MONTH,1)
+        set(Calendar.HOUR_OF_DAY,12);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
+    }
     val firstWeekday=month.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY
     val dayCount=month.getActualMaximum(Calendar.DAY_OF_MONTH)
     val weeks=((firstWeekday+dayCount+6)/7).coerceIn(4,6)
     val today=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(Date())
-    fun moveMonth(delta:Int){
-        val next=Calendar.getInstance().apply{set(Calendar.YEAR,shownYear);set(Calendar.MONTH,shownMonth);set(Calendar.DAY_OF_MONTH,1);add(Calendar.MONTH,delta)}
-        shownYear=next.get(Calendar.YEAR);shownMonth=next.get(Calendar.MONTH)
+    val monthNames=(0..11).map{m->SimpleDateFormat("MMM",Locale.getDefault()).format(Calendar.getInstance().apply{set(Calendar.MONTH,m);set(Calendar.DAY_OF_MONTH,1)}.time)}
+    fun syncYearRange() {
+        if(shownYear<yearBase)yearBase=shownYear
+        if(shownYear>yearBase+7)yearBase=shownYear-7
+        yearBase=yearBase.coerceIn(2000,2100)
+    }
+    fun moveMonth(delta:Int) {
+        val next=Calendar.getInstance().apply{
+            set(Calendar.YEAR,shownYear);set(Calendar.MONTH,shownMonth);set(Calendar.DAY_OF_MONTH,1);add(Calendar.MONTH,delta)
+        }
+        shownYear=next.get(Calendar.YEAR);shownMonth=next.get(Calendar.MONTH);syncYearRange()
+    }
+    fun dateKey(day:Int):String {
+        val date=Calendar.getInstance().apply{
+            set(Calendar.YEAR,shownYear);set(Calendar.MONTH,shownMonth);set(Calendar.DAY_OF_MONTH,day)
+        }
+        return SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(date.time)
     }
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Column(
-            Modifier.widthIn(max=390.dp).fillMaxWidth(.90f).wrapContentHeight()
-                .shadow(18.dp,RoundedCornerShape(20.dp))
-                .background(c.bg,RoundedCornerShape(20.dp))
+            Modifier.widthIn(max=360.dp).fillMaxWidth(.90f).wrapContentHeight()
+                .shadow(22.dp,RoundedCornerShape(20.dp))
+                .background(c.surface,RoundedCornerShape(20.dp))
                 .border(1.dp,c.borderStrong,RoundedCornerShape(20.dp))
-                .padding(14.dp)
+                .padding(15.dp)
         ) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                AText("Choose date",Modifier.weight(1f),size=18,color=c.ink,weight=FontWeight.SemiBold,family=Editorial)
-                AText("×",size=23,color=c.muted,modifier=Modifier.clickable{onDismiss()}.padding(horizontal=5.dp))
+                AText("Choose date",Modifier.weight(1f),size=18,color=c.ink,weight=FontWeight.Bold,family=Editorial)
+                Box(Modifier.size(30.dp).clip(CircleShape).background(c.surface2)
+                    .border(1.dp,c.border,RoundedCornerShape(50)).clickable{onDismiss()},contentAlignment=Alignment.Center) {
+                    AText("×",size=15,color=c.muted)
+                }
             }
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                AtelierButton("‹",modifier=Modifier.width(42.dp),compact=true,onClick={moveMonth(-1)})
-                Row(Modifier.weight(1f).clickable{pickerOpen=!pickerOpen}.padding(vertical=7.dp),
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
-                    AText(SimpleDateFormat("MMMM",Locale.getDefault()).format(month.time),size=15,color=c.ink,weight=FontWeight.SemiBold)
-                    Spacer(Modifier.width(9.dp))
-                    AText(shownYear.toString(),size=15,color=c.ink,weight=FontWeight.SemiBold)
-                    Spacer(Modifier.width(5.dp))
-                    AText("▾",size=12,color=c.accent)
+                Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(c.surface2)
+                    .border(1.dp,c.border,RoundedCornerShape(9.dp)).clickable{moveMonth(-1)},contentAlignment=Alignment.Center) {
+                    AText("‹",size=20,color=c.ink)
                 }
-                AtelierButton("›",modifier=Modifier.width(42.dp),compact=true,onClick={moveMonth(1)})
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(c.surface2)
+                    .border(1.dp,if(pickerOpen)c.accent else c.border,RoundedCornerShape(9.dp))
+                    .clickable{pickerOpen=!pickerOpen;if(pickerOpen)syncYearRange()}
+                    .padding(vertical=8.dp),contentAlignment=Alignment.Center) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        AText(SimpleDateFormat("MMMM",Locale.getDefault()).format(month.time)+" "+shownYear,
+                            size=13,color=c.ink,weight=FontWeight.Bold)
+                        Spacer(Modifier.width(6.dp))
+                        AText(if(pickerOpen)"▴" else "▾",size=9,color=c.accent)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(c.surface2)
+                    .border(1.dp,c.border,RoundedCornerShape(9.dp)).clickable{moveMonth(1)},contentAlignment=Alignment.Center) {
+                    AText("›",size=20,color=c.ink)
+                }
             }
+            Spacer(Modifier.height(10.dp))
             if(pickerOpen) {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
-                    AtelierButton("−",compact=true,onClick={shownYear=(shownYear-1).coerceAtLeast(2000)})
-                    AText(shownYear.toString(),Modifier.padding(horizontal=12.dp),size=12,color=c.ink,weight=FontWeight.Bold)
-                    AtelierButton("+",compact=true,onClick={shownYear=(shownYear+1).coerceAtMost(2100)})
+                AText("YEAR",size=9,color=c.muted,weight=FontWeight.Bold,family=Technical,tracking=.7f)
+                Spacer(Modifier.height(5.dp))
+                (0..1).forEach { rowIndex ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                        (0..3).forEach { col ->
+                            val year=yearBase+rowIndex*4+col
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                .background(if(year==shownYear)c.accent else c.surface2)
+                                .border(1.dp,if(year==shownYear)c.accent else c.border,RoundedCornerShape(8.dp))
+                                .clickable{shownYear=year}.padding(vertical=8.dp),contentAlignment=Alignment.Center) {
+                                AText(year.toString(),size=11,color=if(year==shownYear)Color.White else c.ink,weight=FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    if(rowIndex==0)Spacer(Modifier.height(5.dp))
                 }
-                (0..11).toList().chunked(4).forEach { monthRow ->
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                        monthRow.forEach { m ->
-                            AtelierButton(SimpleDateFormat("MMM",Locale.getDefault()).format(Calendar.getInstance().apply{set(Calendar.MONTH,m)}.time),
-                                modifier=Modifier.weight(1f),compact=true,accent=shownMonth==m,onClick={shownMonth=m;pickerOpen=false})
+                Spacer(Modifier.height(10.dp))
+                AText("MONTH",size=9,color=c.muted,weight=FontWeight.Bold,family=Technical,tracking=.7f)
+                Spacer(Modifier.height(5.dp))
+                (0..2).forEach { rowIndex ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                        (0..3).forEach { col ->
+                            val m=rowIndex*4+col
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                .background(if(m==shownMonth)c.accent else c.surface2)
+                                .border(1.dp,if(m==shownMonth)c.accent else c.border,RoundedCornerShape(8.dp))
+                                .clickable{shownMonth=m;pickerOpen=false}.padding(vertical=8.dp),contentAlignment=Alignment.Center) {
+                                AText(monthNames[m],size=11,color=if(m==shownMonth)Color.White else c.ink,weight=FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    if(rowIndex<2)Spacer(Modifier.height(5.dp))
+                }
+            } else {
+                Row(Modifier.fillMaxWidth()) {
+                    listOf("S","M","T","W","T","F","S").forEach { day ->
+                        Box(Modifier.weight(1f).height(22.dp),contentAlignment=Alignment.Center) {
+                            AText(day,size=9,color=c.muted,weight=FontWeight.Bold)
+                        }
+                    }
+                }
+                repeat(weeks) { week ->
+                    Row(Modifier.fillMaxWidth()) {
+                        repeat(7) { col ->
+                            val day=week*7+col+1-firstWeekday
+                            if(day in 1..dayCount) {
+                                val key=dateKey(day)
+                                val allowed=(firstAllowedDate==null||key>=firstAllowedDate)&&(lastAllowedDate==null||key<=lastAllowedDate)
+                                val chosen=selectedDate==key
+                                val isToday=key==today
+                                Box(Modifier.weight(1f).padding(2.dp).size(36.dp).clip(CircleShape)
+                                    .background(if(chosen)c.accent else Color.Transparent)
+                                    .border(if(chosen)0.dp else if(isToday)1.3.dp else .7.dp,
+                                        if(chosen)c.accent else if(isToday)c.accent else c.border.copy(alpha=.65f),CircleShape)
+                                    .clickable(enabled=allowed){onSelect(key)},contentAlignment=Alignment.Center) {
+                                    AText(day.toString(),size=12,
+                                        color=when{chosen->Color.White;!allowed->c.muted.copy(alpha=.35f);isToday->c.accent;else->c.ink},
+                                        weight=if(chosen||isToday)FontWeight.Bold else FontWeight.Medium)
+                                }
+                            } else Spacer(Modifier.weight(1f).height(36.dp))
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(5.dp))
-            Row(Modifier.fillMaxWidth()) {
-                listOf("S","M","T","W","T","F","S").forEach { day ->
-                    Box(Modifier.weight(1f).height(24.dp),contentAlignment=Alignment.Center) {
-                        AText(day,size=9,color=c.muted,weight=FontWeight.Bold)
-                    }
-                }
-            }
-            repeat(weeks) { week ->
-                Row(Modifier.fillMaxWidth()) {
-                    repeat(7) { col ->
-                        val day=week*7+col+1-firstWeekday
-                        if(day in 1..dayCount) {
-                            val date=Calendar.getInstance().apply {
-                                set(Calendar.YEAR,shownYear);set(Calendar.MONTH,shownMonth);set(Calendar.DAY_OF_MONTH,day)
-                                set(Calendar.HOUR_OF_DAY,12);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
-                            }
-                            val key=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(date.time)
-                            val allowed=(firstAllowedDate==null||key>=firstAllowedDate)&&(lastAllowedDate==null||key<=lastAllowedDate)
-                            val chosen=selectedDate==key
-                            Box(Modifier.weight(1f).padding(2.dp).height(36.dp).clip(CircleShape)
-                                .background(if(chosen)c.accent else Color.Transparent)
-                                .border(if(chosen)0.dp else 1.dp,if(chosen)c.accent else c.border,CircleShape)
-                                .clickable(enabled=allowed){onSelect(key)},contentAlignment=Alignment.Center) {
-                                AText(day.toString(),size=11,color=if(chosen)Color.White else if(allowed)c.ink else c.muted.copy(alpha=.35f),
-                                    weight=if(chosen)FontWeight.Bold else FontWeight.Normal)
-                            }
-                        } else Spacer(Modifier.weight(1f).height(36.dp))
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                AText("Today · $today",size=9,color=c.muted,modifier=Modifier.weight(1f))
-                AtelierButton("Cancel",compact=true,onClick=onDismiss)
-            }
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha=.65f)))
+            Spacer(Modifier.height(9.dp))
+            AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),compact=true,onClick=onDismiss)
         }
     }
 }
