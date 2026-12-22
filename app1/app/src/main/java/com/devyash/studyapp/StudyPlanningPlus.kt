@@ -32,6 +32,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executors
 
 data class SyllabusChapter(val id:String,val subject:String,val chapter:String,val status:String,val weightage:Double?,val classLevel:Int=0)
 data class StudyExam(val id:String,val title:String,val date:String,val note:String)
@@ -61,35 +62,70 @@ object StudyPlanningStore {
     }
     fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(Date())
     private fun validDate(s:String)=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply{isLenient=false}.parse(s)!=null }.getOrDefault(false) && s.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))
-    fun chapters(c:Context):List<SyllabusChapter>{ val a=read(c,"chapters"); return (0 until a.length()).mapNotNull { i->a.optJSONObject(i)?.let{o->SyllabusChapter(o.optString("id"),o.optString("subject"),o.optString("chapter"),o.optString("status","Not started"),if(o.isNull("weightage"))null else o.optDouble("weightage"),o.optInt("classLevel",0))} } }
-    fun saveChapter(c:Context,s:String,ch:String,w:Double?,classLevel:Int=0){ require(s.isNotBlank()&&ch.isNotBlank()); require(w==null||w in 0.0..100.0); val old=chapters(c); val found=old.firstOrNull{it.subject.equals(s.trim(),true)&&it.chapter.equals(ch.trim(),true)}; val item=SyllabusChapter(found?.id?:UUID.randomUUID().toString(),s.trim(),ch.trim(),found?.status?:"Not started",w,classLevel.takeIf{it in 11..12}?:found?.classLevel?:0); val a=JSONArray(); (old.filterNot{it.id==item.id}+item).forEach{a.put(JSONObject().put("id",it.id).put("subject",it.subject).put("chapter",it.chapter).put("status",it.status).put("weightage",it.weightage?:JSONObject.NULL).put("classLevel",it.classLevel))}; write(c,"chapters",a) }
+    private val chaptersLock = Any()
+    private var cachedChapters: List<SyllabusChapter>? = null
+    private var cachedChaptersRaw: String? = null
+    private fun writeChapters(c:Context,list:List<SyllabusChapter>) = synchronized(chaptersLock) {
+        val a=JSONArray()
+        list.forEach { item ->
+            a.put(JSONObject().put("id",item.id).put("subject",item.subject)
+                .put("chapter",item.chapter).put("status",item.status)
+                .put("weightage",item.weightage?:JSONObject.NULL).put("classLevel",item.classLevel))
+        }
+        val raw=a.toString()
+        p(c).edit().putString("chapters",raw).apply()
+        cachedChapters=list
+        cachedChaptersRaw=raw
+    }
+    fun chapters(c:Context):List<SyllabusChapter> = synchronized(chaptersLock) {
+        val raw=p(c).getString("chapters","[]")?:"[]"
+        val hit=cachedChapters
+        if(hit!=null && raw==cachedChaptersRaw) return hit
+        val a=runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+        val parsed=(0 until a.length()).mapNotNull { i ->
+            a.optJSONObject(i)?.let { o ->
+                SyllabusChapter(o.optString("id"),o.optString("subject"),o.optString("chapter"),
+                    o.optString("status","Not started"),if(o.isNull("weightage"))null else o.optDouble("weightage"),o.optInt("classLevel",0))
+            }
+        }
+        cachedChapters=parsed
+        cachedChaptersRaw=raw
+        parsed
+    }
+    fun saveChapter(c:Context,s:String,ch:String,w:Double?,classLevel:Int=0) {
+        require(s.isNotBlank()&&ch.isNotBlank())
+        require(w==null||w in 0.0..100.0)
+        val old=chapters(c)
+        val found=old.firstOrNull{it.subject.equals(s.trim(),true)&&it.chapter.equals(ch.trim(),true)}
+        val item=SyllabusChapter(found?.id?:UUID.randomUUID().toString(),s.trim(),ch.trim(),found?.status?:"Not started",w,classLevel.takeIf{it in 11..12}?:found?.classLevel?:0)
+        writeChapters(c,old.filterNot{it.id==item.id}+item)
+    }
     fun updateChapter(c:Context,id:String,subject:String,chapter:String,weightage:Double?,classLevel:Int) {
         require(subject.isNotBlank()&&chapter.isNotBlank()) { "Enter a subject and chapter name." }
         require(weightage==null||weightage in 0.0..100.0) { "Weightage must be between 0 and 100." }
-        val target=chapters(c).firstOrNull{it.id==id}?:return
-        require(chapters(c).none{it.id!=id&&it.subject.equals(subject.trim(),true)&&it.chapter.equals(chapter.trim(),true)}) { "A chapter with this name already exists in the subject." }
+        val all=chapters(c)
+        val target=all.firstOrNull{it.id==id}?:return
+        require(all.none{it.id!=id&&it.subject.equals(subject.trim(),true)&&it.chapter.equals(chapter.trim(),true)}) { "A chapter with this name already exists in the subject." }
         val updated=target.copy(subject=subject.trim(),chapter=chapter.trim(),weightage=weightage,classLevel=classLevel.takeIf{it in 11..12}?:target.classLevel)
-        val a=JSONArray()
-        chapters(c).map{if(it.id==id)updated else it}.forEach{item->a.put(JSONObject().put("id",item.id).put("subject",item.subject)
-            .put("chapter",item.chapter).put("status",item.status).put("weightage",item.weightage?:JSONObject.NULL).put("classLevel",item.classLevel))}
-        write(c,"chapters",a)
+        writeChapters(c,all.map{if(it.id==id)updated else it})
         val topics=StudyTopicStore.all(c).map{if(it.chapterId==id)it.copy(subject=updated.subject,chapter=updated.chapter) else it}
         StudyTopicStore.replaceAll(c,topics)
     }
-    fun cycleChapter(c:Context,id:String){ val a=JSONArray(); val states=listOf("Not started","Learning","Revision","Mastered"); chapters(c).forEach{val s=if(it.id==id)states[(states.indexOf(it.status).coerceAtLeast(0)+1)%states.size] else it.status;a.put(JSONObject().put("id",it.id).put("subject",it.subject).put("chapter",it.chapter).put("status",s).put("weightage",it.weightage?:JSONObject.NULL).put("classLevel",it.classLevel))};write(c,"chapters",a) }
+    fun cycleChapter(c:Context,id:String) {
+        val states=listOf("Not started","Learning","Revision","Mastered")
+        writeChapters(c,chapters(c).map{
+            if(it.id==id) it.copy(status=states[(states.indexOf(it.status).coerceAtLeast(0)+1)%states.size]) else it
+        })
+    }
     fun removeChapter(c:Context,id:String) {
-        val a=JSONArray()
-        chapters(c).filterNot{it.id==id}.forEach{item->a.put(JSONObject().put("id",item.id)
-            .put("subject",item.subject).put("chapter",item.chapter).put("status",item.status)
-            .put("weightage",item.weightage?:JSONObject.NULL).put("classLevel",item.classLevel))}
-        write(c,"chapters",a)
+        writeChapters(c,chapters(c).filterNot{it.id==id})
     }
     fun setChapterStatus(c:Context,id:String,status:String) {
         require(status in listOf("Not started","Learning","Revision","Mastered"))
-        val a=JSONArray();chapters(c).forEach{item->a.put(JSONObject().put("id",item.id).put("subject",item.subject)
-            .put("chapter",item.chapter).put("status",if(item.id==id)status else item.status)
-            .put("weightage",item.weightage?:JSONObject.NULL).put("classLevel",item.classLevel))}
-        write(c,"chapters",a)
+        val all=chapters(c)
+        val target=all.firstOrNull{it.id==id}?:return
+        if(target.status==status)return
+        writeChapters(c,all.map{if(it.id==id)it.copy(status=status) else it})
     }
 
     fun exams(c:Context):List<StudyExam>{val a=read(c,"exams");return (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->StudyExam(o.optString("id"),o.optString("title"),o.optString("date"),o.optString("note"))}}.sortedBy{it.date}}
@@ -195,41 +231,83 @@ data class StudyTopic(
 
 object StudyTopicStore {
     private const val PREF="vigil_chapter_topics"
+    private val lock = Any()
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private var cached: List<StudyTopic>? = null
+    private var lastDiskRaw: String? = null
+    private var writeSeq: Long = 0L
+    private var persistedSeq: Long = 0L
     private fun p(c:Context)=c.getSharedPreferences(PREF,0)
-    fun all(c:Context):List<StudyTopic> = runCatching {
-        val a=JSONArray(p(c).getString("topics","[]"))
+    private fun parseTopics(raw:String):List<StudyTopic> = runCatching {
+        val a=JSONArray(raw)
         (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { o ->
+            val bp=o.optJSONArray("backlogParts")
             StudyTopic(o.optString("id"),o.optString("chapterId"),o.optString("subject"),o.optString("chapter"),
                 o.optString("title"),o.optString("status","Not started"),o.optString("note"),o.optBoolean("lectureDone"),
                 o.optString("lectureStatus",if(o.optBoolean("lectureDone"))"done" else "not_started"),
                 o.optString("notesStatus","not_started"),o.optString("practiceStatus","not_started"),
                 o.optString("chapterTestStatus","not_started"),o.optString("revisionStatus","not_started"),
                 o.optString("masteryStatus",o.optString("status","not_started").lowercase().replace(" ","_")),
-                (0 until (o.optJSONArray("backlogParts")?.length()?:0)).mapNotNull{j->o.optJSONArray("backlogParts")?.optString(j)}.toSet())
+                if(bp==null) emptySet() else (0 until bp.length()).mapNotNull{j->bp.optString(j)}.toSet())
         }}.filter { it.title.isNotBlank() }
     }.getOrDefault(emptyList())
-    private fun save(c:Context,items:List<StudyTopic>) {
+    private fun serializeTopics(items:List<StudyTopic>):String {
         val a=JSONArray()
-        items.distinctBy { it.id }.forEach { t -> a.put(JSONObject().put("id",t.id).put("chapterId",t.chapterId)
+        items.forEach { t -> a.put(JSONObject().put("id",t.id).put("chapterId",t.chapterId)
             .put("subject",t.subject).put("chapter",t.chapter).put("title",t.title).put("status",t.status).put("note",t.note).put("lectureDone",t.lectureDone)
             .put("lectureStatus",t.lectureStatus).put("notesStatus",t.notesStatus).put("practiceStatus",t.practiceStatus)
             .put("chapterTestStatus",t.chapterTestStatus).put("revisionStatus",t.revisionStatus).put("masteryStatus",t.masteryStatus)
             .put("backlogParts",JSONArray(t.backlogParts.toList()))) }
-        p(c).edit().putString("topics",a.toString()).apply()
+        return a.toString()
+    }
+    fun all(c:Context):List<StudyTopic> = synchronized(lock) {
+        val currentRaw=p(c).getString("topics","[]")?:"[]"
+        val hit=cached
+        if(hit!=null && (writeSeq>persistedSeq || currentRaw==lastDiskRaw)) return hit
+        val parsed=parseTopics(currentRaw)
+        cached=parsed
+        lastDiskRaw=currentRaw
+        parsed
+    }
+    private fun save(c:Context,items:List<StudyTopic>) {
+        val appCtx=c.applicationContext
+        val deduped=items.distinctBy { it.id }
+        val seq:Long
+        synchronized(lock) {
+            cached=deduped
+            writeSeq++
+            seq=writeSeq
+        }
+        ioExecutor.execute {
+            val snapshot=synchronized(lock) {
+                if(seq<writeSeq) return@execute
+                cached ?: deduped
+            }
+            val json=serializeTopics(snapshot)
+            p(appCtx).edit().putString("topics",json).apply()
+            synchronized(lock) {
+                if(seq>persistedSeq) {
+                    persistedSeq=seq
+                    if(seq==writeSeq) lastDiskRaw=json
+                }
+            }
+        }
     }
     fun replaceAll(c:Context,items:List<StudyTopic>)=save(c,items)
     fun rename(c:Context,id:String,title:String) {
         val clean=title.trim()
         require(clean.isNotBlank()&&clean.length<=120) { "Enter a topic title up to 120 characters." }
-        val target=all(c).firstOrNull{it.id==id}?:return
-        require(all(c).none{it.chapterId==target.chapterId&&it.id!=id&&it.title.equals(clean,true)}) { "This topic name already exists in the chapter." }
-        save(c,all(c).map{if(it.id==id)it.copy(title=clean) else it})
+        val before=all(c)
+        val target=before.firstOrNull{it.id==id}?:return
+        require(before.none{it.chapterId==target.chapterId&&it.id!=id&&it.title.equals(clean,true)}) { "This topic name already exists in the chapter." }
+        save(c,before.map{if(it.id==id)it.copy(title=clean) else it})
     }
     fun setStage(c:Context,id:String,stage:String) {
         val stages=listOf("Not started","Lecture completed","Notes completed","Practice completed","Revision done","Backlog")
         require(stage in stages)
         val rank=if(stage=="Backlog") -1 else stages.indexOf(stage)
-        val topic=all(c).firstOrNull{it.id==id}?:return
+        val before=all(c)
+        val topic=before.firstOrNull{it.id==id}?:return
         val backlog=if(stage=="Backlog")topic.backlogParts+"stage" else topic.backlogParts-"stage"
         val updated=topic.copy(
             status=if(rank>=4)"Revision" else if(rank>=2)"Learning" else "Not started",
@@ -239,11 +317,50 @@ object StudyTopicStore {
             revisionStatus=if(rank>=4)"done" else "not_started",
             masteryStatus="not_started",backlogParts=backlog
         )
-        save(c,all(c).map{if(it.id==id)updated else it})
+        save(c,before.map{if(it.id==id)updated else it})
         if(StudyPlanningStore.chapters(c).firstOrNull{it.id==topic.chapterId}?.status=="Mastered")
             StudyPlanningStore.setChapterStatus(c,topic.chapterId,"Learning")
     }
-    fun stage(c:Context,t:StudyTopic):String {
+    fun setChapterStage(c:Context,chapterId:String,stage:String) {
+        val before=all(c)
+        val isMastery=stage=="Mastery completed"
+        val mapped=if(stage=="Revision completed")"Revision done" else stage
+        val stages=listOf("Not started","Lecture completed","Notes completed","Practice completed","Revision done","Backlog")
+        if(!isMastery) require(mapped in stages)
+        val rank=if(mapped=="Backlog") -1 else stages.indexOf(mapped)
+        var changed=false
+        val updated=before.map { topic ->
+            if(topic.chapterId!=chapterId) topic else {
+                changed=true
+                if(isMastery) {
+                    topic.copy(
+                        status="Mastered",
+                        lectureDone=true,lectureStatus="done",notesStatus="done",
+                        practiceStatus="done",revisionStatus="done",masteryStatus="done",
+                        backlogParts=topic.backlogParts-"mastery"-"stage"
+                    )
+                } else {
+                    val backlog=if(mapped=="Backlog")topic.backlogParts+"stage" else topic.backlogParts-"stage"
+                    topic.copy(
+                        status=if(rank>=4)"Revision" else if(rank>=2)"Learning" else "Not started",
+                        lectureDone=rank>=1,lectureStatus=if(rank>=1)"done" else "not_started",
+                        notesStatus=if(rank>=2)"done" else "not_started",
+                        practiceStatus=if(rank>=3)"done" else "not_started",
+                        revisionStatus=if(rank>=4)"done" else "not_started",
+                        masteryStatus="not_started",backlogParts=backlog
+                    )
+                }
+            }
+        }
+        if(!changed) return
+        save(c,updated)
+        if(isMastery) {
+            StudyPlanningStore.setChapterStatus(c,chapterId,"Mastered")
+        } else if(StudyPlanningStore.chapters(c).firstOrNull{it.id==chapterId}?.status=="Mastered") {
+            StudyPlanningStore.setChapterStatus(c,chapterId,"Learning")
+        }
+    }
+    fun stage(t:StudyTopic):String {
         if("stage" in t.backlogParts)return "Backlog"
         if(t.masteryStatus=="done"||t.status=="Mastered")return "Mastery completed"
         return when {
@@ -254,12 +371,12 @@ object StudyTopicStore {
             else->"Not started"
         }
     }
-    fun chapterStage(c:Context,chapterId:String):String {
-        val items=all(c).filter{it.chapterId==chapterId}
+    fun stage(c:Context,t:StudyTopic):String = stage(t)
+    fun chapterStage(items:List<StudyTopic>):String {
         if(items.isEmpty())return "Not started"
         if(items.all{it.masteryStatus=="done"||it.status=="Mastered"})return "Mastery completed"
         val rank=items.minOf{t->
-            when(stage(c,t)){
+            when(stage(t)){
                 "Backlog"->-1
                 "Not started"->0
                 "Lecture completed"->1
@@ -279,6 +396,8 @@ object StudyTopicStore {
             else->"Revision completed"
         }
     }
+    fun chapterStage(c:Context,chapterId:String):String =
+        chapterStage(all(c).filter{it.chapterId==chapterId})
     fun add(c:Context,ch:SyllabusChapter,title:String,note:String) {
         val clean=title.trim()
         require(clean.isNotEmpty() && clean.length<=120) { "Enter a topic title up to 120 characters." }

@@ -1537,11 +1537,20 @@ private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit
     }
 }
 
+@Immutable
 private data class KkStageOpt(
     val id: String,
     val label: String,
     val key: String,
     val dot: Color
+)
+
+@Immutable
+private data class KkChapterRowState(
+    val chapter: SyllabusChapter,
+    val topics: List<StudyTopic>,
+    val stageOpt: KkStageOpt,
+    val masteredCount: Int
 )
 
 private data class KkTopicDraft(
@@ -2102,6 +2111,260 @@ private fun KkChapterModal(
 }
 
 @Composable
+private fun KkChapterSearchBox(
+    value: String,
+    onValueChange: (String) -> Unit
+) {
+    val c = LocalAtelier.current
+    var focused by remember { mutableStateOf(false) }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = Interface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 7.dp, bottom = 8.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .background(c.surface, RoundedCornerShape(9.dp))
+            .border(1.dp, if (focused) c.accent else c.border, RoundedCornerShape(9.dp))
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        decorationBox = { inner ->
+            Box {
+                if (value.isEmpty()) {
+                    BasicText(
+                        "Search chapters or subjects",
+                        style = TextStyle(color = c.muted, fontSize = 12.sp, fontFamily = Interface)
+                    )
+                }
+                inner()
+            }
+        }
+    )
+}
+
+@Composable
+private fun KkChapterCard(
+    index: Int,
+    row: KkChapterRowState,
+    isOpen: Boolean,
+    dark: Boolean,
+    onToggle: (String) -> Unit,
+    onEdit: (SyllabusChapter, Int) -> Unit,
+    onTopicStageChange: (String, String) -> Unit,
+    onChapterStageChange: (String, String) -> Unit
+) {
+    val c = LocalAtelier.current
+    val item = row.chapter
+    val chTopics = row.topics
+    val chStageOpt = row.stageOpt
+    val mastered = row.masteredCount
+    val openBg = if (dark) Color(0xFF141724) else c.elevated
+    val cardBg = if (isOpen) openBg else c.surface
+    val cardBorder = if (isOpen) c.accent.copy(alpha = 0.45f) else c.border
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(11.dp))
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(11.dp))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onToggle(item.id) }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(if (dark) Color.White.copy(alpha = 0.05f) else c.surface2),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BasicText(
+                        (index + 1).toString(),
+                        style = TextStyle(color = c.ink2, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    BasicText(
+                        "${item.subject.uppercase(Locale.ROOT)} · CLASS ${if (item.classLevel == 0) "—" else item.classLevel}",
+                        style = TextStyle(
+                            color = if (dark) Color(0xFF818CF8) else c.accent,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.45.sp
+                        ),
+                        maxLines = 1
+                    )
+                    BasicText(
+                        item.chapter,
+                        style = TextStyle(
+                            color = c.ink,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = Interface
+                        ),
+                        maxLines = if (isOpen) Int.MAX_VALUE else 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!isOpen) {
+                        BasicText(
+                            "${chTopics.size} topics · $mastered mastered",
+                            style = TextStyle(color = c.muted, fontSize = 10.sp, fontFamily = Interface),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            if (isOpen) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(c.accentSoft)
+                        .border(1.dp, c.accent.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                        .clickable { onEdit(item, index + 1) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    BasicText(
+                        "Edit",
+                        style = TextStyle(
+                            color = if (dark) Color(0xFFA5B4FC) else c.accent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    KkBadge(chStageOpt)
+                    BasicText("›", style = TextStyle(color = c.muted, fontSize = 16.sp))
+                }
+            }
+        }
+
+        if (isOpen) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 10.dp, top = 6.dp, bottom = 8.dp)
+            ) {
+                if (chTopics.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .drawBehind {
+                                val sw = 1.5.dp.toPx()
+                                drawLine(
+                                    color = c.accent.copy(alpha = 0.35f),
+                                    start = Offset(sw / 2f, 0f),
+                                    end = Offset(sw / 2f, size.height),
+                                    strokeWidth = sw
+                                )
+                            }
+                            .padding(start = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        chTopics.forEachIndexed { tIdx, tp ->
+                            val tpOpt = kkStageOptForTopic(StudyTopicStore.stage(tp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(modifier = Modifier.weight(1f)) {
+                                    BasicText(
+                                        "${kkLetter(tIdx)}.",
+                                        style = TextStyle(
+                                            color = c.muted,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    BasicText(
+                                        tp.title,
+                                        style = TextStyle(
+                                            color = c.ink,
+                                            fontSize = 12.sp,
+                                            fontFamily = Interface,
+                                            lineHeight = 16.sp
+                                        ),
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                }
+                                KkStageDropdown(
+                                    options = KK_TOPIC_STAGES,
+                                    active = tpOpt,
+                                    onSelect = { stageId -> onTopicStageChange(tp.id, stageId) }
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    BasicText(
+                        "No topics yet. Tap Edit to add topics.",
+                        style = TextStyle(color = c.muted, fontSize = 11.sp, fontFamily = Interface),
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
+
+                Canvas(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 5.dp)
+                        .height(1.dp)
+                ) {
+                    drawLine(
+                        color = c.borderStrong.copy(alpha = 0.65f),
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width, 0f),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()), 0f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    BasicText(
+                        "Complete chapter stage",
+                        style = TextStyle(
+                            color = c.ink2,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = Interface
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    KkStageDropdown(
+                        options = KK_CHAPTER_STAGES,
+                        active = chStageOpt,
+                        onSelect = { stageId -> onChapterStageChange(item.id, stageId) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
     val c = LocalAtelier.current
     val dark = c.isDarkSurface()
@@ -2111,7 +2374,6 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
     var subjectFilter by remember { mutableStateOf("All") }
     var classFilter by remember { mutableStateOf("All") }
     var search by remember { mutableStateOf("") }
-    var searchFocused by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var aiJsonOpen by remember { mutableStateOf(false) }
     var aiJson by remember { mutableStateOf("") }
@@ -2133,23 +2395,68 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { JeeSyllabusCatalog.ensureSeeded(activity) }
+        withContext(Dispatchers.IO) {
+            JeeSyllabusCatalog.ensureSeeded(activity)
+            // Warm in-memory caches off the main thread so first composition is instant
+            StudyPlanningStore.chapters(activity)
+            StudyTopicStore.all(activity)
+        }
         seedReady = true
     }
 
     val refreshRevision = LocalAtelierRevision.current
-    val chapters = remember(revision, refreshRevision, seedReady) { StudyPlanningStore.chapters(activity) }
-    val topics = remember(revision, refreshRevision, seedReady) { StudyTopicStore.all(activity) }
+    val chapters = remember(revision, refreshRevision, seedReady) {
+        if (seedReady) StudyPlanningStore.chapters(activity) else emptyList()
+    }
+    val topics = remember(revision, refreshRevision, seedReady) {
+        if (seedReady) StudyTopicStore.all(activity) else emptyList()
+    }
     val topicsByChapter = remember(topics) { topics.groupBy { it.chapterId } }
     val q = search.trim()
-    val visible = chapters.filter { ch ->
-        (subjectFilter == "All" || ch.subject == subjectFilter) &&
-            (classFilter == "All" || ch.classLevel.toString() == classFilter) &&
-            (q.isBlank() ||
-                ch.chapter.contains(q, true) ||
-                ch.subject.contains(q, true) ||
-                topicsByChapter[ch.id].orEmpty().any { it.title.contains(q, true) })
-    }.sortedWith(compareBy<SyllabusChapter> { it.subject }.thenBy { it.classLevel }.thenBy { it.chapter })
+    val visibleRows = remember(chapters, topicsByChapter, subjectFilter, classFilter, q) {
+        chapters.filter { ch ->
+            (subjectFilter == "All" || ch.subject == subjectFilter) &&
+                (classFilter == "All" || ch.classLevel.toString() == classFilter) &&
+                (q.isBlank() ||
+                    ch.chapter.contains(q, true) ||
+                    ch.subject.contains(q, true) ||
+                    topicsByChapter[ch.id].orEmpty().any { it.title.contains(q, true) })
+        }
+            .sortedWith(compareBy<SyllabusChapter> { it.subject }.thenBy { it.classLevel }.thenBy { it.chapter })
+            .map { ch ->
+                val chTopics = topicsByChapter[ch.id].orEmpty()
+                val stageOpt = kkStageOptForChapter(StudyTopicStore.chapterStage(chTopics))
+                val mastered = chTopics.count { tp ->
+                    val st = StudyTopicStore.stage(tp)
+                    st == "Revision done" || st == "Mastery completed"
+                }
+                KkChapterRowState(ch, chTopics, stageOpt, mastered)
+            }
+    }
+
+    val onToggleChapter = remember {
+        { id: String -> selected = if (selected == id) "" else id }
+    }
+    val onEditChapter = remember {
+        { ch: SyllabusChapter, idx: Int ->
+            modalTarget = ch
+            modalIndex = idx
+            modalError = ""
+            modalOpen = true
+        }
+    }
+    val onTopicStageChange = remember(activity) {
+        { topicId: String, stageId: String ->
+            StudyTopicStore.setStage(activity, topicId, stageId)
+            revision++
+        }
+    }
+    val onChapterStageChange = remember(activity) {
+        { chapterId: String, stageId: String ->
+            StudyTopicStore.setChapterStage(activity, chapterId, stageId)
+            revision++
+        }
+    }
 
     SectionTitle("SYLLABUS", "Full Class 11–12 JEE chapter and topic catalog. Progress is stored locally.")
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
@@ -2251,30 +2558,7 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
         }
     }
 
-    BasicTextField(
-        value = search,
-        onValueChange = { search = it },
-        singleLine = true,
-        textStyle = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = Interface),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 7.dp, bottom = 8.dp)
-            .onFocusChanged { searchFocused = it.isFocused }
-            .background(c.surface, RoundedCornerShape(9.dp))
-            .border(1.dp, if (searchFocused) c.accent else c.border, RoundedCornerShape(9.dp))
-            .padding(horizontal = 11.dp, vertical = 9.dp),
-        decorationBox = { inner ->
-            Box {
-                if (search.isEmpty()) {
-                    BasicText(
-                        "Search chapters or subjects",
-                        style = TextStyle(color = c.muted, fontSize = 12.sp, fontFamily = Interface)
-                    )
-                }
-                inner()
-            }
-        }
-    )
+    KkChapterSearchBox(value = search, onValueChange = { search = it })
 
     if (!seedReady) {
         val transition = rememberInfiniteTransition(label = "chapter-loading")
@@ -2294,239 +2578,22 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
             Spacer(Modifier.width(10.dp))
             AText("Loading chapters…", size = 11, color = c.muted)
         }
-    } else if (visible.isEmpty()) {
+    } else if (visibleRows.isEmpty()) {
         EmptyCard("No matching chapters", "Change the filters or add a custom chapter.")
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-            visible.forEachIndexed { index, item ->
-                val chTopics = topicsByChapter[item.id].orEmpty()
-                val isOpen = selected == item.id
-                val chStageOpt = kkStageOptForChapter(StudyTopicStore.chapterStage(activity, item.id))
-                val mastered = chTopics.count { tp ->
-                    val st = StudyTopicStore.stage(activity, tp)
-                    st == "Revision done" || st == "Mastery completed"
-                }
-                val openBg = if (dark) Color(0xFF141724) else c.elevated
-                val cardBg = if (isOpen) openBg else c.surface
-                val cardBorder = if (isOpen) c.accent.copy(alpha = 0.45f) else c.border
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, RoundedCornerShape(11.dp))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selected = if (isOpen) "" else item.id }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(if (dark) Color.White.copy(alpha = 0.05f) else c.surface2),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                BasicText(
-                                    (index + 1).toString(),
-                                    style = TextStyle(color = c.ink2, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                BasicText(
-                                    "${item.subject.uppercase(Locale.ROOT)} · CLASS ${if (item.classLevel == 0) "—" else item.classLevel}",
-                                    style = TextStyle(
-                                        color = if (dark) Color(0xFF818CF8) else c.accent,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.45.sp
-                                    ),
-                                    maxLines = 1
-                                )
-                                BasicText(
-                                    item.chapter,
-                                    style = TextStyle(
-                                        color = c.ink,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = Interface
-                                    ),
-                                    maxLines = if (isOpen) Int.MAX_VALUE else 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (!isOpen) {
-                                    BasicText(
-                                        "${chTopics.size} topics · $mastered mastered",
-                                        style = TextStyle(color = c.muted, fontSize = 10.sp, fontFamily = Interface),
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        if (isOpen) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(c.accentSoft)
-                                    .border(1.dp, c.accent.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
-                                    .clickable {
-                                        modalTarget = item
-                                        modalIndex = index + 1
-                                        modalError = ""
-                                        modalOpen = true
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                BasicText(
-                                    "Edit",
-                                    style = TextStyle(
-                                        color = if (dark) Color(0xFFA5B4FC) else c.accent,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                )
-                            }
-                        } else {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                KkBadge(chStageOpt)
-                                BasicText("›", style = TextStyle(color = c.muted, fontSize = 16.sp))
-                            }
-                        }
-                    }
-
-                    if (isOpen) {
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 20.dp, end = 10.dp, top = 6.dp, bottom = 8.dp)
-                        ) {
-                            if (chTopics.isNotEmpty()) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .drawBehind {
-                                            val sw = 1.5.dp.toPx()
-                                            drawLine(
-                                                color = c.accent.copy(alpha = 0.35f),
-                                                start = Offset(sw / 2f, 0f),
-                                                end = Offset(sw / 2f, size.height),
-                                                strokeWidth = sw
-                                            )
-                                        }
-                                        .padding(start = 9.dp),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    chTopics.forEachIndexed { tIdx, tp ->
-                                        val tpOpt = kkStageOptForTopic(StudyTopicStore.stage(activity, tp))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Row(modifier = Modifier.weight(1f)) {
-                                                BasicText(
-                                                    "${kkLetter(tIdx)}.",
-                                                    style = TextStyle(
-                                                        color = c.muted,
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                )
-                                                Spacer(Modifier.width(5.dp))
-                                                BasicText(
-                                                    tp.title,
-                                                    style = TextStyle(
-                                                        color = c.ink,
-                                                        fontSize = 12.sp,
-                                                        fontFamily = Interface,
-                                                        lineHeight = 16.sp
-                                                    ),
-                                                    modifier = Modifier.weight(1f, fill = false)
-                                                )
-                                            }
-                                            KkStageDropdown(
-                                                options = KK_TOPIC_STAGES,
-                                                active = tpOpt,
-                                                onSelect = { stageId ->
-                                                    StudyTopicStore.setStage(activity, tp.id, stageId)
-                                                    revision++
-                                                    activity.refreshUi()
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                BasicText(
-                                    "No topics yet. Tap Edit to add topics.",
-                                    style = TextStyle(color = c.muted, fontSize = 11.sp, fontFamily = Interface),
-                                    modifier = Modifier.padding(vertical = 4.dp)
-                                )
-                            }
-
-                            Canvas(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 6.dp, bottom = 5.dp)
-                                    .height(1.dp)
-                            ) {
-                                drawLine(
-                                    color = c.borderStrong.copy(alpha = 0.65f),
-                                    start = Offset(0f, 0f),
-                                    end = Offset(size.width, 0f),
-                                    strokeWidth = 1.dp.toPx(),
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()), 0f)
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                BasicText(
-                                    "Complete chapter stage",
-                                    style = TextStyle(
-                                        color = c.ink2,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = Interface
-                                    ),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                KkStageDropdown(
-                                    options = KK_CHAPTER_STAGES,
-                                    active = chStageOpt,
-                                    onSelect = { stageId ->
-                                        if (stageId == "Mastery completed") {
-                                            chTopics.forEach { StudyTopicStore.setProgress(activity, it.id, "mastery", "done") }
-                                            if (chTopics.isNotEmpty()) StudyPlanningStore.setChapterStatus(activity, item.id, "Mastered")
-                                        } else {
-                                            val mapped = if (stageId == "Revision completed") "Revision done" else stageId
-                                            chTopics.forEach { StudyTopicStore.setStage(activity, it.id, mapped) }
-                                        }
-                                        revision++
-                                        activity.refreshUi()
-                                    }
-                                )
-                            }
-                        }
-                    }
+            visibleRows.forEachIndexed { index, row ->
+                key(row.chapter.id) {
+                    KkChapterCard(
+                        index = index,
+                        row = row,
+                        isOpen = selected == row.chapter.id,
+                        dark = dark,
+                        onToggle = onToggleChapter,
+                        onEdit = onEditChapter,
+                        onTopicStageChange = onTopicStageChange,
+                        onChapterStageChange = onChapterStageChange
+                    )
                 }
             }
         }
@@ -2569,7 +2636,7 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
                     else runCatching { StudyTopicStore.applyCoachProgressJson(activity, aiJson) }
                         .onSuccess { count ->
                             aiJson = ""; aiPreviewCount = -1; aiPreviewSummary = ""; error = ""
-                            aiJsonOpen = false; revision++; activity.refreshUi()
+                            aiJsonOpen = false; revision++
                             activity.showNotice("$count syllabus entries updated.")
                         }.onFailure { error = it.message ?: "Could not apply syllabus JSON." }
                 }
@@ -2612,7 +2679,22 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
                                 StudyPlanningStore.saveChapter(activity, cleanSubj, cleanName, parsedWeight, cls)
                                 val created = StudyPlanningStore.chapters(activity)
                                     .first { it.subject.equals(cleanSubj, true) && it.chapter.equals(cleanName, true) }
-                                cleanTopics.forEach { StudyTopicStore.add(activity, created, it.title, "") }
+                                if (cleanTopics.isNotEmpty()) {
+                                    val existingAll = StudyTopicStore.all(activity)
+                                    val added = cleanTopics.map {
+                                        StudyTopic(
+                                            id = UUID.randomUUID().toString(),
+                                            chapterId = created.id,
+                                            subject = created.subject,
+                                            chapter = created.chapter,
+                                            title = it.title.take(120),
+                                            status = "Not started",
+                                            note = "",
+                                            lectureDone = false
+                                        )
+                                    }
+                                    StudyTopicStore.replaceAll(activity, existingAll + added)
+                                }
                                 selected = created.id
                             } else {
                                 StudyPlanningStore.updateChapter(activity, target.id, cleanSubj, cleanName, parsedWeight, cls)
@@ -2649,7 +2731,6 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
                             modalOpen = false
                             modalError = ""
                             revision++
-                            activity.refreshUi()
                         }.onFailure {
                             modalError = it.message ?: "Could not save chapter."
                         }
@@ -2671,7 +2752,6 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
                 if (selected == item.id) selected = ""
                 deleteChapter = null
                 revision++
-                activity.refreshUi()
             }
         )
     }
