@@ -4755,7 +4755,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
         Spacer(Modifier.height(7.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             AtelierField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, "Minutes", Modifier.weight(1f), keyboard = KeyboardType.Number)
-            AtelierTimeField(startTime, { startTime = it }, "Start HH:mm (opt)", Modifier.weight(1f), allowClear = true, minMinute = if (date == StudyPlanningStore.today(activity)) Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY)*60+it.get(Calendar.MINUTE)+1 } else null)
+            AtelierTimeField(startTime, { startTime = it }, "Start HH:mm (opt)", Modifier.weight(1f), allowClear = true, minMinute = if (task == null && date == StudyPlanningStore.today(activity)) Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY)*60+it.get(Calendar.MINUTE)+1 } else null)
         }
         Spacer(Modifier.height(7.dp))
         AtelierButton("Priority · " + when (priority) { "3" -> "High"; "2" -> "Medium"; else -> "Low" }, modifier = Modifier.fillMaxWidth(), compact = true, onClick = { priorityOpen = true })
@@ -4766,7 +4766,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                 AtelierButton("Result · $resultDate", modifier = Modifier.weight(1.2f), compact = true, onClick = { resultCalOpen = true })
-                AtelierTimeField(resultTime, { resultTime = it }, "HH:mm (24h)", Modifier.weight(1f), allowClear = true, minMinute = if (resultDate == StudyPlanningStore.today(activity)) Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY)*60+it.get(Calendar.MINUTE)+1 } else null)
+                AtelierTimeField(resultTime, { resultTime = it }, "HH:mm (24h)", Modifier.weight(1f), allowClear = true, minMinute = if (task == null && resultDate == StudyPlanningStore.today(activity)) Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY)*60+it.get(Calendar.MINUTE)+1 } else null)
             }
             AText("When this time passes, Vigil sends a notification to record marks, accuracy & subject-wise scores.", size = 9, color = c.muted)
         }
@@ -4818,9 +4818,9 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                 startTime.isNotBlank() && startMin == null -> error = "Start time must use 24h HH:mm format (e.g. 16:30)."
                 !validDate -> error = "Use YYYY-MM-DD for the planned date."
                 date < logicalToday -> error = "Tasks cannot be scheduled in the past."
-                date == logicalToday && startMin != null && startMin <= nowMinute -> error = "Choose a start time later than the current time."
+                task == null && date == logicalToday && startMin != null && startMin <= nowMinute -> error = "Choose a start time later than the current time."
                 isTest && resultTime.isNotBlank() && parsedResultAt == null -> error = "Result time must use 24h HH:mm format (e.g. 20:00)."
-                isTest && parsedResultAt != null && resultDate == logicalToday && parsedResultAt <= System.currentTimeMillis() -> error = "Choose a result time later than the current time."
+                task == null && isTest && parsedResultAt != null && resultDate == logicalToday && parsedResultAt <= System.currentTimeMillis() -> error = "Choose a result time later than the current time."
                 else -> {
                     if (parsedResultAt != null) activity.requestNotificationPermission()
                     onSave(
