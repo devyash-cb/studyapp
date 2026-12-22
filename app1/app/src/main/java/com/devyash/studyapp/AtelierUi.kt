@@ -70,7 +70,7 @@ import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-private data class AtelierPalette(
+internal data class AtelierPalette(
     val bg: Color, val surface: Color, val surface2: Color, val elevated: Color,
     val ink: Color, val ink2: Color, val muted: Color, val border: Color,
     val borderStrong: Color, val accent: Color, val accentLip: Color,
@@ -135,7 +135,7 @@ private val EInk = AtelierPalette(
     dockMuted = Color(0xFF555555)
 )
 
-private val LocalAtelier = staticCompositionLocalOf { Paper }
+internal val LocalAtelier = staticCompositionLocalOf { Paper }
 private val LocalAtelierRevision = staticCompositionLocalOf { 0 }
 
 @Composable
@@ -297,7 +297,7 @@ private fun AtelierField(
 
 
 @Composable
-private fun AtelierTimeField(
+internal fun AtelierTimeField(
     value: String, onValue: (String) -> Unit, hint: String,
     modifier: Modifier = Modifier, allowClear: Boolean = false, minMinute: Int? = null
 ) {
@@ -327,7 +327,7 @@ private fun AtelierTimeField(
 }
 
 @Composable
-private fun AtelierTimeDialog(
+internal fun AtelierTimeDialog(
     initialHour: Int, initialMinute: Int, minMinute: Int?, allowClear: Boolean,
     onDismiss: () -> Unit, onConfirm: (Int, Int) -> Unit, onClear: () -> Unit
 ) {
