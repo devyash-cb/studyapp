@@ -295,6 +295,134 @@ private fun AtelierField(
     }
 }
 
+
+@Composable
+private fun AtelierTimeField(
+    value: String, onValue: (String) -> Unit, hint: String,
+    modifier: Modifier = Modifier, allowClear: Boolean = false, minMinute: Int? = null
+) {
+    val c = LocalAtelier.current
+    var open by remember { mutableStateOf(false) }
+    Row(
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(c.surface2, RoundedCornerShape(12.dp))
+            .border(1.dp, c.border, RoundedCornerShape(12.dp))
+            .clickable { open = true }.padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AText(value.ifBlank { hint }, modifier = Modifier.weight(1f), size = 12,
+            color = if (value.isBlank()) c.muted else c.ink, family = Technical)
+        AText("◷", size = 15, color = c.accent)
+    }
+    if (open) {
+        val parts = value.split(":")
+        val seedHour = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it in 0..23 }
+            ?: Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val seedMinute = parts.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..59 } ?: 0
+        AtelierTimeDialog(seedHour, seedMinute, minMinute, allowClear,
+            onDismiss = { open = false },
+            onConfirm = { h, m -> onValue("%02d:%02d".format(h, m)); open = false },
+            onClear = { onValue(""); open = false })
+    }
+}
+
+@Composable
+private fun AtelierTimeDialog(
+    initialHour: Int, initialMinute: Int, minMinute: Int?, allowClear: Boolean,
+    onDismiss: () -> Unit, onConfirm: (Int, Int) -> Unit, onClear: () -> Unit
+) {
+    val c = LocalAtelier.current
+    var hour24 by remember { mutableIntStateOf(initialHour) }
+    var minute by remember { mutableIntStateOf(initialMinute) }
+    var segment by remember { mutableStateOf("hour") }
+    val selectedMinute = hour24 * 60 + minute
+    val invalid = minMinute != null && selectedMinute < minMinute
+    val hour12 = if (hour24 % 12 == 0) 12 else hour24 % 12
+    val am = hour24 < 12
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.widthIn(max = 340.dp).fillMaxWidth(.92f)
+            .shadow(22.dp, RoundedCornerShape(20.dp))
+            .background(Color(0xFF12141E), RoundedCornerShape(20.dp))
+            .border(1.dp, Color(0xFF292E42), RoundedCornerShape(20.dp)).padding(18.dp)) {
+            AtelierStamp("Schedule window", "accent")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AText("Choose time", Modifier.weight(1f), 18, Color.White, FontWeight.Bold)
+                AText("×", size = 23, color = Color(0xFF9CA3AF),
+                    modifier = Modifier.clickable { onDismiss() }.padding(horizontal = 5.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth().background(Color(0xFF0D0F17), RoundedCornerShape(14.dp))
+                .border(1.dp, Color(0xFF212536), RoundedCornerShape(14.dp)).padding(10.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                AtelierButton("%02d".format(hour12), compact = false, accent = segment == "hour", onClick = { segment = "hour" })
+                AText(":", size = 24, color = Color(0xFF6B7280), modifier = Modifier.padding(horizontal = 5.dp))
+                AtelierButton("%02d".format(minute), compact = false, accent = segment == "minute", onClick = { segment = "minute" })
+                Spacer(Modifier.width(7.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AtelierButton("AM", compact = true, accent = am, onClick = { hour24 = hour24 % 12 })
+                    AtelierButton("PM", compact = true, accent = !am, onClick = { hour24 = hour24 % 12 + 12 })
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            AText(if (segment == "hour") "SELECT HOUR" else "SELECT MINUTE", size = 9,
+                color = Color(0xFF8E95AD), family = Technical, weight = FontWeight.Bold)
+            Spacer(Modifier.height(7.dp))
+            val values = if (segment == "hour") (1..12).toList() else (0..55 step 5).toList()
+            values.chunked(3).forEach { group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    group.forEach { number ->
+                        val candidate = if (segment == "hour") {
+                            val h = if (am) number % 12 else number % 12 + 12
+                            h * 60 + minute
+                        } else hour24 * 60 + number
+                        val blocked = segment == "minute" && minMinute != null && candidate < minMinute
+                        val selected = if (segment == "hour") number == hour12 else number == minute
+                        AtelierButton("%02d".format(number), modifier = Modifier.weight(1f), compact = false,
+                            accent = selected, enabled = !blocked, onClick = {
+                                if (!blocked) {
+                                    if (segment == "hour") {
+                                        hour24 = if (am) number % 12 else number % 12 + 12
+                                        segment = "minute"
+                                    } else minute = number
+                                }
+                            })
+                    }
+                    repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            val infoTitle = when {
+                invalid -> "This time has already passed"
+                selectedMinute >= 23 * 60 || selectedMinute < 6 * 60 -> "Late night window"
+                else -> "Deep work slot"
+            }
+            val infoSub = when {
+                invalid -> "Choose a time after the current time for this date."
+                minMinute != null -> "Times earlier than now are unavailable for this date."
+                else -> "Time is saved in 24-hour format."
+            }
+            val infoColor = if (invalid) Color(0xFFEF4444) else if (selectedMinute >= 23 * 60 || selectedMinute < 6 * 60) Color(0xFFF59E0B) else Color(0xFF10B981)
+            Row(Modifier.fillMaxWidth().background(infoColor.copy(alpha = .08f), RoundedCornerShape(12.dp))
+                .border(1.dp, infoColor.copy(alpha = .35f), RoundedCornerShape(12.dp)).padding(11.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(infoTitle, size = 12, color = Color.White, weight = FontWeight.Bold)
+                    AText(infoSub, size = 10, color = Color(0xFF8E95AD))
+                }
+                AtelierStamp(if (invalid) "PAST" else if (minMinute != null) "VALIDATE" else "TIME",
+                    if (invalid) "crimson" else "accent")
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (allowClear) AtelierButton("Clear", Modifier.weight(1f), compact = true, onClick = onClear)
+                AtelierButton("Cancel", Modifier.weight(1f), compact = true, onClick = onDismiss)
+                AtelierButton("Confirm", Modifier.weight(1f), compact = true, accent = true,
+                    enabled = !invalid, onClick = { if (!invalid) onConfirm(hour24, minute) })
+            }
+        }
+    }
+}
+
 @Composable
 private fun AtelierDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalAtelier.current
@@ -1260,6 +1388,7 @@ private fun TodayQueueCard(activity: MainActivity) {
     val revision = LocalAtelierRevision.current
     var showAll by remember { mutableStateOf(false) }
     var deleteTask by remember { mutableStateOf<StudyTask?>(null) }
+    var pendingStartTask by remember { mutableStateOf<StudyTask?>(null) }
     val today = StudyPlanningStore.today(activity)
     val allToday = remember(revision) { PlannerStore.all(activity).filter { it.plannedDate == today } }
     val pending = allToday.filter { it.status != "completed" }.sortedWith(
@@ -1297,10 +1426,24 @@ private fun TodayQueueCard(activity: MainActivity) {
                         "in_progress" -> "completed"
                         else -> "pending"
                     }
-                    activity.updateTask(task.copy(
-                        status = next,
-                        completedAt = if (next == "completed") System.currentTimeMillis() else null
-                    ))
+                    if (next == "in_progress") {
+                        val activeTask = PlannerStore.all(activity).firstOrNull { it.status == "in_progress" && it.id != task.id }
+                        if (activeTask != null) pendingStartTask = task
+                        else {
+                            FocusTimerStore.bindTask(activity, task.id)
+                            activity.updateTask(task.copy(status = "in_progress", completedAt = null))
+                        }
+                    } else {
+                        val timer = FocusTimerStore.snapshot(activity)
+                        if (next == "completed" && timer.active && timer.boundTaskId == task.id) {
+                            FocusTimerStore.finish(activity, "finish")
+                            activity.refreshUi()
+                        } else {
+                            activity.updateTask(task.copy(status = next,
+                                completedAt = if (next == "completed") System.currentTimeMillis() else null))
+                        }
+                        if (next == "pending" && timer.boundTaskId == task.id) FocusTimerStore.bindTask(activity, null)
+                    }
                 },
                 onMarks = { activity.openMarksForTask(task.id) },
                 onDelete = { deleteTask = task }
@@ -1318,6 +1461,37 @@ private fun TodayQueueCard(activity: MainActivity) {
                 .putString("topicId", "All").putBoolean("open", true).apply()
             activity.navigateTo("Planner")
         })
+    }
+    pendingStartTask?.let { requested ->
+        val current = PlannerStore.all(activity).firstOrNull { it.status == "in_progress" && it.id != requested.id }
+        if (current != null) AtelierDialog("A task is already started", onDismiss = { pendingStartTask = null }) {
+            AText("${current.title} is still marked in progress. Finish it or stop it before starting another task.", size = 11, color = c.ink2)
+            AtelierButton("Finish it", modifier = Modifier.fillMaxWidth(), compact = true, accent = true, onClick = {
+                val timer = FocusTimerStore.snapshot(activity)
+                if (timer.active && timer.boundTaskId == current.id) FocusTimerStore.finish(activity, "finish")
+                else activity.updateTask(current.copy(status = "completed", completedAt = System.currentTimeMillis()))
+                FocusTimerStore.bindTask(activity, requested.id)
+                activity.updateTask(requested.copy(status = "in_progress", completedAt = null))
+                pendingStartTask = null
+                activity.refreshUi()
+            })
+            AtelierButton("Stop that", modifier = Modifier.fillMaxWidth(), compact = true, onClick = {
+                val timer = FocusTimerStore.snapshot(activity)
+                if (timer.active && timer.boundTaskId == current.id) FocusTimerStore.stop(activity)
+                activity.updateTask(current.copy(status = "pending", completedAt = null))
+                FocusTimerStore.bindTask(activity, requested.id)
+                activity.updateTask(requested.copy(status = "in_progress", completedAt = null))
+                pendingStartTask = null
+                activity.refreshUi()
+            })
+        } else AtelierDialog("Start task", onDismiss = { pendingStartTask = null }) {
+            AText("No other task is currently marked in progress. Start this task now?", size = 11, color = c.muted)
+            AtelierButton("Start task", modifier = Modifier.fillMaxWidth(), compact = true, accent = true, onClick = {
+                FocusTimerStore.bindTask(activity, requested.id)
+                activity.updateTask(requested.copy(status = "in_progress", completedAt = null))
+                pendingStartTask = null
+            })
+        }
     }
     deleteTask?.let { task ->
         ConfirmDialog(
@@ -3018,8 +3192,8 @@ private fun CoachingScheduleCard(activity: MainActivity) {
         AtelierField(days, { days = it.filter { ch -> ch.isDigit() || ch == ',' }.take(20) }, "Days e.g. 1,3,5", Modifier.fillMaxWidth())
         Spacer(Modifier.height(7.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            AtelierField(start, { start = it }, "Start HH:mm", Modifier.weight(1f))
-            AtelierField(end, { end = it }, "End HH:mm", Modifier.weight(1f))
+            AtelierTimeField(start, { start = it }, "Start HH:mm", Modifier.weight(1f))
+            AtelierTimeField(end, { end = it }, "End HH:mm", Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
         AtelierButton("Save coaching hours", accent = true, onClick = {
@@ -3063,8 +3237,8 @@ private fun ScheduleProtectionCard(activity: MainActivity) {
         AText("AI planning avoids these windows. Sleep may cross midnight; rest slots are separate intervals.", size = 11, color = c.muted)
         Spacer(Modifier.height(9.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            AtelierField(sleepStart, { sleepStart = it }, "Sleep starts", Modifier.weight(1f))
-            AtelierField(sleepEnd, { sleepEnd = it }, "Sleep ends", Modifier.weight(1f))
+            AtelierTimeField(sleepStart, { sleepStart = it }, "Sleep starts", Modifier.weight(1f))
+            AtelierTimeField(sleepEnd, { sleepEnd = it }, "Sleep ends", Modifier.weight(1f))
         }
         AtelierButton("Save sleep window", accent = true, onClick = {
             val a = minute(sleepStart); val b = minute(sleepEnd)
@@ -3082,8 +3256,8 @@ private fun ScheduleProtectionCard(activity: MainActivity) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            AtelierField(restStart, { restStart = it }, "Rest start", Modifier.weight(1f))
-            AtelierField(restEnd, { restEnd = it }, "Rest end", Modifier.weight(1f))
+            AtelierTimeField(restStart, { restStart = it }, "Rest start", Modifier.weight(1f))
+            AtelierTimeField(restEnd, { restEnd = it }, "Rest end", Modifier.weight(1f))
         }
         AtelierButton("＋ Add rest slot", onClick = {
             val a = minute(restStart); val b = minute(restEnd)
@@ -4357,7 +4531,7 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
         AText("Day Conclude Time", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         AText("The configured time is saved locally for the day-end workflow.", size = 10, color = c.muted)
         Spacer(Modifier.height(7.dp))
-        AtelierField(concludeTime, { concludeTime = it.take(5) }, "22:30")
+        AtelierTimeField(concludeTime, { concludeTime = it }, "22:30")
         Spacer(Modifier.height(8.dp))
         AtelierButton("Save conclude time", primary = true, onClick = {
             val parts = concludeTime.split(":")
@@ -4581,7 +4755,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
         Spacer(Modifier.height(7.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             AtelierField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, "Minutes", Modifier.weight(1f), keyboard = KeyboardType.Number)
-            AtelierField(startTime, { startTime = it.take(5) }, "Start HH:mm (opt)", Modifier.weight(1f))
+            AtelierTimeField(startTime, { startTime = it }, "Start HH:mm (opt)", Modifier.weight(1f), allowClear = true, minMinute = if (date == StudyPlanningStore.today(activity)) Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY)*60+it.get(Calendar.MINUTE)+1 } else null)
         }
         Spacer(Modifier.height(7.dp))
         AtelierButton("Priority · " + when (priority) { "3" -> "High"; "2" -> "Medium"; else -> "Low" }, modifier = Modifier.fillMaxWidth(), compact = true, onClick = { priorityOpen = true })
@@ -4592,7 +4766,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                 AtelierButton("Result · $resultDate", modifier = Modifier.weight(1.2f), compact = true, onClick = { resultCalOpen = true })
-                AtelierField(resultTime, { resultTime = it.take(5) }, "HH:mm (24h)", Modifier.weight(1f))
+                AtelierTimeField(resultTime, { resultTime = it }, "HH:mm (24h)", Modifier.weight(1f), allowClear = true, minMinute = if (resultDate == StudyPlanningStore.today(activity)) Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY)*60+it.get(Calendar.MINUTE)+1 } else null)
             }
             AText("When this time passes, Vigil sends a notification to record marks, accuracy & subject-wise scores.", size = 9, color = c.muted)
         }
@@ -4606,8 +4780,8 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
             date = it
             if (resultDate < it) resultDate = it
             calendarOpen = false
-        })
-        if (resultCalOpen) VigilCalendarDialog(resultDate, date, null, onDismiss = { resultCalOpen = false }, onSelect = { resultDate = it; resultCalOpen = false })
+        }, logicalToday = StudyPlanningStore.today(activity))
+        if (resultCalOpen) VigilCalendarDialog(resultDate, date, null, onDismiss = { resultCalOpen = false }, onSelect = { resultDate = it; resultCalOpen = false }, logicalToday = StudyPlanningStore.today(activity))
         Spacer(Modifier.height(7.dp))
         AtelierField(notes, { notes = it }, "Notes (optional)", singleLine = false)
         if (error.isNotBlank()) AText(error, size = 10, color = c.crimson, modifier = Modifier.padding(top = 6.dp))
@@ -4620,6 +4794,9 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                 SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }.parse(date)
             }.getOrNull() != null
             val isTest = taskType == "test" || category == "test"
+            val logicalToday = StudyPlanningStore.today(activity)
+            val nowCalendar = Calendar.getInstance()
+            val nowMinute = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
             val parsedResultMin = if (!isTest || resultTime.isBlank()) null else parseHm(resultTime)
             val parsedResultAt: Long? = if (isTest && parsedResultMin != null) {
                 runCatching {
@@ -4640,8 +4817,10 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                 prio == null || prio !in 1..3 -> error = "Priority must be 1, 2 or 3."
                 startTime.isNotBlank() && startMin == null -> error = "Start time must use 24h HH:mm format (e.g. 16:30)."
                 !validDate -> error = "Use YYYY-MM-DD for the planned date."
-                date < StudyPlanningStore.today(activity) -> error = "Tasks cannot be scheduled in the past."
+                date < logicalToday -> error = "Tasks cannot be scheduled in the past."
+                date == logicalToday && startMin != null && startMin <= nowMinute -> error = "Choose a start time later than the current time."
                 isTest && resultTime.isNotBlank() && parsedResultAt == null -> error = "Result time must use 24h HH:mm format (e.g. 20:00)."
+                isTest && parsedResultAt != null && resultDate == logicalToday && parsedResultAt <= System.currentTimeMillis() -> error = "Choose a result time later than the current time."
                 else -> {
                     if (parsedResultAt != null) activity.requestNotificationPermission()
                     onSave(
@@ -4693,7 +4872,8 @@ private fun VigilCalendarDialog(
     firstAllowedDate: String?,
     lastAllowedDate: String?,
     onDismiss: () -> Unit,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    logicalToday: String? = null
 ) {
     val c=LocalAtelier.current
     val parsed=runCatching{SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply{isLenient=false}.parse(selectedDate)}.getOrNull()
@@ -4709,7 +4889,7 @@ private fun VigilCalendarDialog(
     val firstWeekday=month.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY
     val dayCount=month.getActualMaximum(Calendar.DAY_OF_MONTH)
     val weeks=((firstWeekday+dayCount+6)/7).coerceIn(4,6)
-    val today=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(Date())
+    val today=logicalToday ?: SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(Date())
     val monthNames=(0..11).map{m->SimpleDateFormat("MMM",Locale.getDefault()).format(Calendar.getInstance().apply{set(Calendar.MONTH,m);set(Calendar.DAY_OF_MONTH,1)}.time)}
     fun syncYearRange() {
         if(shownYear<yearBase)yearBase=shownYear
