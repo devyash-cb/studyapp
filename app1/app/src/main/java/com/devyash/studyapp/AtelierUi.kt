@@ -1520,7 +1520,8 @@ private fun DashboardScreen(activity: MainActivity) {
     val pause = activity.getSharedPreferences("boot", 0).getBoolean("emergency_pause", false)
     if (pause) AtelierNotice("Emergency pause active", "Monitoring was paused after repeated restarts. Review Controls when ready.", "Review", "ochre") { activity.navigateTo("Settings") }
 
-    SectionTitle("TODAY", DateFormat.getDateInstance(DateFormat.FULL).format(Date()))
+    val logicalDate = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(StudyPlanningStore.today(activity)) }.getOrNull() ?: Date()
+    SectionTitle("TODAY", DateFormat.getDateInstance(DateFormat.FULL).format(logicalDate))
     val todaySessions = FocusTimerStore.todaySessions(activity)
     val recordedSessions = todaySessions.filter { it.endedReason == "record" || it.endedReason == "finish" }
     val studyMins = recordedSessions.sumOf { it.studyMinutes }
@@ -4541,6 +4542,8 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
                 activity.showNotice("Enter a valid 24-hour time, such as 22:30.")
             } else {
                 VigilSettingsStore.setDayConcludeMinute(activity, hour * 60 + minute)
+                StudyPlanningStore.rollover(activity)
+                StudyBacklogStore.reconcileWithCompletedTasks(activity)
                 activity.refreshUi()
                 activity.showNotice("Day conclude time saved.")
             }
