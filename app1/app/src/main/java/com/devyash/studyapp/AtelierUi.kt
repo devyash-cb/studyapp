@@ -2445,16 +2445,16 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
             modalOpen = true
         }
     }
-    val onTopicStageChange = remember(activity) {
+        val onTopicStageChange: (String, String) -> Unit = remember(activity) {
         { topicId: String, stageId: String ->
             StudyTopicStore.setStage(activity, topicId, stageId)
-            revision++
+            revision += 1
         }
     }
-    val onChapterStageChange = remember(activity) {
+    val onChapterStageChange: (String, String) -> Unit = remember(activity) {
         { chapterId: String, stageId: String ->
             StudyTopicStore.setChapterStage(activity, chapterId, stageId)
-            revision++
+            revision += 1
         }
     }
 
