@@ -463,6 +463,19 @@ fun VigilAtelierApp(
     var dateDialog by remember { mutableStateOf(false) }
     var siteDialog by remember { mutableStateOf(false) }
     var tierDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(activity) {
+        var lastLogicalDate = StudyPlanningStore.today(activity)
+        while (true) {
+            kotlinx.coroutines.delay(30_000)
+            val currentLogicalDate = StudyPlanningStore.today(activity)
+            if (currentLogicalDate != lastLogicalDate) {
+                StudyPlanningStore.rollover(activity)
+                StudyBacklogStore.reconcileWithCompletedTasks(activity)
+                lastLogicalDate = currentLogicalDate
+                activity.refreshUi()
+            }
+        }
+    }
     LaunchedEffect(page) {
         val quick = activity.getSharedPreferences("vigil_today_quick_add", 0)
         if (page == "Planner" && quick.getBoolean("open", false)) {
