@@ -4563,7 +4563,7 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
     SectionTitle("DAY CONCLUDE", "Set the daily boundary used by end-of-day review and planning.")
     AtelierCard {
         AText("Day Conclude Time", size = 16, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
-        AText("The configured time is saved locally for the day-end workflow.", size = 10, color = c.muted)
+        AText("For a 00:00–06:00 boundary, the previous logical day ends at this time on the following calendar date. Example: Dec 3 ends on Dec 4 at 02:00.", size = 10, color = c.muted)
         Spacer(Modifier.height(7.dp))
         AtelierTimeField(concludeTime, { concludeTime = it }, "22:30")
         Spacer(Modifier.height(8.dp))
