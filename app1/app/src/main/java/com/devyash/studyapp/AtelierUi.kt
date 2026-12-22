@@ -1690,7 +1690,7 @@ private fun ChapterTopicsScreen(activity:MainActivity,onAdd:()->Unit) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         AText((index+1).toString()+". "+item.chapter,size=14,color=c.ink,weight=FontWeight.SemiBold,family=Editorial)
-                        AText(item.subject+" · Class "+if(item.classLevel==0)"—" else item.classLevel.toString()+" · "+doneCount+"/"+activeTopics.size+" mastered",size=9,color=c.muted)
+                        AText(item.subject+" · Class "+(if(item.classLevel==0)"—" else item.classLevel.toString())+" · "+doneCount+"/"+activeTopics.size+" mastered",size=9,color=c.muted)
                     }
                     AtelierButton("Edit",compact=true,onClick={
                         editingChapter=item;editSubject=item.subject;editChapterName=item.chapter
@@ -3241,7 +3241,7 @@ private fun VigilCalendarDialog(
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(c.surface2)
-                    .border(1.dp,c.border,RoundedCornerShape(9.dp)).clickable{moveMonth(-1)},contentAlignment=Alignment.Center) {
+                    .border(1.dp,c.border,RoundedCornerShape(9.dp)).clickable{if(pickerOpen){shownYear=(shownYear-1).coerceAtLeast(2000);syncYearRange()}else moveMonth(-1)},contentAlignment=Alignment.Center) {
                     AText("‹",size=20,color=c.ink)
                 }
                 Spacer(Modifier.width(8.dp))
@@ -3258,7 +3258,7 @@ private fun VigilCalendarDialog(
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(c.surface2)
-                    .border(1.dp,c.border,RoundedCornerShape(9.dp)).clickable{moveMonth(1)},contentAlignment=Alignment.Center) {
+                    .border(1.dp,c.border,RoundedCornerShape(9.dp)).clickable{if(pickerOpen){shownYear=(shownYear+1).coerceAtMost(2100);syncYearRange()}else moveMonth(1)},contentAlignment=Alignment.Center) {
                     AText("›",size=20,color=c.ink)
                 }
             }
