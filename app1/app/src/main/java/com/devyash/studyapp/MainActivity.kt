@@ -283,6 +283,7 @@ class MainActivity : SingleWindowActivity() {
         StudyIntelligenceEngine.importBackup(this, study.toString())
         VigilSettingsStore.importJson(this, settings.toString())
         root.optJSONArray("focusSessions")?.let { FocusTimerStore.importSessions(this, it) }
+        root.optJSONArray("aiCoachInbox")?.let { AiChatStore.importJson(this, it) }
         darkTheme = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
         settingsRevision++
         applySystemBars()
