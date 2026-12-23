@@ -66,7 +66,42 @@ object VigilReportAnalytics {
                 .put("subject", item.subject).put("chapter", item.chapter)
                 .put("done", item.done).put("createdAt", item.createdAt))
         }
-        val avgScore = if (tests.isEmpty()) JSONObject.NULL else tests.map { it.testScore!! / it.testMaximum!! * 100.0 }.average()
+        val avgScore = if (tests.isEmpty()) JSONObject.NULL else
+            tests.sumOf { it.testScore!! } / tests.sumOf { it.testMaximum!! }.coerceAtLeast(1.0) * 100.0
+        val dailyFocus = JSONArray().also { array ->
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+            val label = java.text.SimpleDateFormat("EEE", Locale.getDefault())
+            for (offset in 6 downTo 0) {
+                val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -offset) }
+                val date = fmt.format(cal.time)
+                array.put(JSONObject().put("date", date).put("day", label.format(cal.time))
+                    .put("studySeconds", weekSessions.filter { it.date == date }.sumOf { it.rawStudySeconds }))
+            }
+        }
+        val topicStatus = JSONObject().also { status ->
+            listOf("Not started", "Learning", "Revision", "Mastered").forEach { key ->
+                status.put(key, topics.count { it.status.equals(key, true) })
+            }
+        }
+        val chapterMastery = JSONArray().also { array ->
+            topics.groupBy { it.subject to it.chapter }.forEach { (key, rows) ->
+                array.put(JSONObject().put("subject", key.first).put("chapter", key.second)
+                    .put("totalTopics", rows.size).put("masteredTopics", rows.count { it.status.equals("Mastered", true) }))
+            }
+        }
+        val usageApps = JSONArray().also { array ->
+            UsageTracker.topAppsToday(context, 30).forEach { item ->
+                array.put(JSONObject().put("app", item.label).put("launches", item.launches).put("durationMs", item.durationMs)
+                    .put("websites", JSONArray().also { sites ->
+                        UsageTracker.browserBreakdownToday(context)[item.label].orEmpty().forEach { site ->
+                            sites.put(JSONObject().put("site", site.label).put("durationMs", site.durationMs))
+                        }
+                    }))
+            }
+        }
+        val backlogItems = StudyBacklogStore.all(context)
+        val backlogSummary = JSONObject().put("total", backlogItems.size)
+            .put("completed", backlogItems.count { it.done }).put("open", backlogItems.count { !it.done })
         return JSONObject()
             .put("schema", "vigil.visual-report.v1")
             .put("generatedAt", System.currentTimeMillis())
@@ -82,6 +117,9 @@ object VigilReportAnalytics {
                 .put("testCount", tests.size).put("averageTestPercent", avgScore)
                 .put("masteredTopics", mastered).put("totalTopics", topics.size))
             .put("subjectStudySeconds", subjectSeconds)
+            .put("dailyFocusTrend", dailyFocus).put("topicStatus", topicStatus)
+            .put("chapterMastery", chapterMastery).put("backlogSummary", backlogSummary)
+            .put("todayAppUsage", usageApps)
             .put("sessions", sessionArray).put("tests", testArray)
             .put("tasks", taskArray).put("backlog", backlogArray)
             .put("weeklyUsageSummary", UsageTracker.aiReadySummaryWeek(context))
@@ -180,6 +218,20 @@ object VigilReportAnalytics {
         line("Average test score: " + if (summary.isNull("averageTestPercent")) "Not available" else String.format(Locale.getDefault(), "%.1f%%", summary.optDouble("averageTestPercent")))
         line("Syllabus mastery: " + summary.optInt("masteredTopics") + " / " + summary.optInt("totalTopics") + " topics")
         y += 12f
+        line("7-DAY FOCUS TREND", headingPaint, 23f)
+        val trend = data.optJSONArray("dailyFocusTrend") ?: JSONArray()
+        for (i in 0 until trend.length()) {
+            val row = trend.optJSONObject(i) ?: continue
+            val seconds = row.optLong("studySeconds")
+            line(row.optString("day") + "  " + (seconds / 3600) + "h " + ((seconds % 3600) / 60) + "m")
+            val barWidth = (seconds.toFloat() / (0 until trend.length()).maxOfOrNull { trend.optJSONObject(it)?.optLong("studySeconds") ?: 0L }.coerceAtLeast(1L) * 300f).coerceIn(0f, 300f)
+            canvas!!.drawRoundRect(margin, y - 9f, margin + 300f, y - 3f, 3f, 3f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(232, 237, 245) })
+            canvas!!.drawRoundRect(margin, y - 9f, margin + barWidth, y - 3f, 3f, 3f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(92, 89, 220) })
+            y += 5f
+        }
+        y += 8f
         line("SUBJECT STUDY DISTRIBUTION", headingPaint, 23f)
         val subjects = data.optJSONObject("subjectStudySeconds") ?: JSONObject()
         val keys = subjects.keys()
@@ -199,6 +251,19 @@ object VigilReportAnalytics {
             line(test.optString("subject") + " / " + test.optString("chapter") + " · " +
                 test.optString("score") + " / " + test.optString("maximum"), mutedPaint, 14f)
         }
+        y += 12f
+        line("SYLLABUS MASTERY", headingPaint, 23f)
+        val statuses = data.optJSONObject("topicStatus") ?: JSONObject()
+        line("Mastered: ${statuses.optInt("Mastered")} · Learning: ${statuses.optInt("Learning")}")
+        line("Revision: ${statuses.optInt("Revision")} · Not started: ${statuses.optInt("Not started")}")
+        val chapters = data.optJSONArray("chapterMastery") ?: JSONArray()
+        for (i in 0 until chapters.length()) {
+            val chapter = chapters.optJSONObject(i) ?: continue
+            line(chapter.optString("subject") + " / " + chapter.optString("chapter") + " · " +
+                chapter.optInt("masteredTopics") + " / " + chapter.optInt("totalTopics") + " mastered", mutedPaint, 14f)
+        }
+        val backlog = data.optJSONObject("backlogSummary") ?: JSONObject()
+        line("Backlog: ${backlog.optInt("completed")} completed · ${backlog.optInt("open")} open")
         y += 12f
         line("TASK EXECUTION", headingPaint, 23f)
         val tasks = data.optJSONArray("tasks") ?: JSONArray()
