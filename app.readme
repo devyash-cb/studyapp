@@ -1,6 +1,6 @@
 # Vigil — complete feature, interaction, permissions and storage reference
 
-**Scope:** Native Android app in `app1/`, branch feature currently reviewed in PR #9. This is an implementation guide, not a claim that every Android behaviour is guaranteed. Keep it synchronized with source whenever a screen, button, permission, storage path or network action changes.
+**Scope:** Native Android app in `app1/`, branch feature currently reviewed in PR #11. This is an implementation guide, not a claim that every Android behaviour is guaranteed. Keep it synchronized with source whenever a screen, button, permission, storage path or network action changes.
 
 ## Product and shell
 
@@ -107,8 +107,8 @@ The app is local-first. A provider receives data only after a user explicitly re
 ## Day boundary and task rollover
 
 - `dayConcludeMinute` defines the end of the logical day.
-- If the boundary is 21:00–23:59, that calendar date is the logical date after conclusion.
-- If the boundary is 00:00–05:59, times before the boundary belong to the previous logical date.
+- The configured day-conclude time is the logical day boundary: after it, the logical date advances; before an early-morning boundary, times belong to the previous logical date.
+- Unfinished tasks from the concluded logical date roll to the new logical date at the boundary.
 - At/after the boundary, unfinished tasks on the concluded logical date are copied to the next logical date as new pending tasks. Original tasks remain. Duplicate processing is guarded locally.
 - User-created tasks cannot be dated in the past; past tasks are read-only.
 
@@ -137,3 +137,32 @@ The app is local-first. A provider receives data only after a user explicitly re
 - Test Accessibility gating, browser-domain capture, notification delivery and app icon cache on real devices.
 - Validate each provider endpoint with terms that permit the app and its audience. Never bypass age restrictions using another person's account.
 - A successful Actions build proves compilation/package creation only, not runtime behaviour.
+
+
+## UI refresh — planner, sessions and controls
+
+- The Planner chapter library follows a compact syllabus-tree layout: numbered chapter rows show subject/class, topic count and progress stage; expanding a chapter reveals lettered topics with inline stage controls and a compact chapter-stage row. Chapter editing supports subject, class, name, weightage and topic maintenance.
+- Recorded sessions use a readable card hierarchy: session name and date, duration and mode, subject/chapter, optional topic/specification, and a full-width **Edit session details** action. Editing continues to update the existing local session record.
+- Controls/Settings is organised into five focused sections: **General** (profile, focus lock and friction gate), **Schedule** (protected windows, coaching and day boundary), **Notifications**, **AI & Content** (High/Low providers and YouTube channel rules), and **Backup** (settings and planner JSON import/export). Existing local storage and approval flows are unchanged.
+- These are layout and navigation improvements; they do not add new permissions, background tracking, network upload or automatic AI requests.
+
+
+## Task, timer and recorded-session linking update
+
+- A task moved to **In progress** is bound to the focus timer. Only one planner task may be in progress at a time. Starting another task presents an in-app choice to **Finish it** or **Stop that** before the requested task starts.
+- Today's task cards show **Bound Sessions** and an Edit action. Session links are many-to-many: one task can link to several recorded sessions and one session can link to several tasks. Linking is metadata only; it does not mark a task complete.
+- Past tasks remain read-only. Today's tasks can be edited through the existing task editor; task completion remains an explicit user action.
+- Recorded Sessions are newest-first and provide separate **View** and **Edit** actions. View includes focus, break and unexpected-break totals, bound task details, and timestamped timer/phase/pause logs. Edit changes the session name/notes and multi-select task links.
+- A session finished without a bound task prompts the user to open the Recorded Sessions area and link it to tasks.
+- Reports include a **Performance** view with Daily, Weekly and Monthly ranges, previous-period navigation, task completion, focus time, break time and unexpected-break time. History is based on locally retained task and session records.
+- The Chapter Library displays an animated loading indicator while the syllabus catalog is prepared. Chapter cards show the actual topic count. The expanded view has compact topic-stage selectors: Not started, Lecture completed, Notes completed, Practice completed, Revision done and Backlog. The chapter stage is the least-complete stage across its topics; Mastery completed is shown when all topic mastery flags are complete. Chapter editing supports changing the chapter name/subject, adding/renaming/removing topics and deleting the chapter.
+- Session/task links, exact phase durations and timer log events are stored locally. Existing session records remain readable; legacy single-task links are migrated into the new task ID list on read.
+
+
+## Chapter library and date picker visual update
+
+- Chapter Library rows use a compact hierarchy inspired by the supplied VIGIL Study Plans & Syllabus reference: numbered chapter, subject/class metadata, title, topic/mastery count, stage badge and expansion affordance.
+- Expanded chapters show lettered topic rows with compact stage controls instead of large topic cards. Chapter stage remains derived from the least-complete topic; the chapter-stage action can apply a stage to all topics. Topic deletion, add-topic, create-task and chapter edit actions remain available.
+- The Edit Chapter dialog includes class selection in addition to subject, chapter name, weightage and topic maintenance.
+- The custom Choose Date modal uses a dark elevated surface, previous/next month navigation, a combined month/year selector, an eight-year selection grid, a twelve-month grid, circular day cells, disabled out-of-range dates and a Cancel action. It remains a native Compose dialog and preserves each caller's date bounds.
+- PR #11 is now the single active work PR targeting `main`; PR #10 was closed without merging. Future implementation changes for this batch continue on the PR #11 branch.
