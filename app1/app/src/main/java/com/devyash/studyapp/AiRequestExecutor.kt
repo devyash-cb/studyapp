@@ -9,6 +9,58 @@ import java.net.URLEncoder
 
 /** Explicit, user-triggered provider requests. No background scheduling or automatic upload. */
 object AiRequestExecutor {
+
+    /** User-selected PDF is processed in memory only; no local copy or extracted content is retained. */
+    fun analyzeTestPdf(context: Context, prompt: String, pdfBytes: ByteArray): String {
+        require(prompt.isNotBlank()) { "The analysis instructions are missing." }
+        require(pdfBytes.isNotEmpty() && pdfBytes.size <= 15 * 1024 * 1024) {
+            "Choose a non-empty PDF smaller than 15 MB."
+        }
+        val accounts = AiProviderRouting.providerAccountsInFallbackOrder(context, AiWorkload.COMPLEX_REASONING)
+            .filter { it.endpoint.contains("generativelanguage.googleapis.com", true) }
+        require(accounts.isNotEmpty()) {
+            "PDF analysis requires a configured Gemini API account in the High-capability provider tier."
+        }
+        StudyEventLedger.record(context, "test_pdf_analysis_started", JSONObject().put("bytes", pdfBytes.size))
+        return try {
+            AiProviderRouting.withProviderFallback(accounts) { account ->
+                requestGeminiPdf(account, prompt, pdfBytes)
+            }.also {
+                StudyEventLedger.record(context, "test_pdf_analysis_succeeded", JSONObject().put("bytes", pdfBytes.size))
+            }
+        } catch (error: Exception) {
+            StudyEventLedger.record(context, "test_pdf_analysis_failed", JSONObject().put("errorType", error.javaClass.simpleName))
+            throw error
+        }
+    }
+
+    private fun requestGeminiPdf(account: ProviderAccount, prompt: String, pdfBytes: ByteArray): String {
+        require(account.model.isNotBlank() && account.apiKey.isNotBlank()) { "Gemini provider is missing its model or API key." }
+        val endpoint = account.endpoint.trim().trimEnd('/')
+        require(endpoint.startsWith("https://", true)) { "Provider endpoints must use HTTPS." }
+        val model = account.model.removePrefix("models/")
+        val url = if (endpoint.contains("/models/", true) && endpoint.contains(":generateContent", true)) {
+            "\${endpoint}?key=\${URLEncoder.encode(account.apiKey, "UTF-8")}"
+        } else {
+            "\${endpoint}/models/\${model}:generateContent?key=\${URLEncoder.encode(account.apiKey, "UTF-8")}"
+        }
+        val encoded = android.util.Base64.encodeToString(pdfBytes, android.util.Base64.NO_WRAP)
+        val parts = JSONArray()
+            .put(JSONObject().put("text", prompt))
+            .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "application/pdf").put("data", encoded)))
+        val payload = JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", JSONObject().put("temperature", 0.1).put("maxOutputTokens", 5000))
+        val response = post(url, "", payload.toString(), true)
+        val candidates = response.optJSONArray("candidates") ?: error("Gemini returned no candidates.")
+        val content = candidates.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+            ?: error("Gemini returned no analysis content.")
+        val output = (0 until content.length()).mapNotNull { i ->
+            content.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() }
+        }.joinToString("\n").trim()
+        return output.takeIf { it.isNotBlank() } ?: error("Gemini returned an empty analysis.")
+    }
+
     fun generate(context: Context, workload: AiWorkload, prompt: String): String {
         require(prompt.isNotBlank()) { "There is no study data to send." }
         val accounts = AiProviderRouting.providerAccountsInFallbackOrder(context, workload)
