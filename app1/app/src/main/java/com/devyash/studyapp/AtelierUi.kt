@@ -4101,6 +4101,15 @@ private fun ReportsScreen(activity: MainActivity) {
                     }
                     AText("${task.testScore} / ${task.testMaximum} marks · ${task.correctAnswers ?: 0} correct · ${task.incorrectAnswers ?: 0} incorrect · ${task.skippedQuestions ?: 0} skipped",
                         size = 9, color = c.muted)
+                    if (task.subjectResults.isNotEmpty()) {
+                        Spacer(Modifier.height(5.dp))
+                        task.subjectResults.forEach { subjectResult ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                AText(subjectResult.subject, size = 9, color = c.ink2)
+                                AText("${subjectResult.score} / ${subjectResult.maximum}", size = 9, color = c.accent, family = Technical)
+                            }
+                        }
+                    }
                 }
             }
             SectionTitle("SCHEDULED & DUE TESTS")
