@@ -208,8 +208,8 @@ object VigilSettingsStore {
     }
 
     fun defaultEndpoint(type: Int): String = when (type) {
-        1 -> "https://provider.example/v1"
-        2 -> "https://provider.example/v1"
+        1 -> "https://generativelanguage.googleapis.com/v1beta"
+        2 -> "https://api.groq.com/openai/v1"
         else -> "https://provider.example/v1"
     }
 
