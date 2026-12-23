@@ -3879,6 +3879,13 @@ private fun ReportsScreen(activity: MainActivity) {
     var tab by remember { mutableStateOf("Overview") }
     val tasks = PlannerStore.all(activity)
     val tests = tasks.filter { it.testScore != null && it.testMaximum != null && it.testMaximum!! > 0.0 }
+    val allSessions = FocusTimerStore.recentSessions(activity, 500)
+    val todaySessions = allSessions.filter { it.date == StudyPlanningStore.today(activity) }
+    val todayStudySeconds = todaySessions.sumOf { it.rawStudySeconds }
+    val weekStartDate = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -6) }
+        .let { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(it.time) }
+    val weekEndDate = StudyPlanningStore.today(activity)
+    val weekSessions = allSessions.filter { it.date in weekStartDate..weekEndDate }
     val chapters = StudyPlanningStore.chapters(activity)
     val topics = StudyTopicStore.all(activity)
     val backlogs = StudyBacklogStore.all(activity)
@@ -3891,13 +3898,29 @@ private fun ReportsScreen(activity: MainActivity) {
     val events = StudyEventLedger.recent(activity, 100)
     val mastered = topics.count { it.status.equals("Mastered", true) }
     val syllabusPercent = if (topics.isEmpty()) 0 else (mastered * 100 / topics.size)
-    val averageTest = if (tests.isEmpty()) null else tests.map { it.testScore!! / it.testMaximum!! * 100.0 }.average()
+    val averageTest = if (tests.isEmpty()) null else
+        tests.sumOf { it.testScore!! } / tests.sumOf { it.testMaximum!! }.coerceAtLeast(1.0) * 100.0
+    val averageFocusScore = todaySessions.map { it.focusScore }.takeIf { it.isNotEmpty() }?.average()
+    val averageEfficiency = todaySessions.map { it.efficiency }.takeIf { it.isNotEmpty() }?.average()
+    val activeStudyDays = weekSessions.filter { it.rawStudySeconds > 0 }.map { it.date }.distinct().size
 
     SectionTitle("REPORTS & VISUAL ANALYTICS", "A local record of study progress, tests, plans and device activity.")
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("Overview", "Performance", "AI Reports", "Test Analytics", "Study & Plans", "Usage & Logs").forEach { name ->
-            AtelierButton(name, modifier = Modifier.weight(1f), compact = true, accent = tab == name,
-                onClick = { tab = name })
+        listOf("Overview" to "Overview", "Study" to "Performance", "AI Reports" to "AI Reports",
+            "Tests" to "Test Analytics", "Syllabus" to "Study & Plans", "Activity" to "Usage & Logs").forEach { (label, name) ->
+            AtelierButton(label, modifier = Modifier, compact = true, accent = tab == name, onClick = { tab = name })
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    AtelierCard(compact = true) {
+        AText("EXPORT REPORTS", size = 9, color = c.accent, family = Technical, weight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AtelierButton("Visual PDF", modifier = Modifier.weight(1f), compact = true, onClick = { activity.exportVisualReportPdf() })
+            AtelierButton("Reports JSON", modifier = Modifier.weight(1f), compact = true, onClick = { activity.exportVisualReportJson() })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AtelierButton("Complete profile", modifier = Modifier.weight(1f), compact = true, onClick = { activity.exportCompleteProfile() })
+            AtelierButton("Tasks JSON", modifier = Modifier.weight(1f), compact = true, onClick = { activity.exportTasksJson() })
         }
     }
     Spacer(Modifier.height(10.dp))
@@ -3968,30 +3991,34 @@ private fun ReportsScreen(activity: MainActivity) {
             }
         }
         "Overview" -> {
-            Row(Modifier.fillMaxWidth()) {
-                MetricCard("Today Study", formatDuration(UsageTracker.todayAppDuration(activity)), "Recorded active time", c.accent, Modifier.weight(1f))
-                MetricCard("Focus Score", "—", "Phase scoring not yet wired", c.sage, Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetricCard("Focused study", formatDuration(todayStudySeconds * 1000L), "Timer-recorded today", c.accent, Modifier.weight(1f))
+                MetricCard("Focus score", averageFocusScore?.let { String.format(Locale.getDefault(), "%.0f / 100", it) } ?: "--",
+                    if (todaySessions.isEmpty()) "No recorded sessions" else "Average of " + todaySessions.size + " sessions", c.sage, Modifier.weight(1f))
             }
-            Row(Modifier.fillMaxWidth()) {
-                MetricCard("Efficiency", "—", "Actual vs estimated study time", c.ochre, Modifier.weight(1f))
-                MetricCard("AI Momentum", "—", "AI score not yet available", c.accent, Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetricCard("Efficiency", averageEfficiency?.let { String.format(Locale.getDefault(), "%.0f%%", it) } ?: "--",
+                    "Session efficiency estimate", c.ochre, Modifier.weight(1f))
+                MetricCard("Active days", "$activeStudyDays / 7", "Days with timer-recorded study", c.accent, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth()) {
                 MetricCard("Avg Test Score", averageTest?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "--", "${tests.size} analyzed tests", c.sage, Modifier.weight(1f))
                 MetricCard("Syllabus Done", "$syllabusPercent%", "$mastered / ${topics.size} topics mastered", c.ochre, Modifier.weight(1f))
             }
-            SectionTitle("STUDY DISTRIBUTION BY SUBJECT")
-            if (weekly.subjectMinutes.isEmpty()) EmptyCard("No planned study time yet", "Completed task minutes will be grouped by subject here.")
+            SectionTitle("STUDY DISTRIBUTION BY SUBJECT", "Based on timer-recorded sessions, not planned task duration.")
+            val subjectSeconds = weekSessions.groupBy { it.subject.ifBlank { "Unassigned" } }
+                .mapValues { (_, rows) -> rows.sumOf { it.rawStudySeconds } }
+            if (subjectSeconds.isEmpty()) EmptyCard("No recorded study sessions", "Timer-linked subject time will appear here.")
             else {
-                val maxMinutes = weekly.subjectMinutes.values.maxOrNull()?.coerceAtLeast(1) ?: 1
-                weekly.subjectMinutes.toList().sortedByDescending { it.second }.forEach { (subject, minutes) ->
+                val maxMinutes = subjectSeconds.values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+                subjectSeconds.toList().sortedByDescending { it.second }.forEach { (subject, seconds) ->
                     AtelierCard(compact = true) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             AText(subject, size = 12, color = c.ink, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            AText(formatDuration(minutes * 60_000L), size = 11, color = c.accent, family = Technical)
+                            AText(formatDuration(seconds * 1000L), size = 11, color = c.accent, family = Technical)
                         }
                         Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
-                            Box(Modifier.fillMaxWidth((minutes.toFloat() / maxMinutes).coerceIn(0f, 1f)).fillMaxHeight()
+                            Box(Modifier.fillMaxWidth((seconds.toFloat() / maxMinutes.toFloat()).coerceIn(0f, 1f)).fillMaxHeight()
                                 .background(c.accent, RoundedCornerShape(8.dp)))
                         }
                     }
@@ -4047,7 +4074,7 @@ private fun ReportsScreen(activity: MainActivity) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             AText(task.title, size = 12, color = c.ink, weight = FontWeight.SemiBold)
-                            AText("${task.subject} · ${task.chapter}", size = 9, color = c.muted)
+                            AText("${task.testPlatform} · ${task.subject} · ${task.chapter}", size = 9, color = c.muted)
                         }
                         AText(String.format(Locale.getDefault(), "%.1f%%", pct), size = 13, color = c.accent, family = Technical, weight = FontWeight.Bold)
                     }
