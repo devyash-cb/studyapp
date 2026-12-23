@@ -30,8 +30,22 @@ object StudyIntelligenceEngine {
 
     fun setSubtopicStatus(c:Context,id:String,status:String) {
         require(status in listOf("Not started","Learning","Revision","Mastered"))
-        val a=JSONArray();subtopics(c).forEach{o->if(o.optString("id")==id)o.put("status",status);a.put(o)}
+        val a=JSONArray()
+        var changed: JSONObject? = null
+        subtopics(c).forEach { item ->
+            if (item.optString("id") == id) {
+                val previous = item.optString("status", "Not started")
+                if (previous != status) {
+                    item.put("status", status)
+                    changed = JSONObject().put("topicId", id).put("subject", item.optString("subject"))
+                        .put("chapter", item.optString("chapter")).put("topic", item.optString("topic"))
+                        .put("from", previous).put("to", status)
+                }
+            }
+            a.put(item)
+        }
         c.getSharedPreferences(PREFS,0).edit().putString("subtopics",a.toString()).apply()
+        changed?.let { StudyEventLedger.record(c, "syllabus_topic_status_changed", it) }
     }
 
     fun chapterMetrics(c:Context):List<ChapterMetric> = PlannerStore.all(c)
