@@ -1,15 +1,16 @@
 # VIGIL — Developer Guide
 
-> **Source of truth:** this guide was written against the live head of PR #11, not an older PR snapshot.
+> **Source of truth:** updated against the current open PR #12 working branch after the test-task scope, test-result metadata and Quizrr PDF pipeline changes.
 >
 > **Repository:** devyash-cb/studyapp  
-> **Active PR:** #11 — Link planner tasks, focus sessions and historical performance  
-> **Branch:** feature/task-session-linking-reports-syllabus  
-> **Inspected head:** 48bb67d7f1ba7e61372df34f7e9a642bd17d586e  
-> **Parent of inspected head:** ddfbc51b947d2c9b5cb6ed463c4a799e68814813  
-> **Inspected tree:** 9123db3e12ee8dba23b4a4c6f2a5fd410f10c111  
-> **track.json:** version 68  
-> **Last inspected head commit message:** Add files via upload
+> **Active PR:** #12 — Reports, test analytics and study workflow improvements  
+> **Branch:** polish/report  
+> **Base:** main  
+> **Latest inspected source commit before this documentation update:** c95769589230365e252935957b49433a3bff4756  
+> **track.json before this documentation update:** version 77  
+> **Merge state:** PR #12 remains open; do not merge unless explicitly requested.
+>
+> The guide is maintained against the PR branch, not the default branch. Source code remains authoritative. CI compilation and physical Android-device verification must be recorded separately.
 
 This is an implementation and maintenance guide, not a claim that every Android/device behaviour has been physically verified. Source code is authoritative when this guide and UI copy disagree. Update this file whenever a feature, screen, callback, permission, storage key, schema, service or build workflow changes.
 
@@ -1390,3 +1391,181 @@ Never document a planned feature as implemented. Distinguish:
 - physically tested on device.
 
 Those are four different levels of confidence.
+
+---
+
+## 24. Current PR #12 implementation addendum — Test tasks, test analytics and Quizrr PDF
+
+This section supersedes older test-task descriptions elsewhere in this guide wherever they conflict. It describes the current implementation on `polish/report`.
+
+### 24.1 Test task creation rules
+
+A test task is created by choosing the task type `test` / `Test / Paper Analysis` in `TaskEditorDialog`.
+
+- Test tasks are always saved with `subject = "General"`. The subject selector is replaced by a fixed General test label; normal study tasks retain their subject selector.
+- Test tasks have a separate coverage scope. The persisted `testScope` values are:
+  - `full_syllabus`: includes all syllabus chapters at the selected class level.
+  - `full_chapter`: exactly one selected chapter.
+  - `multi_chapter`: one or more selected chapters.
+  - `topic_wise`: one or more selected chapters plus at least one selected topic.
+- `testClassSelection` stores `11th`, `12th`, or `11th + 12th` for full-syllabus tests.
+- `testChapterIds` stores the selected chapter IDs; `testTopicIds` stores selected topic IDs. The topic picker is scoped to the selected chapters.
+- Chapter selection uses the local `StudyPlanningStore.chapters()` catalogue; topic selection uses `StudyTopicStore.all()`. No syllabus names are sent to a provider unless the user explicitly starts PDF analysis.
+- The chapter modal supports multi-selection for multi-chapter and topic-wise tests. Full Chapter mode enforces exactly one chapter. Full Syllabus mode selects chapters automatically from class level.
+- Save validation rejects invalid scope, missing chapter selections, a full-chapter selection with anything other than one chapter, topic-wise tests with no topics, and a full-syllabus selection with no matching catalogue chapters.
+- Legacy single-chapter fields `chapterId` and `topicId` remain for compatibility with existing planner/task-session links. The new lists are authoritative for test coverage.
+
+### 24.2 Test task data model and persistence
+
+`StudyTask` in `PlannerStore.kt` now includes:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `testPlatform` | String | Quizrr, MathonGo, PW, Manual or Other |
+| `testScope` | String | One of the four coverage modes above |
+| `testClassSelection` | String | Class selection for Full Syllabus |
+| `testChapterIds` | List<String> | All selected chapter IDs |
+| `testTopicIds` | List<String> | All selected topic IDs |
+| `testRank` | Int? | Optional rank |
+| `testPercentile` | Double? | Optional percentile from 0 to 100 |
+| `testTotalQuestions` | Int? | Optional printed/entered total question count |
+| `testBreakdownJson` | String | Compact JSON for imported chapter/topic performance breakdowns |
+
+Existing result fields remain: score, maximum, correct, incorrect, skipped, duration, subject-wise `SubjectTestResult` rows, test notes and result reminder timestamp.
+
+All new fields are stored in the local planner SharedPreferences JSON. `PlannerStore.toJson()` and `fromStored()` preserve them. Planner JSON export/import also carries these fields; older task records remain readable through defaults. The planner file version is unchanged because fields are additive and backward-compatible.
+
+### 24.3 Task editor flow
+
+Owner: `AtelierUi.kt`, composable `TaskEditorDialog`.
+
+1. User selects Test / Paper Analysis.
+2. Subject is fixed to General.
+3. User selects a coverage mode.
+4. Full Syllabus: choose 11th, 12th or both; chapter IDs are populated from the catalogue.
+5. Full Chapter: open chapter modal and select one chapter.
+6. Multi Chapter: open chapter modal and select multiple chapters.
+7. Topic-wise: select multiple chapters, then open topic modal and select one or more topics across those chapters.
+8. User selects platform and result-notification time.
+9. Save validates scope and persists the metadata with the task.
+10. For non-test tasks, test-specific fields are cleared/defaulted and the normal subject/chapter/topic workflow remains unchanged.
+
+The standard task chapter/topic selector remains in place for non-test task types. Test coverage selection is separate and does not mutate the ordinary syllabus-task selection.
+
+### 24.4 Manual test result capture
+
+Owner: `AtelierUi.kt`, composable `MarksDialog`; persistence: `PlannerStore.kt`.
+
+Manual result entry includes:
+- Total obtained marks and maximum marks.
+- Overall correct, incorrect and skipped counts.
+- Total duration in minutes.
+- Rank.
+- Percentile.
+- Total number of questions.
+- Optional test analysis/mistake notes.
+- Repeatable subject-wise rows with marks, maximum, question counts and duration.
+- A helper to sum subject rows into overall totals.
+- Existing JSON result import/export workflow.
+
+Validation rules:
+- Obtained marks cannot exceed maximum marks.
+- Question counts must be non-negative and supplied together.
+- Duration must be 1–1440 minutes when supplied.
+- Rank must be a positive integer.
+- Percentile must be within 0–100.
+- Total questions must be a positive integer when supplied.
+
+Do not infer a missing value from a blank field. Accuracy can be calculated only when the relevant correct/incorrect counts are present.
+
+### 24.5 Quizrr PDF analysis — structured extraction
+
+The user explicitly selects a PDF through the Android document picker. The file is held in memory for the selected analysis and sent only after the user taps the send action.
+
+Files and call flow:
+
+1. `AtelierUi.kt` — test task editor exposes the Quizrr PDF selection and result-review UI.
+2. `MainActivity.kt` — `pickTestResultPdf()` starts the document picker; `onActivityResult()` reads and size-checks the selected PDF; `analyzePendingTestPdf()` builds the extraction prompt; `applyTestPdfAnalysis()` validates and applies the structured result.
+3. `AiRequestExecutor.kt` — `analyzeTestPdf()` routes to configured high-capability Gemini accounts, with provider fallback. The request uses the PDF as inline application/pdf data. The PDF bytes are not persisted by this method.
+4. `PlannerStore.kt` — stores accepted test fields and JSON breakdown.
+5. `VigilReportExporter.kt` — includes accepted test metadata in Reports JSON data.
+6. `AtelierUi.kt` — shows the extraction review and requires explicit confirmation before applying values.
+
+Current extraction schema: `vigil.quizrr-result.v2`.
+
+Top-level keys:
+- `score`, `maximum`
+- `rank`, `percentile`
+- `totalQuestions`
+- `correct`, `incorrect`, `skipped`
+- `durationMinutes`
+- `subjects[]`: subject marks, maximum, rank, percentile, total questions, correct/incorrect/skipped and duration.
+- `chapters[]`: chapter/subject and marks/question breakdown where printed.
+- `topics[]`: topic/chapter/subject and question breakdown where printed.
+- `analysisNotes`: at most three short factual observations.
+
+Extraction constraints:
+- Return JSON only, without markdown or explanatory prose.
+- Use null for values not printed or not legible.
+- Do not infer rank, percentile, marks, counts, accuracy or duration.
+- Do not invent chapter/topic rows.
+- Unsupported breakdowns are empty arrays.
+- Non-Quizrr documents return a schema-tagged error.
+- The app validates the schema and core total marks before saving.
+- Chapter/topic arrays are preserved in `testBreakdownJson`; the current UI shows their counts in the review panel. They are not yet expanded into an editable per-topic correction grid.
+
+Privacy boundary:
+- Selecting a file does not itself upload it.
+- Upload occurs only after explicit user confirmation.
+- The app displays a notice about provider data handling and advises redacting personal identifiers.
+- Do not claim that provider-side retention or processing is controlled by Vigil.
+
+### 24.6 Test analytics and Reports UI
+
+Owner: `AtelierUi.kt`, `ReportsScreen`.
+
+The Test Analytics tab includes:
+- Weighted average, best and lowest score percentage.
+- Overall question accuracy from complete count records only.
+- Attempted question accuracy, skipped totals and average recorded duration.
+- Latest score change versus the previous recorded test.
+- Latest available rank and percentile.
+- Score trend and subject-wise weighted performance.
+- Per-test cards showing platform, coverage type, chapter count, score and available rank/percentile/question metadata.
+
+`VigilReportExporter.kt` / `VigilReportAnalytics.build()` supplies shared local report JSON. Test entries include platform, score, question counts, duration, rank, percentile, total questions, scope, class selection, selected chapter/topic IDs and the accepted chapter/topic breakdown JSON.
+
+The Reports UI uses the existing Atelier palette, cards, metrics, section headings and buttons. New test controls must continue to use those shared custom Compose components and must render correctly in all five app themes.
+
+### 24.7 Relevant source file responsibilities
+
+| File | Test/report responsibility |
+|---|---|
+| `AtelierUi.kt` | Task editor, scope picker modals, topic picker, MarksDialog, Quizrr review UI and Reports/Test Analytics visuals. |
+| `PlannerStore.kt` | `StudyTask`, `SubjectTestResult`, task creation, local persistence, JSON serialization/import/export and test-result JSON validation. |
+| `StudyPlanningPlus.kt` | `SyllabusChapter`, `StudyPlanningStore.chapters()`, `StudyTopic` and `StudyTopicStore.all()`; source of selectable chapters/topics. |
+| `StudyIntelligenceEngine.kt` | Syllabus/topic intelligence, local study/test analytics and mastery calculations. |
+| `MainActivity.kt` | Document picker, in-memory PDF state, prompt assembly, provider invocation handoff, schema validation, confirmation and task update. |
+| `AiRequestExecutor.kt` | HTTPS Gemini PDF request, high-tier provider selection/fallback, request/response parsing and event logging. |
+| `VigilReportExporter.kt` | Shared report JSON, complete profile and visual report data; includes test result metadata. |
+| `ReportAnalyticsEngine.kt` | Shared deterministic Reports analytics and Weekly Coach summary facts. |
+| `StudyEventLedger.kt` | Local audit events for AI requests and study/syllabus changes. |
+
+### 24.8 Regression checklist for test changes
+
+- Create each of the four test coverage types.
+- Confirm every test task is saved with General subject.
+- Full Syllabus: verify 11th, 12th and combined chapter selection.
+- Full Chapter: verify exactly one chapter is required.
+- Multi Chapter: verify multiple chapters survive save, app restart, edit and JSON export/import.
+- Topic-wise: verify topics are limited to selected chapters and at least one is required.
+- Change coverage mode and ensure stale topic IDs are not accidentally included.
+- Confirm non-test task creation and ordinary subject/chapter/topic selection remain unchanged.
+- Enter manual marks, rank, percentile, total questions and subject rows; close/reopen and confirm persistence.
+- Validate invalid rank, percentile, duration, marks and question counts.
+- Quizrr: choose PDF, cancel before sending, then analyse; verify JSON-only schema v2 response, null handling, review-before-save and persistence.
+- Verify invalid/unsupported PDF response does not alter the task.
+- Verify Reports Test Analytics uses only available data and does not treat missing values as zero.
+- Verify all five themes and narrow phone layouts.
+- Run the Android build before describing the branch as build-verified.
+
