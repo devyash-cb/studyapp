@@ -4000,6 +4000,43 @@ private fun ReportsScreen(activity: MainActivity) {
                 }
                 if (phaseRows.isEmpty()) AText("Phase-level detail is not available for these sessions; totals above use saved session durations.", size = 8, color = c.muted)
             }
+            SectionTitle("FOCUS & EFFICIENCY DISTRIBUTION", "Session estimates are descriptive signals, not objective measures of attention.")
+            val qualityRows = listOf(
+                Triple("Focus score · 0–49", sessionRows.count { it.focusScore in 0..49 }, c.ochre),
+                Triple("Focus score · 50–79", sessionRows.count { it.focusScore in 50..79 }, c.accent),
+                Triple("Focus score · 80–100", sessionRows.count { it.focusScore in 80..100 }, c.sage)
+            )
+            val efficiencyRows = listOf(
+                Triple("Efficiency · 0–49%", sessionRows.count { it.efficiency in 0..49 }, c.ochre),
+                Triple("Efficiency · 50–79%", sessionRows.count { it.efficiency in 50..79 }, c.accent),
+                Triple("Efficiency · 80–100%", sessionRows.count { it.efficiency in 80..100 }, c.sage)
+            )
+            AtelierCard(compact = true) {
+                AText("FOCUS SCORE", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                qualityRows.forEach { (label, count, color) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AText(label, size = 9, color = c.ink2, modifier = Modifier.weight(1f))
+                        AText("$count", size = 9, color = color, family = Technical)
+                    }
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                        Box(Modifier.fillMaxWidth((count.toFloat() / sessionRows.size.coerceAtLeast(1)).coerceIn(0f,1f)).fillMaxHeight()
+                            .background(color, RoundedCornerShape(8.dp)))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                AText("EFFICIENCY ESTIMATE", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                efficiencyRows.forEach { (label, count, color) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AText(label, size = 9, color = c.ink2, modifier = Modifier.weight(1f))
+                        AText("$count", size = 9, color = color, family = Technical)
+                    }
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                        Box(Modifier.fillMaxWidth((count.toFloat() / sessionRows.size.coerceAtLeast(1)).coerceIn(0f,1f)).fillMaxHeight()
+                            .background(color, RoundedCornerShape(8.dp)))
+                    }
+                }
+                if (sessionRows.isEmpty()) AText("No recorded sessions in this period.", size = 8, color = c.muted)
+            }
             SectionTitle("RECORDED SESSIONS")
             if(sessionRows.isEmpty())EmptyCard("No sessions in this period","Recorded sessions from this date range will appear here.")
             sessionRows.sortedByDescending{it.endedAt}.forEach{session->
