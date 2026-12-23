@@ -50,7 +50,15 @@ object VigilReportAnalytics {
                 .put("correct", task.correctAnswers ?: JSONObject.NULL)
                 .put("incorrect", task.incorrectAnswers ?: JSONObject.NULL)
                 .put("skipped", task.skippedQuestions ?: JSONObject.NULL)
-                .put("durationMinutes", task.testDurationMinutes ?: JSONObject.NULL))
+                .put("durationMinutes", task.testDurationMinutes ?: JSONObject.NULL)
+                .put("rank", task.testRank ?: JSONObject.NULL)
+                .put("percentile", task.testPercentile ?: JSONObject.NULL)
+                .put("totalQuestions", task.testTotalQuestions ?: JSONObject.NULL)
+                .put("scope", task.testScope)
+                .put("classSelection", task.testClassSelection)
+                .put("chapterIds", JSONArray(task.testChapterIds))
+                .put("topicIds", JSONArray(task.testTopicIds))
+                .put("breakdown", runCatching { JSONObject(task.testBreakdownJson) }.getOrDefault(JSONObject())))
         }
         val taskArray = JSONArray()
         tasks.forEach { task ->
