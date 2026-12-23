@@ -44,7 +44,7 @@ object AiIntegrationShell {
         }
     }
 
-    fun weeklyCoachPrompt(tasks: List<StudyTask>, usageSummary: String): String = buildString {
+    fun weeklyCoachPrompt(tasks: List<StudyTask>, usageSummary: String, analyticsSummary: String = ""): String = buildString {
         appendLine("You are Vigil's weekly study coach. Review last-seven-days activity and planner records.")
         appendLine("Review progress, app-switching patterns, planned versus recorded activity, and next week's realistic improvements.")
         appendLine("Recommend revision priorities, follow-up practice, buffer time and a fallback plan.")
@@ -56,6 +56,10 @@ object AiIntegrationShell {
         }
         appendLine("LAST-SEVEN-DAYS DEVICE SUMMARY:")
         appendLine(usageSummary)
+        if (analyticsSummary.isNotBlank()) {
+            appendLine("DETERMINISTIC REPORT ANALYTICS:")
+            appendLine(analyticsSummary)
+        }
     }
 }
 
