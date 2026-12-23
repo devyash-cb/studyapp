@@ -1801,7 +1801,7 @@ private fun TimelineEntry(title: String, duration: String, time: String, kind: S
 
 
 @Composable
-private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit,onMarks:(StudyTask)->Unit,onDelete:(StudyTask)->Unit,onEdit:(StudyTask)->Unit) {
+private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onAddTest:()->Unit,onImport:()->Unit,onMarks:(StudyTask)->Unit,onDelete:(StudyTask)->Unit,onEdit:(StudyTask)->Unit) {
     val refreshRevision = LocalAtelierRevision.current
     ExamLockCard(activity)
     var tab by remember { mutableStateOf("Today’s Plan") }
@@ -1813,7 +1813,7 @@ private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit
     }
     Spacer(Modifier.height(9.dp))
     when(tab) {
-        "Today’s Plan" -> PlannerTasksPanel(activity,onAdd,onImport,onMarks,onDelete,onEdit)
+        "Today’s Plan" -> PlannerTasksPanel(activity,onAdd,onAddTest,onImport,onMarks,onDelete,onEdit)
         "Chapters & Topics" -> ChapterTopicsScreen(activity,onAdd)
         else -> BacklogHub(activity)
     }
@@ -3069,6 +3069,7 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
 private fun PlannerTasksPanel(
     activity: MainActivity,
     onAdd: () -> Unit,
+    onAddTest: () -> Unit,
     onImport: () -> Unit,
     onMarks: (StudyTask) -> Unit,
     onDelete: (StudyTask) -> Unit,
@@ -3108,7 +3109,10 @@ private fun PlannerTasksPanel(
         Spacer(Modifier.height(6.dp))
         AText("$remainingMinutes planned minutes remaining", size = 10, color = c.muted, family = Technical)
         Spacer(Modifier.height(12.dp))
-        AtelierButton("＋  Create a task", accent = true, onClick = onAdd)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierButton("＋  Create a task", modifier = Modifier.weight(1f), accent = true, onClick = onAdd)
+            AtelierButton("＋  Test task", modifier = Modifier.weight(1f), compact = true, onClick = onAddTest)
+        }
         Spacer(Modifier.height(7.dp))
         Row(Modifier.fillMaxWidth()) {
             AtelierButton("Import JSON", modifier = Modifier.weight(1f), onClick = onImport)
@@ -3128,7 +3132,10 @@ private fun PlannerTasksPanel(
         "${visibleTasks.size} tasks in this date range")
     if (visibleTasks.isEmpty()) {
         EmptyCard("Your planner is ready", "Start with one concrete task. Organise it by subject, chapter and activity.")
-        AtelierButton("Add your first task", accent = true, onClick = onAdd)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierButton("Add task", modifier = Modifier.weight(1f), accent = true, onClick = onAdd)
+            AtelierButton("Create test", modifier = Modifier.weight(1f), compact = true, onClick = onAddTest)
+        }
     } else {
         val labels = mapOf(
             "lecture" to "Lectures", "notes" to "Notes", "question_practice" to "Question practice",
@@ -5155,14 +5162,14 @@ private fun YouTubeRulesSettings(activity: MainActivity) {
 }
 
 @Composable
-private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, onDismiss: () -> Unit, onSave: (StudyTask) -> Unit) {
+private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, initialTest: Boolean = false, onDismiss: () -> Unit, onSave: (StudyTask) -> Unit) {
     val c = LocalAtelier.current
     var title by remember { mutableStateOf(task?.title ?: "") }
-    var subject by remember { mutableStateOf(task?.subject ?: activity.getSharedPreferences("vigil_today_quick_add", 0).getString("subject", "").orEmpty().takeIf { it != "All" } ?: "") }
+    var subject by remember { mutableStateOf(task?.subject ?: if (initialTest) "General" else activity.getSharedPreferences("vigil_today_quick_add", 0).getString("subject", "").orEmpty().takeIf { it != "All" } ?: "") }
     var chapter by remember { mutableStateOf(task?.chapter ?: "") }
     var selectedChapterId by remember { mutableStateOf(if (task != null) task.chapterId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add", 0).getString("chapterId", "All").orEmpty().takeIf { it != "All" } ?: "") }
     var selectedTopicId by remember { mutableStateOf(if (task != null) task.topicId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add", 0).getString("topicId", "All").orEmpty().takeIf { it != "All" } ?: "") }
-    var taskType by remember { mutableStateOf(task?.taskType?.ifBlank { "practice" } ?: "practice") }
+    var taskType by remember { mutableStateOf(task?.taskType?.ifBlank { "practice" } ?: if (initialTest) "test" else "practice") }
     var testPlatform by remember { mutableStateOf(task?.testPlatform ?: "Manual") }
     var testScope by remember { mutableStateOf(task?.testScope ?: "full_chapter") }
     var testClassSelection by remember { mutableStateOf(task?.testClassSelection ?: "11th") }
@@ -5184,7 +5191,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
     val chosenChapter = syllabusChapters.firstOrNull { it.id == selectedChapterId }
     val syllabusTopics = remember(syllabusRevision, selectedChapterId) { StudyTopicStore.all(activity).filter { it.chapterId == selectedChapterId } }
     val chosenTopic = syllabusTopics.firstOrNull { it.id == selectedTopicId }
-    var category by remember { mutableStateOf(task?.category ?: "question_practice") }
+    var category by remember { mutableStateOf(task?.category ?: if (initialTest) "test" else "question_practice") }
     var date by remember { mutableStateOf(task?.plannedDate ?: StudyPlanningStore.today(activity)) }
     var startTime by remember { mutableStateOf(task?.plannedStartMinute?.let { RestSlot.format(it) } ?: "") }
     var minutes by remember { mutableStateOf((task?.plannedMinutes ?: 45).toString()) }
