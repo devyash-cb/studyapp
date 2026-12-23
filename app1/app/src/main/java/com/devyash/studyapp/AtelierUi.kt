@@ -4537,15 +4537,15 @@ private fun AiStudioScreen(activity: MainActivity) {
         }
         AText("Reviews the last seven days, app-switching patterns, planned versus recorded activity and next week's realistic improvements.", size = 11, color = c.muted)
         Spacer(Modifier.height(8.dp))
-        PaperSlip(AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
+        PaperSlip(AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage, ReportAnalyticsEngine.coachSummary(FocusTimerStore.recentSessions(activity, 500), coachTasks, StudyPlanningStore.today(activity))))
         Spacer(Modifier.height(9.dp))
         AtelierButton("Copy weekly coach brief", onClick = {
-            activity.copyText("Vigil weekly coach brief", AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
+            activity.copyText("Vigil weekly coach brief", AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage, ReportAnalyticsEngine.coachSummary(FocusTimerStore.recentSessions(activity, 500), coachTasks, StudyPlanningStore.today(activity))))
         })
         Spacer(Modifier.height(7.dp))
         AtelierButton(if (aiBusy) "Generating…" else "Generate weekly review · High", primary = true, onClick = {
             generateWithProvider("AI Weekly Coach", AiWorkload.WEEKLY_COACH,
-                AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
+                AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage, ReportAnalyticsEngine.coachSummary(FocusTimerStore.recentSessions(activity, 500), coachTasks, StudyPlanningStore.today(activity))))
         })
     }
     AtelierCard {
