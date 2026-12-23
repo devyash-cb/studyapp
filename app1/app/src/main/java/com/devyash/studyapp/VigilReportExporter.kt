@@ -107,6 +107,7 @@ object VigilReportAnalytics {
             .put("settings", JSONObject(VigilSettingsStore.exportJson(context)))
             .put("studyBackup", JSONObject(StudyIntelligenceEngine.exportBackup(context)))
             .put("focusSessions", sessions)
+            .put("aiCoachInbox", AiChatStore.exportJson(context))
             .put("visualReports", build(context))
             .toString(2)
     }
