@@ -45,7 +45,8 @@ data class StudyTask(
     val completedAt: Long? = null,
     val testResultAt: Long? = null,
     val subjectResults: List<SubjectTestResult> = emptyList(),
-    val testNotes: String = ""
+    val testNotes: String = "",
+    val testPlatform: String = "Manual"
 )
 
 object PlannerStore {
@@ -442,7 +443,8 @@ object PlannerStore {
                 .put("completedAt", task.completedAt ?: JSONObject.NULL)
                 .put("testResultAt", task.testResultAt ?: JSONObject.NULL)
                 .put("subjectResults", subjectResultsToJson(task.subjectResults))
-                .put("testNotes", task.testNotes))
+                .put("testNotes", task.testNotes)
+                .put("testPlatform", task.testPlatform))
         }
         return root.put("tasks", tasks).toString(2)
     }
@@ -465,6 +467,7 @@ object PlannerStore {
         .put("testResultAt", task.testResultAt ?: JSONObject.NULL)
         .put("subjectResults", subjectResultsToJson(task.subjectResults))
         .put("testNotes", task.testNotes)
+        .put("testPlatform", task.testPlatform)
 
     private fun fromStored(o: JSONObject) = StudyTask(
         id = o.optString("id"), title = o.optString("title"),
@@ -487,6 +490,7 @@ object PlannerStore {
         completedAt = if (o.isNull("completedAt")) null else o.optLong("completedAt"),
         testResultAt = if (o.isNull("testResultAt")) null else o.optLong("testResultAt").takeIf { it > 0L },
         subjectResults = parseSubjectResults(o.optJSONArray("subjectResults"), false),
-        testNotes = o.optString("testNotes")
+        testNotes = o.optString("testNotes"),
+        testPlatform = o.optString("testPlatform", "Manual").take(40)
     )
 }
