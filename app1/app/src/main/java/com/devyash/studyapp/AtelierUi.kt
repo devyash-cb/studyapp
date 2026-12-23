@@ -3895,7 +3895,7 @@ private fun ReportsScreen(activity: MainActivity) {
     val appTotals = UsageTracker.topAppsToday(activity, 20)
     val browserBreakdown = UsageTracker.browserBreakdownToday(activity)
     val recent = UsageTracker.recentToday(activity, 30)
-    val events = StudyEventLedger.recent(activity, 100)
+    val events = StudyEventLedger.recent(activity, 500)
     val mastered = topics.count { it.status.equals("Mastered", true) }
     val syllabusPercent = if (topics.isEmpty()) 0 else (mastered * 100 / topics.size)
     val averageTest = if (tests.isEmpty()) null else
@@ -4036,6 +4036,30 @@ private fun ReportsScreen(activity: MainActivity) {
                     }
                 }
                 if (sessionRows.isEmpty()) AText("No recorded sessions in this period.", size = 8, color = c.muted)
+            }
+            SectionTitle("TIME-OF-DAY STUDY TIMELINE", "Reconstructed from saved phase end times and durations.")
+            val phaseTimeline = sessionRows.flatMap { session ->
+                session.phases.filter { it.durationSec > 0L && it.kind != "started" }.map { phase ->
+                    Triple(phase.endedAt - phase.durationSec * 1000L, phase, session)
+                }
+            }.sortedBy { it.first }
+            val clockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+            if (phaseTimeline.isEmpty()) EmptyCard("No phase timeline available", "New timer sessions will populate this timeline. Older records without phase logs remain visible in session history.")
+            else phaseTimeline.takeLast(40).forEach { (startAt, phase, session) ->
+                val phaseColor = when (phase.kind) { "break" -> c.ochre; "unexpected" -> c.crimson; else -> c.sage }
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(phase.label, size = 10, color = c.ink, weight = FontWeight.SemiBold)
+                            AText("${clockFormat.format(Date(startAt))} – ${clockFormat.format(Date(phase.endedAt))} · ${session.displayName}", size = 8, color = c.muted)
+                        }
+                        AText(formatDuration(phase.durationSec * 1000L), size = 9, color = phaseColor, family = Technical)
+                    }
+                    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                        Box(Modifier.fillMaxWidth((phase.durationSec.toFloat() / session.rawStudySeconds.coerceAtLeast(phase.durationSec).toFloat()).coerceIn(0f,1f)).fillMaxHeight()
+                            .background(phaseColor, RoundedCornerShape(8.dp)))
+                    }
+                }
             }
             SectionTitle("RECORDED SESSIONS")
             if(sessionRows.isEmpty())EmptyCard("No sessions in this period","Recorded sessions from this date range will appear here.")
@@ -4227,6 +4251,29 @@ private fun ReportsScreen(activity: MainActivity) {
                     MetricCard("Question accuracy", if (totalQuestions == 0) "--" else String.format(Locale.getDefault(), "%.1f%%", totalCorrect * 100.0 / totalQuestions),
                         if (totalQuestions == 0) "Question counts not entered" else "$totalCorrect / $totalQuestions correct", c.sage, Modifier.weight(1f))
                 }
+                val completeQuestionTests = tests.filter { it.correctAnswers != null && it.incorrectAnswers != null && it.skippedQuestions != null }
+                val attemptedQuestions = completeQuestionTests.sumOf { it.correctAnswers!! + it.incorrectAnswers!! }
+                val correctQuestions = completeQuestionTests.sumOf { it.correctAnswers!! }
+                val skippedQuestions = completeQuestionTests.sumOf { it.skippedQuestions!! }
+                val timedTests = tests.mapNotNull { it.testDurationMinutes }.filter { it > 0 }
+                val scoreChange = orderedTests.takeLast(2).let { pair ->
+                    if (pair.size < 2) null else
+                        (pair.last().testScore!! / pair.last().testMaximum!! * 100.0) -
+                        (pair.first().testScore!! / pair.first().testMaximum!! * 100.0)
+                }
+                SectionTitle("TEST DIAGNOSTICS", "Question-level statistics use only tests with complete entered counts.")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetricCard("Attempt accuracy", if (attemptedQuestions == 0) "--" else String.format(Locale.getDefault(), "%.1f%%", correctQuestions * 100.0 / attemptedQuestions),
+                        "$correctQuestions / $attemptedQuestions attempted", c.sage, Modifier.weight(1f))
+                    MetricCard("Skipped", if (completeQuestionTests.isEmpty()) "--" else skippedQuestions.toString(),
+                        "${completeQuestionTests.size} tests with full counts", c.ochre, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetricCard("Avg test duration", if (timedTests.isEmpty()) "--" else "${timedTests.average().toInt()} min",
+                        "${timedTests.size} timed tests", c.accent, Modifier.weight(1f))
+                    MetricCard("Latest score change", scoreChange?.let { (if (it >= 0) "+" else "") + String.format(Locale.getDefault(), "%.1f pp", it) } ?: "--",
+                        "Versus previous recorded test", if ((scoreChange ?: 0.0) >= 0) c.sage else c.ochre, Modifier.weight(1f))
+                }
                 SectionTitle("SCORE TREND", "Chronological results. This is a score percentage, not a rank.")
                 val recentTrend = orderedTests.takeLast(12)
                 val trendMax = recentTrend.maxOfOrNull { it.testScore!! / it.testMaximum!! * 100.0 }?.coerceAtLeast(1.0) ?: 1.0
@@ -4369,6 +4416,22 @@ private fun ReportsScreen(activity: MainActivity) {
                     AText("$count / ${topics.size}", size = 9, color = c.accent, family = Technical)
                 }
             }
+            val syllabusChanges = events.filter { it.type == "syllabus_topic_status_changed" && it.occurredAt >= System.currentTimeMillis() - 30L * 86400000L }
+            val newlyMastered = syllabusChanges.count { runCatching { JSONObject(it.payload).optString("to") == "Mastered" }.getOrDefault(false) }
+            val latestSyllabusChanges = syllabusChanges.take(8)
+            SectionTitle("MASTERY MOMENTUM · LAST 30 DAYS", "Tracks status changes from the moment this history feature is available; older topic edits cannot be reconstructed.")
+            AtelierCard(compact = true) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column { AText("STATUS CHANGES", size = 8, color = c.muted, family = Technical); AText("${syllabusChanges.size}", size = 18, color = c.accent, weight = FontWeight.Bold) }
+                    Column(horizontalAlignment = Alignment.End) { AText("MOVED TO MASTERED", size = 8, color = c.muted, family = Technical); AText("$newlyMastered", size = 18, color = c.sage, weight = FontWeight.Bold) }
+                }
+                latestSyllabusChanges.forEach { event ->
+                    val payload = runCatching { JSONObject(event.payload) }.getOrDefault(JSONObject())
+                    AText("${payload.optString("topic", "Topic")} · ${payload.optString("from")} → ${payload.optString("to")}", size = 9, color = c.ink2)
+                    AText(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(event.occurredAt)), size = 8, color = c.muted)
+                }
+                if (syllabusChanges.isEmpty()) AText("No topic status changes recorded yet. Future changes will build this history.", size = 8, color = c.muted)
+            }
             SectionTitle("BACKLOG BREAKDOWN · SIX CATEGORIES")
             StudyBacklogStore.types.forEach { (type, label) ->
                 val count = backlogs.count { it.type == type && !it.done }
@@ -4386,6 +4449,33 @@ private fun ReportsScreen(activity: MainActivity) {
                     Box(Modifier.fillMaxWidth(if (backlogs.isEmpty()) 0f else completedBacklog.toFloat() / backlogs.size)
                         .fillMaxHeight().background(c.sage, RoundedCornerShape(8.dp)))
                 }
+            }
+            SectionTitle("PLANNED VS TIMER-RECORDED EXECUTION", "Only sessions explicitly linked to a task count as actual time; unlinked focus sessions are not guessed.")
+            val linkedActualSeconds = taskRows.associate { task ->
+                task.id to sessionRows.filter { task.id in it.taskIds || task.id == it.taskId }.sumOf { it.rawStudySeconds }
+            }
+            val plannedTotalMinutes = taskRows.sumOf { it.plannedMinutes.coerceAtLeast(0) }
+            val actualTotalSeconds = linkedActualSeconds.values.sum()
+            AtelierCard(compact = true) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column { AText("PLANNED", size = 8, color = c.muted, family = Technical); AText("${plannedTotalMinutes} min", size = 16, color = c.ink, weight = FontWeight.Bold) }
+                    Column(horizontalAlignment = Alignment.End) { AText("LINKED TIMER", size = 8, color = c.muted, family = Technical); AText(formatDuration(actualTotalSeconds * 1000L), size = 16, color = c.sage, weight = FontWeight.Bold) }
+                }
+                taskRows.take(20).forEach { task ->
+                    val actual = linkedActualSeconds[task.id] ?: 0L
+                    val ratio = if (task.plannedMinutes <= 0) 0f else (actual.toFloat() / (task.plannedMinutes * 60f)).coerceIn(0f,1f)
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(task.title.take(36), size = 9, color = c.ink2)
+                            AText("${formatDuration(actual * 1000L)} / ${task.plannedMinutes} min planned · ${if (task.status == "completed") "completed" else task.status}", size = 8, color = c.muted)
+                        }
+                        AText(if (actual == 0L) "NO LINK" else "${(ratio * 100).toInt()}%", size = 8, color = if (actual == 0L) c.muted else c.accent, family = Technical)
+                    }
+                    Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(5.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                        Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(c.sage, RoundedCornerShape(8.dp)))
+                    }
+                }
+                if (taskRows.isEmpty()) AText("No planned tasks in this period.", size = 8, color = c.muted)
             }
             SectionTitle("PLAN EXECUTION & MANUAL MOVES")
             AtelierCard {
@@ -4412,6 +4502,28 @@ private fun ReportsScreen(activity: MainActivity) {
                         Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             AText("↳ ${site.label}", modifier = Modifier.weight(1f), size = 10, color = c.muted)
                             AText(formatDuration(site.durationMs), size = 10, color = c.ink2, family = Technical)
+                        }
+                    }
+                }
+            }
+            val historyStart = System.currentTimeMillis() - 30L * 86400000L
+            val historicalUsage = UsageTracker.recentHistory(activity, historyStart, 3000)
+            val dailyUsage = historicalUsage.groupBy { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(it.startedAt)) }
+                .toList().sortedByDescending { it.first }.take(14).reversed()
+            SectionTitle("30-DAY APP & WEBSITE TREND", "Separate app and website totals. Website rows are nested browser activity and must not be added to app totals.")
+            if (dailyUsage.isEmpty()) EmptyCard("No historical usage yet", "New app and website sessions will build this trend.")
+            else {
+                val maxUsage = dailyUsage.maxOfOrNull { day -> day.second.filter { it.kind == "app" }.sumOf { it.durationMs } }?.coerceAtLeast(1L) ?: 1L
+                dailyUsage.forEach { (date, rows) ->
+                    val appMs = rows.filter { it.kind == "app" }.sumOf { it.durationMs }
+                    val siteMs = rows.filter { it.kind == "site" }.sumOf { it.durationMs }
+                    AtelierCard(compact = true) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            AText(date, size = 9, color = c.ink, weight = FontWeight.SemiBold)
+                            AText("Apps ${formatDuration(appMs)} · Sites ${formatDuration(siteMs)}", size = 8, color = c.muted)
+                        }
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                            Box(Modifier.fillMaxWidth((appMs.toFloat() / maxUsage).coerceIn(0f,1f)).fillMaxHeight().background(c.accent, RoundedCornerShape(8.dp)))
                         }
                     }
                 }
