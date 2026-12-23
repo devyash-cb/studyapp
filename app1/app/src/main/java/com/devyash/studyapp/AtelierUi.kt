@@ -4005,6 +4005,27 @@ private fun ReportsScreen(activity: MainActivity) {
                 MetricCard("Avg Test Score", averageTest?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "--", "${tests.size} analyzed tests", c.sage, Modifier.weight(1f))
                 MetricCard("Syllabus Done", "$syllabusPercent%", "$mastered / ${topics.size} topics mastered", c.ochre, Modifier.weight(1f))
             }
+            SectionTitle("7-DAY FOCUS TREND", "Tap into the Study tab for detailed session history.")
+            val dailySeconds = (0..6).map { offset ->
+                val day = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -6 + offset) }
+                val key = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(day.time)
+                val label = SimpleDateFormat("EE", Locale.getDefault()).format(day.time)
+                label to weekSessions.filter { it.date == key }.sumOf { it.rawStudySeconds }
+            }
+            val maxDaily = dailySeconds.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
+            AtelierCard(compact = true) {
+                dailySeconds.forEach { (day, seconds) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AText(day, size = 9, color = c.muted, modifier = Modifier.width(30.dp))
+                        Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                            Box(Modifier.fillMaxWidth((seconds.toFloat() / maxDaily.toFloat()).coerceIn(0f, 1f))
+                                .fillMaxHeight().background(c.accent, RoundedCornerShape(8.dp)))
+                        }
+                        AText(formatDuration(seconds * 1000L), size = 8, color = c.ink2,
+                            modifier = Modifier.width(55.dp).padding(start = 5.dp))
+                    }
+                }
+            }
             SectionTitle("STUDY DISTRIBUTION BY SUBJECT", "Based on timer-recorded sessions, not planned task duration.")
             val subjectSeconds = weekSessions.groupBy { it.subject.ifBlank { "Unassigned" } }
                 .mapValues { (_, rows) -> rows.sumOf { it.rawStudySeconds } }
