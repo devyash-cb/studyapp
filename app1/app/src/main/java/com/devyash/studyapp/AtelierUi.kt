@@ -5316,7 +5316,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                 if (selectedChapters.isNotEmpty()) {
                     selectedChapters.forEach { ch -> AText("• ${ch.subject} / ${ch.chapter}", size = 9, color = c.ink2) }
                 }
-                if (testScope == "topic_wise") {
+                if (testScope != "full_syllabus") {
                     AtelierButton(
                         if (selectedTestTopicIds.isEmpty()) "Select topics across chapters" else "${selectedTestTopicIds.size} topic(s) selected",
                         modifier = Modifier.fillMaxWidth(), compact = true, onClick = { testTopicPickerOpen = true }
@@ -5471,6 +5471,11 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                 !validDate -> error = "Use YYYY-MM-DD for the planned date."
                 date < logicalToday -> error = "Tasks cannot be scheduled in the past."
                 task == null && date == logicalToday && startMin != null && startMin <= nowMinute -> error = "Choose a start time later than the current time."
+                isTest && (testScope !in listOf("full_syllabus", "full_chapter", "multi_chapter", "topic_wise")) -> error = "Choose a valid test coverage type."
+                isTest && testScope != "full_syllabus" && selectedTestChapterIds.isEmpty() -> error = "Select at least one chapter for this test."
+                isTest && testScope == "full_chapter" && selectedTestChapterIds.size != 1 -> error = "Full Chapter tests must contain exactly one chapter."
+                isTest && testScope == "topic_wise" && selectedTestTopicIds.isEmpty() -> error = "Select at least one topic for a topic-wise test."
+                isTest && testScope == "full_syllabus" && selectedTestChapterIds.isEmpty() -> error = "No syllabus chapters found for the selected class level(s). Check your Chapter Library."
                 isTest && resultTime.isNotBlank() && parsedResultAt == null -> error = "Result time must use 24h HH:mm format (e.g. 20:00)."
                 task == null && isTest && parsedResultAt != null && resultDate == logicalToday && parsedResultAt <= System.currentTimeMillis() -> error = "Choose a result time later than the current time."
                 else -> {
@@ -5491,7 +5496,19 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                                 taskType = taskType,
                                 plannedStartMinute = startMin,
                                 testResultAt = parsedResultAt
-                            ).copy(testPlatform = if (isTest) testPlatform else "Manual")
+                            ).copy(
+                                subject = if (isTest) "General" else subject.trim().take(60),
+                                subject = if (isTest) "General" else subject.trim().take(60),
+                                testPlatform = if (isTest) testPlatform else "Manual",
+                                testScope = if (isTest) testScope else "full_chapter",
+                                testClassSelection = if (isTest && testScope == "full_syllabus") testClassSelection else "",
+                                testChapterIds = if (isTest) selectedTestChapterIds.toList() else emptyList(),
+                                testTopicIds = if (isTest) selectedTestTopicIds.toList() else emptyList(),
+                                testScope = if (isTest) testScope else "full_chapter",
+                                testClassSelection = if (isTest && testScope == "full_syllabus") testClassSelection else "",
+                                testChapterIds = if (isTest) selectedTestChapterIds.toList() else emptyList(),
+                                testTopicIds = if (isTest) selectedTestTopicIds.toList() else emptyList()
+                            )
                         } else {
                             task.copy(
                                 title = title.trim().take(120),
