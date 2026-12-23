@@ -4680,6 +4680,21 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         AtelierButton("Import planner / backlog JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.importPlannerJson() })
+        Spacer(Modifier.height(10.dp))
+        SectionTitle("COMPLETE PROFILE & USER DATA")
+        AText("Includes settings, planner, syllabus, backlog, recorded focus sessions and report data. API keys are never exported.", size = 10, color = c.muted)
+        AtelierButton("Export complete profile JSON", modifier = Modifier.fillMaxWidth(), primary = true,
+            onClick = { activity.exportCompleteProfile() })
+        AtelierButton("Import complete profile JSON", modifier = Modifier.fillMaxWidth(),
+            onClick = { activity.importCompleteProfile() })
+        Spacer(Modifier.height(8.dp))
+        SectionTitle("REPORTS & TASKS")
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierButton("Visual report PDF", modifier = Modifier.weight(1f), onClick = { activity.exportVisualReportPdf() })
+            AtelierButton("Reports JSON", modifier = Modifier.weight(1f), onClick = { activity.exportVisualReportJson() })
+        }
+        AtelierButton("Export tasks JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.exportTasksJson() })
+        AtelierButton("Import study backup JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.importStudyBackup() })
     } }
     }
 }
