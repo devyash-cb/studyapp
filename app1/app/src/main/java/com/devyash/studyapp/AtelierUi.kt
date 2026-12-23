@@ -5377,10 +5377,11 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                         val checked = ch.id in selectedTestChapterIds
                         AtelierButton((if (checked) "✓ " else "＋ ") + ch.chapter + if (ch.classLevel in 11..12) " · ${ch.classLevel}th" else "",
                             modifier = Modifier.fillMaxWidth(), compact = true, accent = checked, onClick = {
-                                selectedTestChapterIds = if (testScope == "full_chapter") setOf(ch.id)
+                                val nextSelection = if (testScope == "full_chapter") setOf(ch.id)
                                     else if (checked) selectedTestChapterIds - ch.id else selectedTestChapterIds + ch.id
+                                selectedTestChapterIds = nextSelection
                                 selectedTestTopicIds = selectedTestTopicIds.intersect(StudyTopicStore.all(activity)
-                                    .filter { it.chapterId in selectedTestChapterIds }.map { it.id }.toSet())
+                                    .filter { it.chapterId in nextSelection }.map { it.id }.toSet())
                             })
                     }
                 }
