@@ -57,6 +57,8 @@ class MainActivity : SingleWindowActivity() {
         }
         applySystemBars()
         handleLaunchIntent(intent)
+        VigilAiAutomation.scheduleAll(applicationContext)
+        VigilAiAutomation.processQueue(applicationContext)
         Thread { AppIconCache.prewarm(applicationContext) }.start()
         setContent {
             VigilAtelierTheme(darkTheme) {
@@ -105,6 +107,8 @@ class MainActivity : SingleWindowActivity() {
     override fun onResume() {
         super.onResume()
         UsageTracker.closeSiteSession(this)
+        VigilAiAutomation.scheduleAll(applicationContext)
+        VigilAiAutomation.processQueue(applicationContext)
         StudyPlanningStore.rollover(this)
         StudyBacklogStore.reconcileWithCompletedTasks(this)
         SmartFocusNotifications.evaluate(this, force = true)
