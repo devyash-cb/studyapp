@@ -46,7 +46,11 @@ data class StudyTask(
     val testResultAt: Long? = null,
     val subjectResults: List<SubjectTestResult> = emptyList(),
     val testNotes: String = "",
-    val testPlatform: String = "Manual"
+    val testPlatform: String = "Manual",
+    val testScope: String = "full_chapter",
+    val testClassSelection: String = "",
+    val testChapterIds: List<String> = emptyList(),
+    val testTopicIds: List<String> = emptyList()
 )
 
 object PlannerStore {
@@ -416,7 +420,11 @@ object PlannerStore {
                 testResultAt = resultAt,
                 subjectResults = subjResults,
                 testNotes = item.optString("testNotes").take(1000),
-                testPlatform = item.optString("testPlatform", "Manual").take(40)
+                testPlatform = item.optString("testPlatform", "Manual").take(40),
+                testScope = item.optString("testScope", "full_chapter"),
+                testClassSelection = item.optString("testClassSelection"),
+                testChapterIds = item.optJSONArray("testChapterIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: emptyList(),
+                testTopicIds = item.optJSONArray("testTopicIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: emptyList()
             )
         }
         save(context, all(context) + imported)
@@ -445,7 +453,11 @@ object PlannerStore {
                 .put("testResultAt", task.testResultAt ?: JSONObject.NULL)
                 .put("subjectResults", subjectResultsToJson(task.subjectResults))
                 .put("testNotes", task.testNotes)
-                .put("testPlatform", task.testPlatform))
+                .put("testPlatform", task.testPlatform)
+                .put("testScope", task.testScope)
+                .put("testClassSelection", task.testClassSelection)
+                .put("testChapterIds", JSONArray(task.testChapterIds))
+                .put("testTopicIds", JSONArray(task.testTopicIds)))
         }
         return root.put("tasks", tasks).toString(2)
     }
@@ -469,6 +481,10 @@ object PlannerStore {
         .put("subjectResults", subjectResultsToJson(task.subjectResults))
         .put("testNotes", task.testNotes)
         .put("testPlatform", task.testPlatform)
+        .put("testScope", task.testScope)
+        .put("testClassSelection", task.testClassSelection)
+        .put("testChapterIds", JSONArray(task.testChapterIds))
+        .put("testTopicIds", JSONArray(task.testTopicIds))
 
     private fun fromStored(o: JSONObject) = StudyTask(
         id = o.optString("id"), title = o.optString("title"),
@@ -492,6 +508,10 @@ object PlannerStore {
         testResultAt = if (o.isNull("testResultAt")) null else o.optLong("testResultAt").takeIf { it > 0L },
         subjectResults = parseSubjectResults(o.optJSONArray("subjectResults"), false),
         testNotes = o.optString("testNotes"),
-        testPlatform = o.optString("testPlatform", "Manual").take(40)
+        testPlatform = o.optString("testPlatform", "Manual").take(40),
+        testScope = o.optString("testScope", "full_chapter"),
+        testClassSelection = o.optString("testClassSelection"),
+        testChapterIds = o.optJSONArray("testChapterIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: listOfNotNull(o.optString("chapterId").takeIf { it.isNotBlank() }),
+        testTopicIds = o.optJSONArray("testTopicIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: listOfNotNull(o.optString("topicId").takeIf { it.isNotBlank() })
     )
 }
