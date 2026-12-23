@@ -6686,6 +6686,7 @@ private fun AiCoachScreen(activity: MainActivity) {
     var status by remember { mutableStateOf("") }
     var workload by remember { mutableStateOf<AiWorkload?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var reportPeriod by remember { mutableStateOf("daily") }
     val tasks=PlannerStore.all(activity).filter { it.status!="completed" }
     val drafts=AiDraftApproval.pending(activity)
     val reports=AiReportHistory.recent(activity,5)
@@ -6698,6 +6699,28 @@ private fun AiCoachScreen(activity: MainActivity) {
         return
     }
     val chatMessages = AiChatStore.recent(activity, 40)
+    SectionTitle("SAVED AUTOMATION REPORTS", "Daily, weekly and monthly reports are archived on this device and remain available in AI Coach.")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("daily" to "Daily", "weekly" to "Weekly", "monthly" to "Monthly").forEach { (key, label) ->
+            AtelierButton(label, modifier = Modifier.weight(1f), compact = true, accent = reportPeriod == key, onClick = { reportPeriod = key })
+        }
+    }
+    val archivedReports = VigilAiAutomation.history(activity, reportPeriod, 30)
+    if (archivedReports.isEmpty()) {
+        EmptyCard("No " + reportPeriod + " reports yet", "Reports will appear here after the scheduled automation runs. Offline requests remain queued.")
+    } else archivedReports.forEach { item ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(reportPeriod.uppercase() + " · " + item.optString("periodKey"), size = 9, color = c.accent, weight = FontWeight.Bold)
+                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.optLong("createdAt"))), size = 8, color = c.muted)
+                }
+                AtelierStamp(item.optString("status", "saved").uppercase(), if (item.optString("status") == "completed") "sage" else "ochre")
+            }
+            if (item.optString("status") == "completed") AText(item.optString("body").take(5000), size = 10, color = c.ink2)
+            else AText(item.optString("error", "Waiting for connection or retry."), size = 9, color = c.ochre)
+        }
+    }
     fun prepare(t:String,w:AiWorkload,p:String) { title=t;workload=w;prompt=p }
     fun send() {
         val w=workload ?: return
