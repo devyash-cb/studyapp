@@ -74,8 +74,23 @@ $addition"""
     }
     private fun boundary(c:Context,cal:Calendar){val m=VigilSettingsStore.dayConcludeMinute(c);cal.set(Calendar.HOUR_OF_DAY,m/60);cal.set(Calendar.MINUTE,m%60);cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0)}
     private fun nextDaily(c:Context):Long{val n=System.currentTimeMillis();val x=Calendar.getInstance();boundary(c,x);if(x.timeInMillis<=n)x.add(Calendar.DATE,1);return x.timeInMillis}
-    private fun nextWeekly(c:Context):Long{val n=System.currentTimeMillis();val x=Calendar.getInstance();boundary(c,x);x.add(Calendar.DATE,(Calendar.SUNDAY-x.get(Calendar.DAY_OF_WEEK)+7)%7);if(x.timeInMillis<=n)x.add(Calendar.DATE,7);return x.timeInMillis}
-    private fun nextMonthly(c:Context):Long{val n=System.currentTimeMillis();val x=Calendar.getInstance();boundary(c,x);x.set(Calendar.DAY_OF_MONTH,x.getActualMaximum(Calendar.DAY_OF_MONTH));if(x.timeInMillis<=n){x.add(Calendar.MONTH,1);x.set(Calendar.DAY_OF_MONTH,x.getActualMaximum(Calendar.DAY_OF_MONTH))};return x.timeInMillis}
+    private fun nextWeekly(c:Context):Long{
+        val n=System.currentTimeMillis();val x=Calendar.getInstance();val minute=VigilSettingsStore.dayConcludeMinute(c);boundary(c,x)
+        // A logical Sunday ending before 06:00 concludes on calendar Monday.
+        val targetDay=if(minute<=360)Calendar.MONDAY else Calendar.SUNDAY
+        x.add(Calendar.DATE,(targetDay-x.get(Calendar.DAY_OF_WEEK)+7)%7)
+        if(x.timeInMillis<=n)x.add(Calendar.DATE,7)
+        return x.timeInMillis
+    }
+    private fun nextMonthly(c:Context):Long{
+        val n=System.currentTimeMillis();val x=Calendar.getInstance();val minute=VigilSettingsStore.dayConcludeMinute(c);boundary(c,x)
+        // A logical month's final day concludes on the first calendar day of the next month
+        // when the configured boundary is in the 00:00–06:00 previous-day window.
+        if(minute<=360){x.add(Calendar.MONTH,1);x.set(Calendar.DAY_OF_MONTH,1)}
+        else x.set(Calendar.DAY_OF_MONTH,x.getActualMaximum(Calendar.DAY_OF_MONTH))
+        if(x.timeInMillis<=n){x.add(Calendar.MONTH,1);if(minute<=360)x.set(Calendar.DAY_OF_MONTH,1) else x.set(Calendar.DAY_OF_MONTH,x.getActualMaximum(Calendar.DAY_OF_MONTH))}
+        return x.timeInMillis
+    }
     fun trigger(c:Context,kind:String){
         val day=StudyPlanningStore.today(c);val key=if(kind=="monthly")day.take(7) else day
         if(kind in listOf("daily","weekly","monthly"))enqueue(c,kind,key)
