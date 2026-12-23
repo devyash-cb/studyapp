@@ -3993,23 +3993,48 @@ private fun ReportsScreen(activity: MainActivity) {
                 }
             }
             SectionTitle("DAILY STUDY TIMELINE", "Study, planned breaks and unexpected pauses from recorded sessions.")
-            val phaseRows = sessionRows.flatMap { it.phases }
-            val phaseTotals = phaseRows.groupBy { it.kind }.mapValues { (_, rows) -> rows.sumOf { it.durationSec } }
-            val phaseKinds = listOf("study" to "Focused study", "break" to "Planned breaks", "unexpected" to "Unexpected")
-            val phaseTotal = phaseKinds.sumOf { phaseTotals[it.first] ?: 0L }.coerceAtLeast(1L)
+            val allPhaseRows = sessionRows.flatMap { it.phases }
+            // Raw session counters are authoritative. Phase logs are for the timeline only:
+            // overtime is still study, while pause markers are not study or break time.
+            val phaseRows = allPhaseRows.filter { it.kind !in setOf("started", "paused") && it.durationSec > 0L }
+            val studyPhaseSeconds = sessionRows.sumOf { it.rawStudySeconds }
+            val breakPhaseSeconds = sessionRows.sumOf { it.rawBreakSeconds }
+            val unexpectedPhaseSeconds = sessionRows.sumOf { it.rawUnexpectedSeconds }
+            val plannedBreakSeconds = sessionRows.sumOf { it.plannedBreakMinutes.toLong() * 60L }
+            val breakCount = phaseRows.count { it.kind == "break" }
+            val unexpectedCount = phaseRows.count { it.kind == "unexpected" }
+            val phaseKinds = listOf(
+                Triple("Focused study", studyPhaseSeconds, c.sage),
+                Triple("Actual breaks", breakPhaseSeconds, c.ochre),
+                Triple("Unexpected interruptions", unexpectedPhaseSeconds, c.crimson)
+            )
+            val phaseTotal = phaseKinds.sumOf { it.second }.coerceAtLeast(1L)
             AtelierCard(compact = true) {
-                phaseKinds.forEach { (kind, label) ->
-                    val seconds = phaseTotals[kind] ?: 0L
+                phaseKinds.forEach { (label, seconds, color) ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         AText(label, size = 9, color = c.ink2, modifier = Modifier.weight(1f))
-                        AText(formatDuration(seconds * 1000L), size = 9, color = c.accent, family = Technical)
+                        AText(formatDuration(seconds * 1000L), size = 9, color = color, family = Technical, weight = FontWeight.SemiBold)
                     }
                     Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
                         Box(Modifier.fillMaxWidth((seconds.toFloat() / phaseTotal).coerceIn(0f,1f)).fillMaxHeight()
-                            .background(if(kind=="study") c.sage else if(kind=="break") c.ochre else c.crimson, RoundedCornerShape(8.dp)))
+                            .background(color, RoundedCornerShape(8.dp)))
                     }
                 }
-                if (phaseRows.isEmpty()) AText("Phase-level detail is not available for these sessions; totals above use saved session durations.", size = 8, color = c.muted)
+                Spacer(Modifier.height(7.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    AText("Planned break allowance", size = 8, color = c.muted)
+                    AText(formatDuration(plannedBreakSeconds * 1000L), size = 8, color = c.ink2, family = Technical)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    AText("Recorded break phases", size = 8, color = c.muted)
+                    AText(if (allPhaseRows.isEmpty()) "Unavailable" else breakCount.toString(), size = 8, color = c.ink2, family = Technical)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    AText("Unexpected interruption events", size = 8, color = c.muted)
+                    AText(if (allPhaseRows.isEmpty()) "Unavailable" else unexpectedCount.toString(), size = 8, color = c.ink2, family = Technical)
+                }
+                if (allPhaseRows.isEmpty()) AText("Older sessions may not contain detailed phase logs. Their saved study, break and unexpected durations are still included above.", size = 8, color = c.muted)
+                else AText("Duration totals use saved timer counters, including overtime. Event counts use available phase logs.", size = 8, color = c.muted)
             }
             SectionTitle("FOCUS & EFFICIENCY DISTRIBUTION", "Session estimates are descriptive signals, not objective measures of attention.")
             val qualityRows = listOf(
@@ -4050,7 +4075,7 @@ private fun ReportsScreen(activity: MainActivity) {
             }
             SectionTitle("TIME-OF-DAY STUDY TIMELINE", "Reconstructed from saved phase end times and durations.")
             val phaseTimeline = sessionRows.flatMap { session ->
-                session.phases.filter { it.durationSec > 0L && it.kind != "started" }.map { phase ->
+                session.phases.filter { it.durationSec > 0L && it.kind !in setOf("started", "paused") }.map { phase ->
                     Triple(phase.endedAt - phase.durationSec * 1000L, phase, session)
                 }
             }.sortedBy { it.first }
