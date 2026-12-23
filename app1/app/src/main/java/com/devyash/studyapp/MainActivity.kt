@@ -395,7 +395,10 @@ class MainActivity : SingleWindowActivity() {
             correctAnswers = correct, incorrectAnswers = incorrect, skippedQuestions = skipped,
             testDurationMinutes = duration, subjectResults = subjectResults,
             testNotes = root.optString("analysisNotes").take(500), testPlatform = "Quizrr",
-            testRank = rank, testPercentile = percentile, testTotalQuestions = totalQuestions))
+            testRank = rank, testPercentile = percentile, testTotalQuestions = totalQuestions,
+            testBreakdownJson = JSONObject()
+                .put("chapters", root.optJSONArray("chapters") ?: JSONArray())
+                .put("topics", root.optJSONArray("topics") ?: JSONArray()).toString().take(12000)))
         discardTestPdfAnalysis()
         showNotice("Reviewed Quizrr result saved to the test task.")
     }
