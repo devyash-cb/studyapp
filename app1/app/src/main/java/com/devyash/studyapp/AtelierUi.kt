@@ -4970,6 +4970,12 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                                     .onFailure { activity.showNotice(it.message ?: "Could not save analysis.") }
                             })
                         }
+                    } else if (activity.pendingTestPdfBytes != null) {
+                        AText("Selected file: " + (activity.pendingTestPdfName ?: "PDF"), size = 10, color = c.ink, weight = FontWeight.SemiBold)
+                        AText("The PDF will be sent to the Gemini API configured in your High-tier provider. The file is processed for result extraction; do not upload documents containing unrelated personal information.", size = 9, color = c.ochre)
+                        AtelierButton("Send PDF to Gemini", modifier = Modifier.fillMaxWidth(), primary = true,
+                            enabled = activity.pendingTestPdfBytes != null,
+                            onClick = { activity.analyzePendingTestPdf() })
                     }
                     AtelierButton("Discard analysis", modifier = Modifier.fillMaxWidth(), onClick = { activity.discardTestPdfAnalysis() })
                 }
