@@ -20,12 +20,31 @@ object VigilAiAutomation {
     private const val QUEUE="queue"
     private const val HISTORY="history"
     private const val NOTES="coach_notes"
-    private const val MAX_NOTES=10000
+    private const val MAX_NOTES=40000 // approximately 10k tokens of compact text
     private fun prefs(c:Context)=c.getSharedPreferences(PREFS,0)
     private fun read(c:Context,k:String)=runCatching{JSONArray(prefs(c).getString(k,"[]"))}.getOrDefault(JSONArray())
     private fun write(c:Context,k:String,a:JSONArray){prefs(c).edit().putString(k,a.toString()).apply()}
     fun notes(c:Context)=prefs(c).getString(NOTES,"").orEmpty().take(MAX_NOTES)
     fun saveNotes(c:Context,value:String){prefs(c).edit().putString(NOTES,value.take(MAX_NOTES)).apply()}
+    /** Apply the model's explicit note-update block by asking High-tier AI to rewrite the complete bounded notes. */
+    fun applyNoteUpdate(c:Context,response:String):String {
+        val start="<Ai coach in app notes - update/add - start>"
+        val end="<Ai coach in app notes - update/add - end>"
+        val a=response.indexOf(start);val b=if(a>=0)response.indexOf(end,a+start.length) else -1
+        if(a<0||b<a)return response
+        val addition=response.substring(a+start.length,b).trim()
+        require(addition.isNotBlank()){"AI note update block was empty."}
+        val old=notes(c).ifBlank{"(No existing notes.)"}
+        val prompt="""Rewrite the complete local AI Coach notes. Incorporate the new information, preserve useful current facts, merge duplicates, remove stale/conflicting notes where appropriate, and keep the result concise. Do not add assumptions. Return ONLY the replacement notes, no markdown fences or explanation. Hard limit: $MAX_NOTES characters.
+CURRENT NOTES:
+$old
+NEW INFORMATION:
+$addition"""
+        val compacted=AiRequestExecutor.generate(c,AiWorkload.COMPLEX_REASONING,prompt).trim()
+        require(compacted.isNotBlank()&&compacted.length<=MAX_NOTES){"The rewritten notes were empty or exceeded the storage limit."}
+        saveNotes(c,compacted)
+        return (response.substring(0,a)+response.substring(b+end.length)).trim()
+    }
     fun queue(c:Context)= (0 until read(c,QUEUE).length()).mapNotNull{read(c,QUEUE).optJSONObject(it)}
     fun history(c:Context,period:String?=null,limit:Int=100)= (0 until read(c,HISTORY).length()).mapNotNull{read(c,HISTORY).optJSONObject(it)}
         .filter{period==null||it.optString("period")==period}.sortedByDescending{it.optLong("createdAt")}.take(limit)
