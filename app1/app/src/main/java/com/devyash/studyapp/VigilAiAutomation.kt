@@ -89,7 +89,8 @@ $addition"""
             queue(c).filter{it.optString("status") in listOf("queued","failed")}.take(4).forEach{job->
                 val id=job.optString("id");val period=job.optString("period");val key=job.optString("periodKey");update(c,id,"running")
                 val result=runCatching{runJob(c,period,key)}
-                result.onSuccess{body->
+                result.onSuccess{rawBody->
+                    val body=runCatching{applyNoteUpdate(c,rawBody)}.getOrDefault(rawBody)
                     update(c,id,"completed");archive(c,JSONObject().put("id",id).put("period",period).put("periodKey",key).put("createdAt",System.currentTimeMillis()).put("status","completed").put("body",body).put("tier","High"))
                     AiChatStore.add(c,"assistant",body,"Automation · "+period.replace('_',' ').uppercase())
                     notify(c,period.replace('_',' ').uppercase()+" ready","Your Vigil AI analysis is ready in AI Coach.")
