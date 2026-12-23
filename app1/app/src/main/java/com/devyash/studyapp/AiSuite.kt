@@ -45,6 +45,7 @@ object AiContextBuilder {
                 .put("category", t.category).put("plannedDate", t.plannedDate).put("plannedMinutes", t.plannedMinutes)
                 .put("priority", t.priority).put("status", t.status)
                 .put("testScore", t.testScore ?: JSONObject.NULL).put("testMaximum", t.testMaximum ?: JSONObject.NULL)
+                .put("testPlatform", t.testPlatform)
                 .put("plannedStartMinute", t.plannedStartMinute ?: JSONObject.NULL))
         }
         val recordedSessions = JSONArray()
