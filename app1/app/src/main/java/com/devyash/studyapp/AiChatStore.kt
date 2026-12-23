@@ -39,6 +39,35 @@ object AiChatStore {
         context.getSharedPreferences(PREFS, 0).edit().putString(KEY_MESSAGES, array.toString()).apply()
     }
 
+    fun exportJson(context: Context): JSONArray = JSONArray().also { array ->
+        recent(context, 200).forEach { item ->
+            array.put(JSONObject().put("id", item.id).put("role", item.role)
+                .put("body", item.body).put("source", item.source).put("createdAt", item.createdAt))
+        }
+    }
+
+    fun importJson(context: Context, input: JSONArray): Int {
+        require(input.length() <= 200) { "A backup may contain at most 200 AI Coach messages." }
+        val imported = (0 until input.length()).map { index ->
+            val item = input.optJSONObject(index) ?: error("AI message " + (index + 1) + " is invalid.")
+            val role = item.optString("role")
+            val body = item.optString("body").trim()
+            require(role in setOf("user", "assistant") && body.isNotBlank() && body.length <= 12000) {
+                "AI message " + (index + 1) + " has invalid fields."
+            }
+            AiChatMessage(item.optString("id").ifBlank { UUID.randomUUID().toString() }, role,
+                body, item.optString("source", "Coach").take(40), item.optLong("createdAt", System.currentTimeMillis()))
+        }
+        val merged = (recent(context, 200) + imported).distinctBy { it.id }.sortedBy { it.createdAt }.takeLast(200)
+        val array = JSONArray()
+        merged.forEach { item ->
+            array.put(JSONObject().put("id", item.id).put("role", item.role).put("body", item.body)
+                .put("source", item.source).put("createdAt", item.createdAt))
+        }
+        context.getSharedPreferences(PREFS, 0).edit().putString(KEY_MESSAGES, array.toString()).apply()
+        return imported.size
+    }
+
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, 0).edit().remove(KEY_MESSAGES).apply()
     }
