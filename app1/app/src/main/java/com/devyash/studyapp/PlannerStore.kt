@@ -415,7 +415,8 @@ object PlannerStore {
                 completedAt = if (item.isNull("completedAt")) null else item.optLong("completedAt"),
                 testResultAt = resultAt,
                 subjectResults = subjResults,
-                testNotes = item.optString("testNotes").take(1000)
+                testNotes = item.optString("testNotes").take(1000),
+                testPlatform = item.optString("testPlatform", "Manual").take(40)
             )
         }
         save(context, all(context) + imported)
