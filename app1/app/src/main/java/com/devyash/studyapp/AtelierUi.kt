@@ -1418,6 +1418,7 @@ private fun TimerMiniMetric(label:String,value:String) {
 
 @Composable
 private fun TodayQueueCard(activity: MainActivity) {
+    val c = LocalAtelier.current
     val revision = LocalAtelierRevision.current
     var showAll by remember { mutableStateOf(false) }
     var deleteTask by remember { mutableStateOf<StudyTask?>(null) }
