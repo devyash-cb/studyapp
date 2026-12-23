@@ -1,0 +1,108 @@
+package com.devyash.studyapp
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+
+/** Persistent, local-first scheduler, queue, report archive and compact AI Coach notes. */
+object VigilAiAutomation {
+    private const val PREFS="vigil_ai_automation"
+    private const val QUEUE="queue"
+    private const val HISTORY="history"
+    private const val NOTES="coach_notes"
+    private const val MAX_NOTES=10000
+    private fun prefs(c:Context)=c.getSharedPreferences(PREFS,0)
+    private fun read(c:Context,k:String)=runCatching{JSONArray(prefs(c).getString(k,"[]"))}.getOrDefault(JSONArray())
+    private fun write(c:Context,k:String,a:JSONArray){prefs(c).edit().putString(k,a.toString()).apply()}
+    fun notes(c:Context)=prefs(c).getString(NOTES,"").orEmpty().take(MAX_NOTES)
+    fun saveNotes(c:Context,value:String){prefs(c).edit().putString(NOTES,value.take(MAX_NOTES)).apply()}
+    fun queue(c:Context)= (0 until read(c,QUEUE).length()).mapNotNull{read(c,QUEUE).optJSONObject(it)}
+    fun history(c:Context,period:String?=null,limit:Int=100)= (0 until read(c,HISTORY).length()).mapNotNull{read(c,HISTORY).optJSONObject(it)}
+        .filter{period==null||it.optString("period")==period}.sortedByDescending{it.optLong("createdAt")}.take(limit)
+
+    @Synchronized fun enqueue(c:Context,period:String,key:String):String {
+        val a=read(c,QUEUE);val id=period+":"+key
+        if((0 until a.length()).any{a.optJSONObject(it)?.let{o->o.optString("id")==id&&o.optString("status") in listOf("queued","running")}==true})return id
+        a.put(JSONObject().put("id",id).put("period",period).put("periodKey",key).put("createdAt",System.currentTimeMillis()).put("status","queued").put("attempts",0))
+        write(c,QUEUE,a);return id
+    }
+    private fun update(c:Context,id:String,status:String,error:String=""){
+        val a=read(c,QUEUE);for(i in 0 until a.length()){val o=a.optJSONObject(i)?:continue;if(o.optString("id")==id){o.put("status",status).put("error",error);if(status=="running")o.put("attempts",o.optInt("attempts")+1)}}
+        write(c,QUEUE,a)
+    }
+    private fun archive(c:Context,o:JSONObject){
+        val old=history(c,null,199).filterNot{it.optString("id")==o.optString("id")}.reversed();val a=JSONArray()
+        (old+o).takeLast(200).forEach{a.put(it)};write(c,HISTORY,a)
+    }
+    fun scheduleAll(c:Context){
+        val am=c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        schedule(c,am,"daily",nextDaily(c));schedule(c,am,"weekly",nextWeekly(c));schedule(c,am,"monthly",nextMonthly(c))
+    }
+    private fun schedule(c:Context,am:AlarmManager,kind:String,at:Long){
+        val i=Intent(c,VigilAutomationReceiver::class.java).setAction("com.devyash.vigil.AI_"+kind.uppercase())
+        val p=PendingIntent.getBroadcast(c,kind.hashCode(),i,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        if(Build.VERSION.SDK_INT>=23)am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,p) else am.set(AlarmManager.RTC_WAKEUP,at,p)
+    }
+    private fun boundary(c:Context,cal:Calendar){val m=VigilSettingsStore.dayConcludeMinute(c);cal.set(Calendar.HOUR_OF_DAY,m/60);cal.set(Calendar.MINUTE,m%60);cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0)}
+    private fun nextDaily(c:Context):Long{val n=System.currentTimeMillis();val x=Calendar.getInstance();boundary(c,x);if(x.timeInMillis<=n)x.add(Calendar.DATE,1);return x.timeInMillis}
+    private fun nextWeekly(c:Context):Long{val n=System.currentTimeMillis();val x=Calendar.getInstance();boundary(c,x);x.add(Calendar.DATE,(Calendar.SUNDAY-x.get(Calendar.DAY_OF_WEEK)+7)%7);if(x.timeInMillis<=n)x.add(Calendar.DATE,7);return x.timeInMillis}
+    private fun nextMonthly(c:Context):Long{val n=System.currentTimeMillis();val x=Calendar.getInstance();boundary(c,x);x.set(Calendar.DAY_OF_MONTH,x.getActualMaximum(Calendar.DAY_OF_MONTH));if(x.timeInMillis<=n){x.add(Calendar.MONTH,1);x.set(Calendar.DAY_OF_MONTH,x.getActualMaximum(Calendar.DAY_OF_MONTH))};return x.timeInMillis}
+    fun trigger(c:Context,kind:String){
+        val day=StudyPlanningStore.today(c);val key=if(kind=="monthly")day.take(7) else day
+        if(kind in listOf("daily","weekly","monthly"))enqueue(c,kind,key)
+        if(kind=="daily")enqueue(c,"next_day_plan",day)
+        scheduleAll(c);processQueue(c)
+    }
+    private fun online(c:Context):Boolean{val cm=c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager;val n=cm.activeNetwork?:return false;val cap=cm.getNetworkCapabilities(n)?:return false;return cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}
+    fun processQueue(c:Context){
+        if(!online(c))return
+        Thread {
+            queue(c).filter{it.optString("status") in listOf("queued","failed")}.take(4).forEach{job->
+                val id=job.optString("id");val period=job.optString("period");val key=job.optString("periodKey");update(c,id,"running")
+                val result=runCatching{runJob(c,period,key)}
+                result.onSuccess{body->
+                    update(c,id,"completed");archive(c,JSONObject().put("id",id).put("period",period).put("periodKey",key).put("createdAt",System.currentTimeMillis()).put("status","completed").put("body",body).put("tier","High"))
+                    AiChatStore.add(c,"assistant",body,"Automation · "+period.replace('_',' ').uppercase())
+                    notify(c,period.replace('_',' ').uppercase()+" ready","Your Vigil AI analysis is ready in AI Coach.")
+                }.onFailure{e->
+                    update(c,id,"failed",e.message?:e.javaClass.simpleName)
+                    archive(c,JSONObject().put("id",id).put("period",period).put("periodKey",key).put("createdAt",System.currentTimeMillis()).put("status","failed").put("error",e.message?:e.javaClass.simpleName).put("tier","High"))
+                }
+            }
+        }.start()
+    }
+    private fun runJob(c:Context,period:String,key:String):String{
+        val feature=if(period=="next_day_plan")AiSuiteFeature.PLANNER else if(period=="weekly")AiSuiteFeature.WEEKLY_COACH else AiSuiteFeature.PERFORMANCE
+        val data=AiContextBuilder.build(c,feature)
+        val latest=history(c,null,10).firstOrNull()?.optString("body").orEmpty()
+        val instruction=when(period){
+            "daily"->"Write the DAILY report for logical day "+key+". Cover planned vs actual tasks, timer study, breaks, unexpected interruptions, subject allocation, tests and next-day actions."
+            "weekly"->"Write the WEEKLY report ending "+key+". Compare the latest 7 logical days with the prior 7 days. Cover study trends, plan adherence, rollovers, syllabus, tests, repeated weaknesses and next-week strategy."
+            "monthly"->"Write the MONTHLY report for "+key+". Compare with previous month. Consider exam dates, test trends, syllabus completion and backlogs. Transition toward full-syllabus mocks as exams approach."
+            else->"Create the NEXT-DAY PLAN for the logical day after "+key+". Use rolled-over tasks, backlog, syllabus completion, upcoming exam dates, recent report trends and local AI Coach notes. Prioritise full-syllabus tests/mocks as exams approach; do not schedule isolated theory by habit when exam timing makes mocks/revision more urgent. Respect sleep, rest slots, coaching hours and the setting allowing AI to plan during coaching. Provide flexible windows, buffers and fallback slots. Return drafts only; never modify planner data."
+        }
+        val prompt="You are Vigil's High-tier academic intelligence. Use only the supplied records. Never invent marks, mastery or availability. Separate measured facts, interpretations and recommendations. State missing data. "+instruction+
+            "\nLOCAL AI COACH NOTES (compact persistent context):\n"+notes(c).ifBlank{"(none)"}+
+            "\nPREVIOUS REPORT FOR TREND CONTINUITY:\n"+latest.take(5000)+
+            "\nLOCAL SOURCE DATA JSON:\n"+data.toString()
+        return AiRequestExecutor.generate(c,AiWorkload.WEEKLY_COACH,prompt)
+    }
+    private fun notify(c:Context,title:String,msg:String){
+        val nm=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(NotificationChannel("vigil_ai_automation","Vigil AI reports",NotificationManager.IMPORTANCE_DEFAULT))
+        val b=if(Build.VERSION.SDK_INT>=26)android.app.Notification.Builder(c,"vigil_ai_automation") else @Suppress("DEPRECATION") android.app.Notification.Builder(c)
+        nm.notify((System.currentTimeMillis()%Int.MAX_VALUE).toInt(),b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(msg).build())
+    }
+}
+class VigilAutomationReceiver:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){val kind=i.action?.substringAfterLast('_')?.lowercase()?:return;if(kind=="boot_completed"){VigilAiAutomation.scheduleAll(c);VigilAiAutomation.processQueue(c)}else VigilAiAutomation.trigger(c,kind)}}
+class VigilNetworkReceiver:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){VigilAiAutomation.processQueue(c)}}
