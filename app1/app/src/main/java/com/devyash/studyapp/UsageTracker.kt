@@ -393,6 +393,17 @@ object UsageTracker {
         }
     }
 
+    /** Historical app/site session rows for report ranges; nested website rows remain separate. */
+    fun recentHistory(context: Context, since: Long, limit: Int = 1000): List<UsageActivity> {
+        val labels = SitePolicy.customEntries(context).associate { it.first to it.second }
+        return db(context).recent(since, limit.coerceIn(1, 5000)).map { item ->
+            if (item.kind == "site") {
+                val displayName = labels[item.title].orEmpty()
+                if (displayName.isBlank()) item else item.copy(title = "${item.title} ($displayName)")
+            } else item
+        }
+    }
+
     fun recentToday(context: Context, limit: Int = 12): List<UsageActivity> {
         val start = dayStart()
         val labels = SitePolicy.customEntries(context).associate { it.first to it.second }
