@@ -4088,6 +4088,62 @@ private fun ReportsScreen(activity: MainActivity) {
         }
         "Test Analytics" -> {
             SectionTitle("TEST SCORE & SUBJECT BREAKDOWN")
+            val orderedTests = tests.sortedBy { it.testResultAt ?: it.createdAt }
+            val testAverage = if (tests.isEmpty()) 0.0 else tests.sumOf { it.testScore!! } /
+                tests.sumOf { it.testMaximum!! }.coerceAtLeast(1.0) * 100.0
+            val bestTest = tests.maxByOrNull { it.testScore!! / it.testMaximum!! }
+            val weakestTest = tests.minByOrNull { it.testScore!! / it.testMaximum!! }
+            val subjectTestRows = tests.flatMap { test -> test.subjectResults }
+                .groupBy { it.subject }.mapValues { (_, rows) ->
+                    val maximum = rows.sumOf { it.maximum }.coerceAtLeast(1.0)
+                    rows.sumOf { it.score } / maximum * 100.0 to rows.size
+                }.toList().sortedByDescending { it.second.first }
+            if (tests.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetricCard("Weighted average", String.format(Locale.getDefault(), "%.1f%%", testAverage),
+                        "${tests.size} recorded tests", c.accent, Modifier.weight(1f))
+                    MetricCard("Best result", bestTest?.let { String.format(Locale.getDefault(), "%.1f%%", it.testScore!! / it.testMaximum!! * 100.0) } ?: "--",
+                        bestTest?.title ?: "No result", c.sage, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetricCard("Lowest result", weakestTest?.let { String.format(Locale.getDefault(), "%.1f%%", it.testScore!! / it.testMaximum!! * 100.0) } ?: "--",
+                        weakestTest?.title ?: "No result", c.ochre, Modifier.weight(1f))
+                    val totalQuestions = tests.sumOf { (it.correctAnswers ?: 0) + (it.incorrectAnswers ?: 0) + (it.skippedQuestions ?: 0) }
+                    val totalCorrect = tests.sumOf { it.correctAnswers ?: 0 }
+                    MetricCard("Question accuracy", if (totalQuestions == 0) "--" else String.format(Locale.getDefault(), "%.1f%%", totalCorrect * 100.0 / totalQuestions),
+                        if (totalQuestions == 0) "Question counts not entered" else "$totalCorrect / $totalQuestions correct", c.sage, Modifier.weight(1f))
+                }
+                SectionTitle("SCORE TREND", "Chronological results. This is a score percentage, not a rank.")
+                val recentTrend = orderedTests.takeLast(12)
+                val trendMax = recentTrend.maxOfOrNull { it.testScore!! / it.testMaximum!! * 100.0 }?.coerceAtLeast(1.0) ?: 1.0
+                AtelierCard(compact = true) {
+                    recentTrend.forEachIndexed { index, test ->
+                        val pct = test.testScore!! / test.testMaximum!! * 100.0
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AText((index + 1).toString().padStart(2, '0'), size = 8, color = c.muted, modifier = Modifier.width(24.dp))
+                                AText(test.title.take(28), size = 9, color = c.ink2, modifier = Modifier.weight(1f))
+                                AText(String.format(Locale.getDefault(), "%.1f%%", pct), size = 9, color = c.accent, family = Technical)
+                            }
+                            Box(Modifier.fillMaxWidth().padding(start = 24.dp, top = 3.dp).height(6.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                                Box(Modifier.fillMaxWidth((pct / trendMax).toFloat().coerceIn(0f, 1f)).fillMaxHeight()
+                                    .background(c.accent, RoundedCornerShape(8.dp)))
+                            }
+                        }
+                    }
+                }
+                SectionTitle("SUBJECT-WISE PERFORMANCE", "Weighted by total marks across recorded subject breakdowns.")
+                if (subjectTestRows.isEmpty()) EmptyCard("No subject breakdowns", "Enter subject-wise marks manually or import a supported Quizrr report.")
+                else subjectTestRows.forEach { (subject, result) ->
+                    AtelierCard(compact = true) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AText(subject, size = 11, color = c.ink, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            AText(String.format(Locale.getDefault(), "%.1f%%", result.first), size = 10, color = c.accent, family = Technical)
+                        }
+                        AText("${result.second} subject-result entries", size = 8, color = c.muted)
+                    }
+                }
+            }
             if (tests.isEmpty()) EmptyCard("No analyzed tests yet", "Add a Test task and save its marks to populate this page.")
             else tests.sortedByDescending { it.createdAt }.forEach { task ->
                 val pct = (task.testScore!! / task.testMaximum!! * 100.0).coerceIn(0.0, 100.0)
@@ -4164,12 +4220,50 @@ private fun ReportsScreen(activity: MainActivity) {
                     }
                 }
             }
+            SectionTitle("CHAPTER-LEVEL MASTERY", "Topic status is grouped by subject and chapter.")
+            topics.groupBy { it.subject.ifBlank { "General" } to it.chapter.ifBlank { "Unassigned chapter" } }
+                .toList().sortedBy { (_, rows) -> rows.count { it.status.equals("Mastered", true) } * 100 / rows.size.coerceAtLeast(1) }
+                .take(30).forEach { (key, rows) ->
+                    val done = rows.count { it.status.equals("Mastered", true) }
+                    val pct = done * 100 / rows.size.coerceAtLeast(1)
+                    AtelierCard(compact = true) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                AText(key.second, size = 10, color = c.ink, weight = FontWeight.SemiBold)
+                                AText(key.first + " · ${rows.size} topics", size = 8, color = c.muted)
+                            }
+                            AText("$pct%", size = 10, color = c.accent, family = Technical)
+                        }
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                            Box(Modifier.fillMaxWidth(pct / 100f).fillMaxHeight().background(c.sage, RoundedCornerShape(8.dp)))
+                        }
+                    }
+                }
+            SectionTitle("TOPIC STATUS DISTRIBUTION")
+            val topicStatuses = listOf("Not started", "Learning", "Revision", "Mastered")
+            topicStatuses.forEach { status ->
+                val count = topics.count { it.status.equals(status, true) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AText(status, size = 10, color = c.ink2, modifier = Modifier.weight(1f))
+                    AText("$count / ${topics.size}", size = 9, color = c.accent, family = Technical)
+                }
+            }
             SectionTitle("BACKLOG BREAKDOWN · SIX CATEGORIES")
             StudyBacklogStore.types.forEach { (type, label) ->
                 val count = backlogs.count { it.type == type && !it.done }
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     AText(label, size = 11, color = c.ink2, modifier = Modifier.weight(1f))
                     AText(count.toString(), size = 11, color = c.accent, family = Technical, weight = FontWeight.Bold)
+                }
+            }
+            val completedBacklog = backlogs.count { it.done }
+            AtelierCard(compact = true) {
+                AText("Backlog completion", size = 11, color = c.ink, weight = FontWeight.SemiBold)
+                AText("$completedBacklog completed · ${backlogs.size - completedBacklog} open · ${backlogs.size} total",
+                    size = 9, color = c.muted)
+                Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                    Box(Modifier.fillMaxWidth(if (backlogs.isEmpty()) 0f else completedBacklog.toFloat() / backlogs.size)
+                        .fillMaxHeight().background(c.sage, RoundedCornerShape(8.dp)))
                 }
             }
             SectionTitle("PLAN EXECUTION & MANUAL MOVES")
