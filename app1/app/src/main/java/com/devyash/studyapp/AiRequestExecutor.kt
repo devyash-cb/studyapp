@@ -40,9 +40,9 @@ object AiRequestExecutor {
         require(endpoint.startsWith("https://", true)) { "Provider endpoints must use HTTPS." }
         val model = account.model.removePrefix("models/")
         val url = if (endpoint.contains("/models/", true) && endpoint.contains(":generateContent", true)) {
-            "${endpoint}?key=\${URLEncoder.encode(account.apiKey, "UTF-8")}"
+            "${endpoint}?key=${URLEncoder.encode(account.apiKey, "UTF-8")}"
         } else {
-            "${endpoint}/models/${model}:generateContent?key=\${URLEncoder.encode(account.apiKey, "UTF-8")}"
+            "${endpoint}/models/${model}:generateContent?key=${URLEncoder.encode(account.apiKey, "UTF-8")}"
         }
         val encoded = android.util.Base64.encodeToString(pdfBytes, android.util.Base64.NO_WRAP)
         val parts = JSONArray()
