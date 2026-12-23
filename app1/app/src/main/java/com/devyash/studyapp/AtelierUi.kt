@@ -5807,7 +5807,13 @@ private fun ProviderSettingsCard(
     val refreshRevision = LocalAtelierRevision.current
     var accounts by remember(type, activity.settingsRevision) {
         mutableStateOf(VigilSettingsStore.providerAccounts(activity, type).ifEmpty {
-            listOf(ProviderAccount(endpoint = VigilSettingsStore.defaultEndpoint(type)))
+            listOf(
+                ProviderAccount(
+                    name = if (type == 1) "Google Gemini · High tier" else "Groq GPT-OSS 120B · Low tier",
+                    endpoint = VigilSettingsStore.defaultEndpoint(type),
+                    model = if (type == 1) "gemini-4-hydrogen" else "openai/gpt-oss-120b"
+                )
+            )
         })
     }
     AtelierCard(compact = true) {
@@ -5817,6 +5823,11 @@ private fun ProviderSettingsCard(
                 modifier = Modifier.clickable { activity.openExternal(keyUrl) }.padding(5.dp))
         }
         AText(detail, size = 10, color = c.muted, modifier = Modifier.padding(bottom = 8.dp))
+        AText(
+            if (type == 1) "Suggested default: Gemini 4 Hydrogen for deep analysis and PDF extraction."
+            else "Suggested default: Groq GPT-OSS 120B for chat. Check your provider's current free quota and terms.",
+            size = 9, color = c.ochre
+        )
         AText("UP TO 10 INDEPENDENT PROVIDERS · EACH HAS ITS OWN MODEL + KEY", size = 8, color = c.muted, family = Technical)
         accounts.forEachIndexed { index, account ->
             Spacer(Modifier.height(10.dp))
