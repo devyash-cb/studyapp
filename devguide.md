@@ -1623,3 +1623,80 @@ Recommended next schema: `vigil.quizrr-result.v3`, retaining the v2 top-level to
 - Monthly report should show month-over-month trends, test score/rank/percentile movement, subject/chapter mastery evidence, syllabus/backlog movement, sustainable consistency, recurring bottlenecks and next-month strategy.
 - All reports must separate measured facts, AI interpretation and proposed actions. Task/schedule imports require explicit Approve/Edit/Reject. No automatic mutation of tasks or schedules.
 - Add a Report Run History/Automation Status area so users can see what ran, what data it used, which model responded, whether it succeeded, and what it recommended. A report that did not run or lacked source data must be explicitly marked, never silently omitted.
+
+
+## 2026-12-24 — Scheduled AI intelligence, report archive, offline queue and persistent Coach notes
+
+### Product decisions
+- Daily, weekly and monthly report generation all route through the High capability tier (AiWorkload.WEEKLY_COACH, whose routing type is High). Low tier remains for short interactive AI Coach conversations.
+- The AI Coach page now has a Saved Automation Reports archive with separate Daily, Weekly and Monthly filters. Completed reports and failed run records are stored locally; automation responses are also copied into the shared AI Coach conversation inbox.
+- The scheduler requests a daily report and a separate next-day planning draft at each logical day conclusion; weekly reports run at the end of logical Sunday; monthly reports run at the end of the final logical date of the month.
+- Daily/weekly/monthly reports are separate run types and period keys, so historical runs remain distinguishable.
+- All suggestions remain advisory. Planner changes are never applied automatically.
+
+### Scheduling and logical day boundaries
+- Owner: VigilAiAutomation.kt.
+- VigilSettingsStore.dayConcludeMinute(context) supplies the configured boundary.
+- Daily alarm: every calendar day at the configured boundary. StudyPlanningStore.today(context) supplies the logical date key. This preserves the previous-calendar-day rule for boundaries in 00:00–06:00.
+- Weekly alarm: Sunday at the configured boundary when boundary is after 06:00; Monday at that boundary when the logical Sunday concludes in the 00:00–06:00 window.
+- Monthly alarm: final calendar date at the configured boundary when after 06:00; first calendar date of the next month when the final logical date concludes in the 00:00–06:00 window.
+- Alarms are restored from MainActivity.onCreate/onResume and BootReceiver. Android may defer idle alarms; these are best-effort OS alarms, not a hard real-time guarantee.
+- On each daily trigger, the engine queues both the daily report and next-day planning request. Weekly/monthly triggers queue their respective report types.
+
+### Offline queue, retries and notifications
+- SharedPreferences namespace: vigil_ai_automation.
+- Queue key: queue; each job stores id, period, periodKey, creation time, status, attempt count and error.
+- Duplicate queued/running requests for the same period key are suppressed.
+- Queue statuses used: queued, running, completed, failed.
+- Requests are not attempted without a validated internet connection. Failed/queued work is retried when the app resumes, on boot, or when the connectivity receiver fires.
+- Successful reports are stored in the local archive and copied into AiChatStore; a notification is posted when a report completes.
+- Archive key: history; retained archive is bounded to 200 entries.
+- This implementation uses AlarmManager plus receiver/thread execution and connectivity broadcast retry. It is not WorkManager-backed; force-stop and some OEM background restrictions can delay work until the app is opened again. Do not promise execution while the OS has force-stopped the app.
+
+### Next-day planning prompt context
+- Uses AiContextBuilder.build(context, AiSuiteFeature.PLANNER), which includes planner tasks/status, syllabus and topic progress, exams, weekly availability, backlog rollover history, protected windows, sleep/rest/coaching settings and related study context.
+- Adds compact AI Coach notes and the latest archived report as trend continuity context.
+- Explicitly asks the High-tier model to prioritize exam proximity, full-syllabus tests/mocks, revision and remaining syllabus evidence rather than blindly filling time with backlog theory.
+- Explicitly requests flexible windows, buffers and fallback options.
+- Sleep, rest and coaching windows are constraints. Coaching-time planning remains governed by the existing coachingMayPlanProtectedTime setting; no override is silently enabled.
+- Output is advisory; the existing human approval gate remains mandatory before planner changes.
+
+### Persistent AI Coach notes
+- Stored under vigil_ai_automation/coach_notes, with a maximum of 40,000 characters (roughly 10,000 tokens depending on language/tokenization).
+- AI may return the exact markers:
+  <Ai coach in app notes - update/add - start>
+  followed by new facts and
+  <Ai coach in app notes - update/add - end>.
+- VigilAiAutomation.applyNoteUpdate extracts the block, sends both the complete current notes and new information to the High tier, asks it to return a complete concise replacement, validates the size and replaces the local notes.
+- The full current notes are included in every scheduled report/planning prompt. No server-side memory is assumed.
+- If compaction fails, the original response is retained and the existing notes are not overwritten.
+- Direct Coach replies and automated replies both pass through note-update handling.
+
+### AI Coach archive UI
+- Owner: AtelierUi.kt, AiCoachScreen.
+- Daily, Weekly and Monthly filters show saved report period keys, generated timestamps, status, and report body/error.
+- The existing Automations tab remains available for the manual automation panel and inbox.
+- Archive data is local; complete profile backup integration for the new archive and notes should be verified/added before describing them as included in backups.
+
+### Source file responsibilities added/updated
+| File | Responsibility |
+|---|---|
+| VigilAiAutomation.kt | Logical boundary scheduling, daily/weekly/monthly triggers, daily planning trigger, persistent queue, report archive, online check, high-tier requests, notification delivery, persistent notes and model-managed note compaction. |
+| MainActivity.kt | Initializes schedules and attempts queued work on app creation/resume. |
+| BootReceiver.kt | Restores automation alarms and retries pending work after boot. |
+| AndroidManifest.xml | Registers automation/connectivity receivers and network-state permission. |
+| AtelierUi.kt | Adds period-filtered report history in AI Coach and processes note update blocks from direct Coach responses. |
+| AiChatStore.kt | Shared chronological Coach inbox containing direct and automated messages. |
+| AiSuite.kt | Builds the local study context used by reports and next-day planning. |
+| AiIntegrationShell.kt | Defines High/Low workload routing; WEEKLY_COACH and COMPLEX_REASONING route to High. |
+| VigilSettingsStore.kt | Supplies configured day-conclude minute and provider account settings. |
+| StudyPlanningPlus.kt | Supplies logical study date, rollover records, exams, availability and schedule context. |
+
+### Important verification / known limitations
+- Verify scheduled trigger behavior on a physical device with app process alive, app process killed, reboot, offline-at-trigger, network-restored, and OEM battery optimization enabled.
+- AlarmManager may defer alarms in Doze; force-stopped apps cannot execute until relaunched. Queue retry on app resume is a recovery path.
+- Current scheduler does not yet expose an editable automation enable/disable setting or a dedicated retry-now button.
+- Report archive and notes need explicit complete-profile export/import wiring and schema-version migration review.
+- Current notification uses the existing POST_NOTIFICATIONS permission; verify permission is granted on Android 13+.
+- No live API-key test has been possible in this development pass. Provider response parsing, quota behavior and note-compaction round trips require a configured High-tier key.
+- Build #160 is the first build for this automation implementation; report success/failure must be confirmed from Actions before marking the source as build-verified.
