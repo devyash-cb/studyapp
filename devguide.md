@@ -6,8 +6,9 @@
 > **Active PR:** #12 — Reports, test analytics and study workflow improvements  
 > **Branch:** polish/report  
 > **Base:** main  
-> **Latest inspected source commit before this documentation update:** c95769589230365e252935957b49433a3bff4756  
-> **track.json before this documentation update:** version 77  
+> **Latest inspected branch head before this documentation update:** 93a84d7883463b6c605b6ef41f1a31ebc1245ba2  
+> **track.json:** version 78
+> **Latest CI:** build #158 succeeded for head 93a84d7883463b6c605b6ef41f1a31ebc1245ba2.  
 > **Merge state:** PR #12 remains open; do not merge unless explicitly requested.
 >
 > The guide is maintained against the PR branch, not the default branch. Source code remains authoritative. CI compilation and physical Android-device verification must be recorded separately.
@@ -66,7 +67,7 @@ The module uses Android Gradle Plugin, Kotlin Android and Kotlin Compose plugins
 | app.readme | Earlier detailed implementation/feature/permissions/storage reference; check against this guide because some recent manual changes may not yet be described there. |
 | devguide.md | This developer-facing source-of-truth guide. |
 | YOUTUBE_CONTENT_FILTER.md | Policy intent and limitations for YouTube filtering. |
-| track.json | Build-trigger version marker; currently 68. |
+| track.json | Build-trigger version marker; currently 78. |
 | vigil-ui.html | Standalone UI reference/prototype. |
 | html page.zip | Supplied HTML page bundle/reference archive. |
 
@@ -1365,8 +1366,8 @@ These are not claims of completed QA. Verify them on the target physical device 
 - README.md in the inspected branch contains an older line identifying PR #9 as current development PR. That line is stale relative to PR #11.
 - app.readme has PR #11 scope and recent feature sections, but it is not a complete developer call-graph reference. Keep it as user-facing feature documentation; use devguide.md for architecture and implementation details.
 - PR description records Actions build #141 succeeded. The latest inspected head SHA did not return a pull_request workflow run from the workflow-run lookup; verify exact SHA before treating the latest upload commit as built.
-- track.json is version 68. Documentation-only changes do not require a version bump unless an APK build is deliberately requested.
-- Do not merge PR #11, close it, create a replacement PR, or alter branch targeting as part of documentation-only work.
+- track.json is version 78. Documentation-only changes do not require a version bump unless an APK build is deliberately requested.
+- PR #12 on polish/report remains open and unmerged. Do not merge it, close it, create a replacement PR, or alter branch targeting unless explicitly requested.
 
 ---
 
