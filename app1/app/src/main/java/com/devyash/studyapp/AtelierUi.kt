@@ -4356,6 +4356,25 @@ private fun ReportsScreen(activity: MainActivity) {
                             }
                         }
                     }
+                    val extractedBreakdown = runCatching { JSONObject(task.testBreakdownJson) }.getOrDefault(JSONObject())
+                    val chapterBreakdown = extractedBreakdown.optJSONArray("chapters") ?: org.json.JSONArray()
+                    val topicBreakdown = extractedBreakdown.optJSONArray("topics") ?: org.json.JSONArray()
+                    if (chapterBreakdown.length() > 0 || topicBreakdown.length() > 0) {
+                        Spacer(Modifier.height(5.dp))
+                        AText("EXTRACTED CHAPTER / TOPIC PERFORMANCE", size = 8, color = c.accent, family = Technical, weight = FontWeight.Bold)
+                        for (index in 0 until minOf(chapterBreakdown.length(), 5)) {
+                            val row = chapterBreakdown.optJSONObject(index) ?: continue
+                            AText(row.optString("subject") + " · " + row.optString("chapter") +
+                                (if (!row.isNull("score") && !row.isNull("maximum")) " · ${row.optString("score")}/${row.optString("maximum")}" else ""),
+                                size = 8, color = c.ink2)
+                        }
+                        for (index in 0 until minOf(topicBreakdown.length(), 5)) {
+                            val row = topicBreakdown.optJSONObject(index) ?: continue
+                            AText(row.optString("chapter") + " / " + row.optString("topic") +
+                                (if (!row.isNull("correct")) " · ${row.optString("correct")} correct" else ""),
+                                size = 8, color = c.muted)
+                        }
+                    }
                 }
             }
             SectionTitle("SCHEDULED & DUE TESTS")
