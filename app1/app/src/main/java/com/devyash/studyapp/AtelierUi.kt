@@ -339,63 +339,121 @@ internal fun AtelierTimeDialog(
     val invalid = minMinute != null && selectedMinute < minMinute
     val hour12 = if (hour24 % 12 == 0) 12 else hour24 % 12
     val am = hour24 < 12
+    val lateNight = selectedMinute >= 23 * 60 || selectedMinute < 6 * 60
+    val statusColor = when { invalid -> c.crimson; lateNight -> c.ochre; else -> c.sage }
+
+    fun chooseDialPosition(position: Offset, dialSize: Float) {
+        val center = dialSize / 2f
+        val degrees = (Math.toDegrees(Math.atan2(
+            (position.y - center).toDouble(), (position.x - center).toDouble()
+        )) + 450.0) % 360.0
+        val index = (degrees / 30.0).roundToInt() % 12
+        if (segment == "hour") {
+            val number = if (index == 0) 12 else index
+            val candidateHour = if (am) number % 12 else number % 12 + 12
+            if (minMinute == null || candidateHour * 60 + minute >= minMinute) {
+                hour24 = candidateHour
+            }
+        } else {
+            val candidateMinute = index * 5
+            if (minMinute == null || hour24 * 60 + candidateMinute >= minMinute) {
+                minute = candidateMinute
+            }
+        }
+    }
+
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.widthIn(max = 340.dp).fillMaxWidth(.92f)
-            .shadow(22.dp, RoundedCornerShape(20.dp))
-            .background(Color(0xFF12141E), RoundedCornerShape(20.dp))
-            .border(1.dp, Color(0xFF292E42), RoundedCornerShape(20.dp)).padding(18.dp)) {
+        Column(
+            Modifier.widthIn(max = 340.dp).fillMaxWidth(.92f)
+                .shadow(22.dp, RoundedCornerShape(20.dp))
+                .background(c.bg, RoundedCornerShape(20.dp))
+                .border(1.dp, c.borderStrong, RoundedCornerShape(20.dp))
+                .padding(16.dp)
+        ) {
             AtelierStamp("Schedule window", "accent")
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AText("Choose time", Modifier.weight(1f), 18, Color.White, FontWeight.Bold)
-                AText("×", size = 23, color = Color(0xFF9CA3AF),
+                AText("Choose time", Modifier.weight(1f), 18, c.ink, FontWeight.Bold)
+                AText("×", size = 23, color = c.muted,
                     modifier = Modifier.clickable { onDismiss() }.padding(horizontal = 5.dp))
             }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth().background(Color(0xFF0D0F17), RoundedCornerShape(14.dp))
-                .border(1.dp, Color(0xFF212536), RoundedCornerShape(14.dp)).padding(10.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                AtelierButton("%02d".format(hour12), compact = false, accent = segment == "hour", onClick = { segment = "hour" })
-                AText(":", size = 24, color = Color(0xFF6B7280), modifier = Modifier.padding(horizontal = 5.dp))
-                AtelierButton("%02d".format(minute), compact = false, accent = segment == "minute", onClick = { segment = "minute" })
-                Spacer(Modifier.width(7.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Spacer(Modifier.height(8.dp))
+
+            // Compact time display: selecting an hour always retains 00 as the minute fallback.
+            Row(
+                Modifier.fillMaxWidth().background(c.elevated, RoundedCornerShape(13.dp))
+                    .border(1.dp, c.border, RoundedCornerShape(13.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    AText("HOUR", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                    Box(
+                        Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(if (segment == "hour") c.accentSoft else c.surface2)
+                            .border(1.dp, if (segment == "hour") c.accent else c.border, RoundedCornerShape(8.dp))
+                            .clickable { segment = "hour" }.padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) { AText("%02d".format(hour12), size = 23, color = if (segment == "hour") c.accent else c.ink, weight = FontWeight.Bold, family = Technical) }
+                }
+                AText(":", size = 22, color = c.muted, modifier = Modifier.padding(horizontal = 5.dp).padding(top = 9.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    AText("MIN", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                    Box(
+                        Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(if (segment == "minute") c.accentSoft else c.surface2)
+                            .border(1.dp, if (segment == "minute") c.accent else c.border, RoundedCornerShape(8.dp))
+                            .clickable { segment = "minute" }.padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) { AText("%02d".format(minute), size = 23, color = if (segment == "minute") c.accent else c.ink, weight = FontWeight.Bold, family = Technical) }
+                }
+                Spacer(Modifier.width(9.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
                     AtelierButton("AM", compact = true, accent = am, onClick = { hour24 = hour24 % 12 })
                     AtelierButton("PM", compact = true, accent = !am, onClick = { hour24 = hour24 % 12 + 12 })
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            AText(if (segment == "hour") "SELECT HOUR" else "SELECT MINUTE", size = 9,
-                color = Color(0xFF8E95AD), family = Technical, weight = FontWeight.Bold)
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(8.dp))
+            AText(if (segment == "hour") "SELECT HOUR" else "SELECT MINUTE · 5-MINUTE STEPS",
+                size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
+
             val dialValues = if (segment == "hour") listOf(12,1,2,3,4,5,6,7,8,9,10,11) else (0..55 step 5).toList()
             Box(
-                Modifier.size(232.dp).align(Alignment.CenterHorizontally)
-                    .background(Color(0xFF0D0F17), CircleShape)
-                    .border(1.dp, Color(0xFF212536), CircleShape)
+                Modifier.size(212.dp).align(Alignment.CenterHorizontally)
+                    .background(c.elevated, CircleShape)
+                    .border(1.dp, c.border, CircleShape)
+                    .pointerInput(segment, hour24, minute, minMinute) {
+                        detectDragGestures(
+                            onDragStart = { chooseDialPosition(it, size.width.toFloat()) },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                chooseDialPosition(change.position, size.width.toFloat())
+                            }
+                        )
+                    }
             ) {
                 Canvas(Modifier.fillMaxSize()) {
                     val degrees = if (segment == "hour") (hour24 % 12) * 30.0 else minute * 6.0
                     val radians = Math.toRadians(degrees - 90.0)
-                    val radius = 88.dp.toPx()
-                    drawLine(Color(0xFF7367F0), center,
+                    val radius = 78.dp.toPx()
+                    drawLine(c.accent, center,
                         Offset(center.x + radius * Math.cos(radians).toFloat(), center.y + radius * Math.sin(radians).toFloat()),
-                        strokeWidth = 2.dp.toPx())
-                    drawCircle(Color(0xFF7367F0), 4.dp.toPx(), center)
+                        strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                    drawCircle(c.accent, 4.dp.toPx(), center)
                 }
                 dialValues.forEachIndexed { index, number ->
                     val radians = Math.toRadians(index * 30.0 - 90.0)
-                    val x = (116 + 88 * Math.cos(radians) - 17).dp
-                    val y = (116 + 88 * Math.sin(radians) - 17).dp
+                    val x = (106 + 78 * Math.cos(radians) - 16).dp
+                    val y = (106 + 78 * Math.sin(radians) - 16).dp
                     val candidate = if (segment == "hour") {
                         val h = if (am) number % 12 else number % 12 + 12
                         h * 60 + minute
                     } else hour24 * 60 + number
-                    val blocked = segment == "minute" && minMinute != null && candidate < minMinute
+                    val blocked = minMinute != null && candidate < minMinute
                     val selected = if (segment == "hour") number == hour12 else number == minute
                     Box(
-                        Modifier.offset(x = x, y = y).size(34.dp).clip(CircleShape)
-                            .background(if (selected) Color(0xFF7367F0) else Color(0xFF171A26))
-                            .border(1.dp, if (selected) Color(0xFF7367F0) else Color(0xFF292E42), CircleShape)
+                        Modifier.offset(x = x, y = y).size(32.dp).clip(CircleShape)
+                            .background(when { selected -> c.accent; blocked -> c.crimsonSoft; else -> c.surface2 })
+                            .border(1.dp, when { selected -> c.accent; blocked -> c.crimson.copy(alpha = .8f); else -> c.borderStrong }, CircleShape)
                             .clickable(enabled = !blocked) {
                                 if (segment == "hour") {
                                     hour24 = if (am) number % 12 else number % 12 + 12
@@ -404,36 +462,37 @@ internal fun AtelierTimeDialog(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        AText("%02d".format(number), size = 12,
-                            color = if (blocked) Color(0xFF4B5060) else if (selected) Color.White else Color(0xFF9CA3AF),
-                            weight = FontWeight.SemiBold)
+                        AText("%02d".format(number), size = 11,
+                            color = when { selected -> c.bg; blocked -> c.crimson; else -> c.ink },
+                            weight = FontWeight.Bold)
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             val infoTitle = when {
-                invalid -> "This time has already passed"
-                selectedMinute >= 23 * 60 || selectedMinute < 6 * 60 -> "Late night window"
-                else -> "Deep work slot"
+                invalid -> "Invalid · time has passed"
+                lateNight -> "Late night window"
+                else -> "Valid time"
             }
             val infoSub = when {
-                invalid -> "Choose a time after the current time for this date."
-                minMinute != null -> "Times earlier than now are unavailable for this date."
+                invalid -> "Select a clearly marked valid time to continue."
+                minMinute != null -> "Red options are unavailable; green status means this time is valid."
                 else -> "Time is saved in 24-hour format."
             }
-            val infoColor = if (invalid) Color(0xFFEF4444) else if (selectedMinute >= 23 * 60 || selectedMinute < 6 * 60) Color(0xFFF59E0B) else Color(0xFF10B981)
-            Row(Modifier.fillMaxWidth().background(infoColor.copy(alpha = .08f), RoundedCornerShape(12.dp))
-                .border(1.dp, infoColor.copy(alpha = .35f), RoundedCornerShape(12.dp)).padding(11.dp),
-                verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().background(statusColor.copy(alpha = .10f), RoundedCornerShape(11.dp))
+                    .border(1.dp, statusColor.copy(alpha = .55f), RoundedCornerShape(11.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Column(Modifier.weight(1f)) {
-                    AText(infoTitle, size = 12, color = Color.White, weight = FontWeight.Bold)
-                    AText(infoSub, size = 10, color = Color(0xFF8E95AD))
+                    AText(infoTitle, size = 11, color = statusColor, weight = FontWeight.Bold)
+                    AText(infoSub, size = 9, color = c.ink2)
                 }
-                AtelierStamp(if (invalid) "PAST" else if (minMinute != null) "VALIDATE" else "TIME",
-                    if (invalid) "crimson" else "accent")
+                AtelierStamp(if (invalid) "INVALID" else "VALID", if (invalid) "crimson" else "sage")
             }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 if (allowClear) AtelierButton("Clear", Modifier.weight(1f), compact = true, onClick = onClear)
                 AtelierButton("Cancel", Modifier.weight(1f), compact = true, onClick = onDismiss)
                 AtelierButton("Confirm", Modifier.weight(1f), compact = true, accent = true,
@@ -442,7 +501,6 @@ internal fun AtelierTimeDialog(
         }
     }
 }
-
 @Composable
 private fun AtelierDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalAtelier.current
