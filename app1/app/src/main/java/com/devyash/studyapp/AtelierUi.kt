@@ -5719,6 +5719,9 @@ private fun MarksDialog(
     var incorrect by remember(task.id) { mutableStateOf(task.incorrectAnswers?.toString() ?: "") }
     var skipped by remember(task.id) { mutableStateOf(task.skippedQuestions?.toString() ?: "") }
     var duration by remember(task.id) { mutableStateOf(task.testDurationMinutes?.toString() ?: "") }
+    var rank by remember(task.id) { mutableStateOf(task.testRank?.toString() ?: "") }
+    var percentile by remember(task.id) { mutableStateOf(task.testPercentile?.toString() ?: "") }
+    var totalQuestions by remember(task.id) { mutableStateOf(task.testTotalQuestions?.toString() ?: "") }
     var testNotes by remember(task.id) { mutableStateOf(task.testNotes) }
     var subjects by remember(task.id) {
         mutableStateOf(
@@ -5760,6 +5763,11 @@ private fun MarksDialog(
         }
         Spacer(Modifier.height(6.dp))
         AtelierField(duration, { duration = it.filter(Char::isDigit).take(4) }, "Total duration in minutes (optional)", keyboard = KeyboardType.Number)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AtelierField(rank, { rank = it.filter(Char::isDigit).take(9) }, "Rank (optional)", Modifier.weight(1f), keyboard = KeyboardType.Number)
+            AtelierField(percentile, { percentile = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, "Percentile %", Modifier.weight(1f), keyboard = KeyboardType.Decimal)
+        }
+        AtelierField(totalQuestions, { totalQuestions = it.filter(Char::isDigit).take(5) }, "Total questions (optional)", keyboard = KeyboardType.Number)
         Spacer(Modifier.height(6.dp))
         AtelierField(testNotes, { testNotes = it }, "Analysis / mistake notes (optional)", singleLine = false)
 
@@ -5851,6 +5859,9 @@ private fun MarksDialog(
         if (error.isNotBlank()) AText(error, size = 10, color = c.crimson, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(12.dp))
         AtelierButton("Save marks", accent = true, onClick = {
+            val parsedRank = if (rank.isBlank()) null else rank.toIntOrNull()
+            val parsedPercentile = if (percentile.isBlank()) null else percentile.toDoubleOrNull()
+            val parsedTotalQuestions = if (totalQuestions.isBlank()) null else totalQuestions.toIntOrNull()
             val builtSubjects = ArrayList<SubjectTestResult>()
             var subjErr = ""
             subjects.forEachIndexed { idx, row ->
@@ -5899,6 +5910,12 @@ private fun MarksDialog(
                         error = "Enter valid non-negative correct, incorrect and skipped counts together."
                     duration.isNotBlank() && (mins == null || mins !in 1..1440) ->
                         error = "Duration must be between 1 and 1440 minutes."
+                    rank.isNotBlank() && (parsedRank == null || parsedRank <= 0) ->
+                        error = "Rank must be a positive whole number."
+                    percentile.isNotBlank() && (parsedPercentile == null || parsedPercentile !in 0.0..100.0) ->
+                        error = "Percentile must be between 0 and 100."
+                    totalQuestions.isNotBlank() && (parsedTotalQuestions == null || parsedTotalQuestions <= 0) ->
+                        error = "Total questions must be a positive whole number."
                     else -> onSave(
                         task.copy(
                             testScore = got,
@@ -5908,7 +5925,10 @@ private fun MarksDialog(
                             skippedQuestions = finalSkp,
                             testDurationMinutes = mins,
                             subjectResults = builtSubjects,
-                            testNotes = testNotes.trim().take(1000)
+                            testNotes = testNotes.trim().take(1000),
+                            testRank = parsedRank,
+                            testPercentile = parsedPercentile,
+                            testTotalQuestions = parsedTotalQuestions
                         )
                     )
                 }
