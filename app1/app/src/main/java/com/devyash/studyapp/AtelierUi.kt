@@ -5124,6 +5124,12 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
     var selectedTopicId by remember { mutableStateOf(if (task != null) task.topicId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add", 0).getString("topicId", "All").orEmpty().takeIf { it != "All" } ?: "") }
     var taskType by remember { mutableStateOf(task?.taskType?.ifBlank { "practice" } ?: "practice") }
     var testPlatform by remember { mutableStateOf(task?.testPlatform ?: "Manual") }
+    var testScope by remember { mutableStateOf(task?.testScope ?: "full_chapter") }
+    var testClassSelection by remember { mutableStateOf(task?.testClassSelection ?: "11th") }
+    var selectedTestChapterIds by remember { mutableStateOf(task?.testChapterIds?.toSet() ?: emptySet()) }
+    var selectedTestTopicIds by remember { mutableStateOf(task?.testTopicIds?.toSet() ?: emptySet()) }
+    var testChapterPickerOpen by remember { mutableStateOf(false) }
+    var testTopicPickerOpen by remember { mutableStateOf(false) }
     var taskTypeOpen by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
     var calendarOpen by remember { mutableStateOf(false) }
@@ -5173,13 +5179,20 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
         Spacer(Modifier.height(10.dp))
         AtelierField(title, { title = it; error = "" }, "Task title")
         Spacer(Modifier.height(7.dp))
-        AText("SUBJECT", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf("Physics", "Chemistry", "Maths", "General").forEach { value ->
-                AtelierButton(value, compact = true, accent = subject == value, onClick = { subject = value; selectedChapterId = ""; selectedTopicId = ""; chapter = "General" })
+        if (taskType == "test" || category == "test") {
+            AText("SUBJECT", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+            AtelierButton("General · Test task", modifier = Modifier.fillMaxWidth(), compact = true, accent = true, onClick = { subject = "General" })
+            subject = "General"
+        } else {
+            AText("SUBJECT", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Physics", "Chemistry", "Maths", "General").forEach { value ->
+                    AtelierButton(value, compact = true, accent = subject == value, onClick = { subject = value; selectedChapterId = ""; selectedTopicId = ""; chapter = "General" })
+                }
             }
+            AtelierField(subject, { subject = it; selectedChapterId = ""; selectedTopicId = ""; chapter = "General" }, "Custom subject (optional)")
+    
         }
-        AtelierField(subject, { subject = it; selectedChapterId = ""; selectedTopicId = ""; chapter = "General" }, "Custom subject (optional)")
         AText("CHAPTER", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
         if (syllabusChapters.isEmpty()) AText("Choose a subject to load its chapters.", size = 9, color = c.muted)
         AtelierButton(chosenChapter?.chapter ?: "Choose chapter", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { chapterPickerOpen = true })
@@ -5259,6 +5272,97 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
         AtelierButton("Priority · " + when (priority) { "3" -> "High"; "2" -> "Medium"; else -> "Low" }, modifier = Modifier.fillMaxWidth(), compact = true, onClick = { priorityOpen = true })
 
         if (taskType == "test" || category == "test") {
+            subject = "General"
+            Spacer(Modifier.height(9.dp))
+            AText("TEST COVERAGE", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("full_syllabus" to "Full Syllabus", "full_chapter" to "Full Chapter",
+                    "multi_chapter" to "Multi Chapter", "topic_wise" to "Topic-wise").forEach { (key, label) ->
+                    AtelierButton(label, compact = true, accent = testScope == key, onClick = {
+                        testScope = key
+                        selectedTestChapterIds = when (key) {
+                            "full_syllabus" -> StudyPlanningStore.chapters(activity).filter { ch ->
+                                when (testClassSelection) {
+                                    "11th" -> ch.classLevel == 11
+                                    "12th" -> ch.classLevel == 12
+                                    else -> ch.classLevel == 11 || ch.classLevel == 12
+                                }
+                            }.map { it.id }.toSet()
+                            else -> emptySet()
+                        }
+                        selectedTestTopicIds = emptySet()
+                    })
+                }
+            }
+            if (testScope == "full_syllabus") {
+                AText("CLASS COVERAGE", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf("11th", "12th", "11th + 12th").forEach { level ->
+                        AtelierButton(level, modifier = Modifier.weight(1f), compact = true, accent = testClassSelection == level, onClick = {
+                            testClassSelection = level
+                            selectedTestChapterIds = StudyPlanningStore.chapters(activity).filter { ch ->
+                                when (level) { "11th" -> ch.classLevel == 11; "12th" -> ch.classLevel == 12; else -> ch.classLevel in 11..12 }
+                            }.map { it.id }.toSet()
+                        })
+                    }
+                }
+                AText("All chapters from the selected class level(s) are included automatically.", size = 8, color = c.muted)
+            } else {
+                val selectedChapters = StudyPlanningStore.chapters(activity).filter { it.id in selectedTestChapterIds }
+                AtelierButton(
+                    if (selectedChapters.isEmpty()) "Select chapter(s)" else "${selectedChapters.size} chapter(s) selected",
+                    modifier = Modifier.fillMaxWidth(), compact = true, onClick = { testChapterPickerOpen = true }
+                )
+                if (selectedChapters.isNotEmpty()) {
+                    selectedChapters.forEach { ch -> AText("• ${ch.subject} / ${ch.chapter}", size = 9, color = c.ink2) }
+                }
+                if (testScope == "topic_wise") {
+                    AtelierButton(
+                        if (selectedTestTopicIds.isEmpty()) "Select topics across chapters" else "${selectedTestTopicIds.size} topic(s) selected",
+                        modifier = Modifier.fillMaxWidth(), compact = true, onClick = { testTopicPickerOpen = true }
+                    )
+                    val selectedTopics = StudyTopicStore.all(activity).filter { it.id in selectedTestTopicIds }
+                    selectedTopics.forEach { t -> AText("• ${t.chapter} / ${t.title}", size = 9, color = c.ink2) }
+                }
+            }
+            if (testChapterPickerOpen) AtelierDialog("Select chapters", onDismiss = { testChapterPickerOpen = false }) {
+                val eligible = StudyPlanningStore.chapters(activity).filter { ch ->
+                    ch.classLevel == 0 || ch.classLevel in 11..12
+                }.groupBy { it.subject }
+                eligible.forEach { (subjectName, rows) ->
+                    SectionTitle(subjectName)
+                    rows.forEach { ch ->
+                        val checked = ch.id in selectedTestChapterIds
+                        AtelierButton((if (checked) "✓ " else "＋ ") + ch.chapter + if (ch.classLevel in 11..12) " · ${ch.classLevel}th" else "",
+                            modifier = Modifier.fillMaxWidth(), compact = true, accent = checked, onClick = {
+                                selectedTestChapterIds = if (testScope == "full_chapter") setOf(ch.id)
+                                    else if (checked) selectedTestChapterIds - ch.id else selectedTestChapterIds + ch.id
+                                selectedTestTopicIds = selectedTestTopicIds.intersect(StudyTopicStore.all(activity)
+                                    .filter { it.chapterId in selectedTestChapterIds }.map { it.id }.toSet())
+                            })
+                    }
+                }
+                AtelierButton("Done · ${selectedTestChapterIds.size} selected", modifier = Modifier.fillMaxWidth(), accent = true,
+                    onClick = { testChapterPickerOpen = false })
+            }
+            if (testTopicPickerOpen) AtelierDialog("Select topics", onDismiss = { testTopicPickerOpen = false }) {
+                val availableTopics = StudyTopicStore.all(activity).filter { it.chapterId in selectedTestChapterIds }
+                availableTopics.groupBy { it.chapter }.forEach { (chapterName, rows) ->
+                    SectionTitle(chapterName)
+                    rows.forEach { topic ->
+                        val checked = topic.id in selectedTestTopicIds
+                        AtelierButton((if (checked) "✓ " else "＋ ") + topic.title, modifier = Modifier.fillMaxWidth(),
+                            compact = true, accent = checked, onClick = {
+                                selectedTestTopicIds = if (checked) selectedTestTopicIds - topic.id else selectedTestTopicIds + topic.id
+                            })
+                    }
+                }
+                AtelierButton("Done · ${selectedTestTopicIds.size} selected", modifier = Modifier.fillMaxWidth(), accent = true,
+                    onClick = { testTopicPickerOpen = false })
+            }
+            if (testScope == "topic_wise" && selectedTestTopicIds.isEmpty()) {
+                AText("Select at least one topic. Multiple chapters and topics are supported.", size = 8, color = c.ochre)
+            }
             Spacer(Modifier.height(9.dp))
             AText("TEST PLATFORM", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
