@@ -363,11 +363,8 @@ class MainActivity : SingleWindowActivity() {
         val root = JSONObject(raw.substring(first, last + 1))
         require(root.optString("schema") == "vigil.quizrr-result.v2") { "Unsupported PDF analysis schema." }
         require(root.optString("error").isBlank()) { root.optString("error") }
-        val score = root.optDouble("score", Double.NaN)
-        val maximum = root.optDouble("maximum", Double.NaN)
-        require(!score.isNaN() && !maximum.isNaN() && maximum > 0.0 && score >= 0.0 && score <= maximum) {
-            "The extracted total marks are missing or invalid."
-        }
+        var score = root.optDouble("score", Double.NaN)
+        var maximum = root.optDouble("maximum", Double.NaN)
         val correct = if (root.isNull("correct")) null else root.optInt("correct", -1).takeIf { it >= 0 }
         val incorrect = if (root.isNull("incorrect")) null else root.optInt("incorrect", -1).takeIf { it >= 0 }
         val skipped = if (root.isNull("skipped")) null else root.optInt("skipped", -1).takeIf { it >= 0 }
@@ -377,19 +374,23 @@ class MainActivity : SingleWindowActivity() {
         val totalQuestions = if (root.isNull("totalQuestions")) null else root.optInt("totalQuestions", -1).takeIf { it > 0 }
         val rows = root.optJSONArray("subjects") ?: JSONArray()
         require(rows.length() <= 20) { "Too many subject breakdown rows." }
-        val subjectResults = (0 until rows.length()).map { index ->
-            val item = rows.getJSONObject(index)
+        val subjectResults = (0 until rows.length()).mapNotNull { index ->
+            val item = rows.optJSONObject(index) ?: return@mapNotNull null
             val name = item.optString("subject").trim()
             val marks = item.optDouble("score", Double.NaN)
             val max = item.optDouble("maximum", Double.NaN)
-            require(name.isNotBlank() && !marks.isNaN() && !max.isNaN() && max > 0 && marks >= 0 && marks <= max) {
-                "Subject row " + (index + 1) + " is incomplete or invalid."
-            }
+            // Partial subject rows stay in raw JSON; only complete marks rows feed weighted analytics.
+            if (name.isBlank() || marks.isNaN() || max.isNaN() || max <= 0.0 || marks < 0.0 || marks > max) return@mapNotNull null
             SubjectTestResult(name.take(60), marks, max,
                 if (item.isNull("correct")) null else item.optInt("correct").takeIf { it >= 0 },
                 if (item.isNull("incorrect")) null else item.optInt("incorrect").takeIf { it >= 0 },
                 if (item.isNull("skipped")) null else item.optInt("skipped").takeIf { it >= 0 },
                 if (item.isNull("durationMinutes")) null else item.optInt("durationMinutes").takeIf { it in 1..1440 })
+        }
+        if (score.isNaN() && subjectResults.isNotEmpty()) score = subjectResults.sumOf { it.score }
+        if (maximum.isNaN() && subjectResults.isNotEmpty()) maximum = subjectResults.sumOf { it.maximum }
+        require(!score.isNaN() && !maximum.isNaN() && maximum > 0.0 && score >= 0.0 && score <= maximum) {
+            "The PDF does not contain a valid total score or complete subject marks."
         }
         updateTask(task.copy(testScore = score, testMaximum = maximum,
             correctAnswers = correct, incorrectAnswers = incorrect, skippedQuestions = skipped,
@@ -397,6 +398,7 @@ class MainActivity : SingleWindowActivity() {
             testNotes = root.optString("analysisNotes").take(500), testPlatform = "Quizrr",
             testRank = rank, testPercentile = percentile, testTotalQuestions = totalQuestions,
             testBreakdownJson = JSONObject()
+                .put("subjects", rows)
                 .put("chapters", root.optJSONArray("chapters") ?: JSONArray())
                 .put("topics", root.optJSONArray("topics") ?: JSONArray()).toString().take(12000)))
         discardTestPdfAnalysis()
