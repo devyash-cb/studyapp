@@ -46,7 +46,10 @@ object ReportAnalyticsEngine {
 
     fun currentStreak(days: List<ReportDayMetric>): Int {
         var streak = 0
-        for (day in days.asReversed()) {
+        val reverse = days.asReversed().toMutableList()
+        // Today may still be in progress; an empty current day does not break yesterday's streak.
+        if (reverse.firstOrNull()?.studySeconds == 0L) reverse.removeAt(0)
+        for (day in reverse) {
             if (day.studySeconds <= 0L) break
             streak++
         }
