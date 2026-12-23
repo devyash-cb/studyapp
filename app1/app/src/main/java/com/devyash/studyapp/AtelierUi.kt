@@ -4972,7 +4972,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                         }
                     } else if (activity.pendingTestPdfBytes != null) {
                         AText("Selected file: " + (activity.pendingTestPdfName ?: "PDF"), size = 10, color = c.ink, weight = FontWeight.SemiBold)
-                        AText("The PDF will be sent to the Gemini API configured in your High-tier provider. The file is processed for result extraction; do not upload documents containing unrelated personal information.", size = 9, color = c.ochre)
+                        AText("The PDF will be sent to your configured Gemini API provider. Free-tier Google requests may be used to improve Google products and may be reviewed by people. Redact your name, email and other personal details before sending.", size = 9, color = c.ochre)
                         AtelierButton("Send PDF to Gemini", modifier = Modifier.fillMaxWidth(), primary = true,
                             enabled = activity.pendingTestPdfBytes != null,
                             onClick = { activity.analyzePendingTestPdf() })
