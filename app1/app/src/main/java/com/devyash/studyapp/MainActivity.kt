@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import org.json.JSONObject
+import org.json.JSONArray
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -26,10 +27,17 @@ class MainActivity : SingleWindowActivity() {
         private set
     var pendingMarksTaskId by mutableStateOf<String?>(null)
         private set
+    var pendingTestPdfTaskId by mutableStateOf<String?>(null)
+        private set
+    var pendingTestPdfAnalysis by mutableStateOf<String?>(null)
+        private set
+    var testPdfAnalysisStatus by mutableStateOf<String?>(null)
+        private set
 
     private val plannerImportRequest = 41
     private val settingsImportRequest = 42
     private val studyBackupImportRequest = 43
+    private val testPdfImportRequest = 44
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -217,6 +225,63 @@ class MainActivity : SingleWindowActivity() {
         startActivityForResult(intent, studyBackupImportRequest)
     }
 
+    fun pickTestResultPdf(taskId: String) {
+        require(PlannerStore.all(this).any { it.id == taskId }) { "Save the test task before attaching a PDF." }
+        pendingTestPdfTaskId = taskId
+        pendingTestPdfAnalysis = null
+        testPdfAnalysisStatus = "Choose the Quizrr result PDF."
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/pdf"
+        }
+        startActivityForResult(intent, testPdfImportRequest)
+    }
+
+    fun discardTestPdfAnalysis() {
+        pendingTestPdfTaskId = null
+        pendingTestPdfAnalysis = null
+        testPdfAnalysisStatus = null
+        refreshUi()
+    }
+
+    fun applyTestPdfAnalysis(taskId: String, raw: String) {
+        val task = PlannerStore.all(this).firstOrNull { it.id == taskId } ?: error("The test task no longer exists.")
+        val root = JSONObject(raw.trim())
+        require(root.optString("schema") == "vigil.quizrr-result.v1") { "Unsupported PDF analysis schema." }
+        require(root.optString("error").isBlank()) { root.optString("error") }
+        val score = root.optDouble("score", Double.NaN)
+        val maximum = root.optDouble("maximum", Double.NaN)
+        require(!score.isNaN() && !maximum.isNaN() && maximum > 0.0 && score >= 0.0 && score <= maximum) {
+            "The extracted total marks are missing or invalid."
+        }
+        val correct = if (root.isNull("correct")) null else root.optInt("correct", -1).takeIf { it >= 0 }
+        val incorrect = if (root.isNull("incorrect")) null else root.optInt("incorrect", -1).takeIf { it >= 0 }
+        val skipped = if (root.isNull("skipped")) null else root.optInt("skipped", -1).takeIf { it >= 0 }
+        val duration = if (root.isNull("durationMinutes")) null else root.optInt("durationMinutes", -1).takeIf { it in 1..1440 }
+        val rows = root.optJSONArray("subjects") ?: JSONArray()
+        require(rows.length() <= 20) { "Too many subject breakdown rows." }
+        val subjectResults = (0 until rows.length()).map { index ->
+            val item = rows.getJSONObject(index)
+            val name = item.optString("subject").trim()
+            val marks = item.optDouble("score", Double.NaN)
+            val max = item.optDouble("maximum", Double.NaN)
+            require(name.isNotBlank() && !marks.isNaN() && !max.isNaN() && max > 0 && marks >= 0 && marks <= max) {
+                "Subject row " + (index + 1) + " is incomplete or invalid."
+            }
+            SubjectTestResult(name.take(60), marks, max,
+                if (item.isNull("correct")) null else item.optInt("correct").takeIf { it >= 0 },
+                if (item.isNull("incorrect")) null else item.optInt("incorrect").takeIf { it >= 0 },
+                if (item.isNull("skipped")) null else item.optInt("skipped").takeIf { it >= 0 },
+                if (item.isNull("durationMinutes")) null else item.optInt("durationMinutes").takeIf { it in 1..1440 })
+        }
+        updateTask(task.copy(testScore = score, testMaximum = maximum,
+            correctAnswers = correct, incorrectAnswers = incorrect, skippedQuestions = skipped,
+            testDurationMinutes = duration, subjectResults = subjectResults,
+            testNotes = root.optString("analysisNotes").take(2000), testPlatform = "Quizrr"))
+        discardTestPdfAnalysis()
+        showNotice("Reviewed Quizrr result saved to the test task.")
+    }
+
     fun openExternal(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             .onFailure { showNotice("Could not open the link.") }
@@ -225,9 +290,41 @@ class MainActivity : SingleWindowActivity() {
     @Deprecated("Deprecated by Android; retained for minSdk 26 compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != plannerImportRequest && requestCode != settingsImportRequest && requestCode != studyBackupImportRequest) return
+        if (requestCode != plannerImportRequest && requestCode != settingsImportRequest && requestCode != studyBackupImportRequest && requestCode != testPdfImportRequest) return
         if (resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
+
+        if (requestCode == testPdfImportRequest) {
+            val taskId = pendingTestPdfTaskId ?: return
+            testPdfAnalysisStatus = "Reading PDF and preparing analysis…"
+            Thread {
+                val result = runCatching {
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("Could not read the selected PDF.")
+                    val task = PlannerStore.all(this).firstOrNull { it.id == taskId } ?: error("The test task no longer exists.")
+                    val prompt = listOf(
+                        "Analyse this user-provided Quizrr test-result PDF. Extract only clearly printed results.",
+                        "Return ONLY raw JSON with schema vigil.quizrr-result.v1:",
+                        """{"schema":"vigil.quizrr-result.v1","score":0,"maximum":0,"correct":null,"incorrect":null,"skipped":null,"durationMinutes":null,"subjects":[{"subject":"Physics","score":0,"maximum":0,"correct":null,"incorrect":null,"skipped":null,"durationMinutes":null}],"analysisNotes":"brief notes"}""",
+                        "Use null for values not explicitly visible. Never infer missing values or fabricate marks or subject rows.",
+                        "Current test title: " + task.title + ". Subject/chapter: " + task.subject + " / " + task.chapter + ".",
+                        """If the document is not a Quizrr test-result report or marks are ambiguous, return {"schema":"vigil.quizrr-result.v1","error":"reason"}."""
+                    ).joinToString("\n")
+                    AiRequestExecutor.analyzeTestPdf(this, prompt, bytes)
+                }
+                runOnUiThread {
+                    result.onSuccess { output ->
+                        pendingTestPdfAnalysis = output.trim()
+                        testPdfAnalysisStatus = "Analysis ready. Review extracted values before saving."
+                    }.onFailure { error ->
+                        pendingTestPdfAnalysis = null
+                        testPdfAnalysisStatus = error.message ?: "PDF analysis failed."
+                    }
+                    refreshUi()
+                }
+            }.start()
+            return
+        }
         runCatching {
             contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                 ?: error("Could not read the selected file.")
