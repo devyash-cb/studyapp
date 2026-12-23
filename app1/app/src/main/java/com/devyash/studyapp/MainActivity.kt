@@ -323,13 +323,19 @@ class MainActivity : SingleWindowActivity() {
             val result = runCatching {
                 val task = PlannerStore.all(this).firstOrNull { it.id == taskId }
                     ?: error("The test task no longer exists.")
+                val scopeChapters = StudyPlanningStore.chapters(this).filter { it.id in task.testChapterIds }
+                val scopeTopics = StudyTopicStore.all(this).filter { it.id in task.testTopicIds }
                 val prompt = listOf(
-                    "Analyse this user-provided Quizrr test-result PDF. Extract only clearly printed results.",
-                    "Return ONLY raw JSON with schema vigil.quizrr-result.v1:",
-                    """{"schema":"vigil.quizrr-result.v1","score":0,"maximum":0,"correct":null,"incorrect":null,"skipped":null,"durationMinutes":null,"subjects":[{"subject":"Physics","score":0,"maximum":0,"correct":null,"incorrect":null,"skipped":null,"durationMinutes":null}],"analysisNotes":"brief notes"}""",
-                    "Use null for values not explicitly visible. Never infer missing values or fabricate marks or subject rows.",
-                    "Current test title: " + task.title + ". Subject/chapter: " + task.subject + " / " + task.chapter + ".",
-                    """If the document is not a Quizrr test-result report or marks are ambiguous, return {"schema":"vigil.quizrr-result.v1","error":"reason"}."""
+                    "Extract structured test-result facts from this Quizrr PDF for Vigil. Be concise; do not write a long narrative.",
+                    "Return ONLY valid JSON. No markdown, code fences, commentary, invented values, or extra keys.",
+                    "Schema: vigil.quizrr-result.v2. Extract total marks, maximum marks, rank, percentile, total questions, correct, incorrect, skipped, duration, subject rows and chapter/topic rows when printed.",
+                    """{"schema":"vigil.quizrr-result.v2","score":null,"maximum":null,"rank":null,"percentile":null,"totalQuestions":null,"correct":null,"incorrect":null,"skipped":null,"durationMinutes":null,"subjects":[{"subject":"Physics","score":null,"maximum":null,"rank":null,"percentile":null,"totalQuestions":null,"correct":null,"incorrect":null,"skipped":null,"durationMinutes":null}],"chapters":[{"chapter":"Chapter name","subject":"Physics","score":null,"maximum":null,"correct":null,"incorrect":null,"skipped":null}],"topics":[{"topic":"Topic name","chapter":"Chapter name","subject":"Physics","correct":null,"incorrect":null,"skipped":null}],"analysisNotes":"At most 3 short factual observations; empty if none."}""",
+                    "Use null for every unavailable or illegible value. Never infer rank, percentile, marks, counts, accuracy or duration.",
+                    "Never invent chapter/topic rows. Only include breakdown rows explicitly printed in the PDF; otherwise return empty arrays.",
+                    "Test: " + task.title + ". Scope: " + task.testScope + ". Class: " + task.testClassSelection +
+                        ". Chapters: " + scopeChapters.joinToString { it.subject + " / " + it.chapter } +
+                        ". Topics: " + scopeTopics.joinToString { it.chapter + " / " + it.title } + ".",
+                    """If this is not a Quizrr test-result PDF, return {"schema":"vigil.quizrr-result.v2","error":"Not a supported Quizrr result PDF."}."""
                 ).joinToString("\n")
                 AiRequestExecutor.analyzeTestPdf(this, prompt, bytes)
             }
@@ -355,7 +361,7 @@ class MainActivity : SingleWindowActivity() {
         val last = raw.lastIndexOf('}')
         require(first >= 0 && last > first) { "The model did not return a JSON result." }
         val root = JSONObject(raw.substring(first, last + 1))
-        require(root.optString("schema") == "vigil.quizrr-result.v1") { "Unsupported PDF analysis schema." }
+        require(root.optString("schema") == "vigil.quizrr-result.v2") { "Unsupported PDF analysis schema." }
         require(root.optString("error").isBlank()) { root.optString("error") }
         val score = root.optDouble("score", Double.NaN)
         val maximum = root.optDouble("maximum", Double.NaN)
@@ -366,6 +372,9 @@ class MainActivity : SingleWindowActivity() {
         val incorrect = if (root.isNull("incorrect")) null else root.optInt("incorrect", -1).takeIf { it >= 0 }
         val skipped = if (root.isNull("skipped")) null else root.optInt("skipped", -1).takeIf { it >= 0 }
         val duration = if (root.isNull("durationMinutes")) null else root.optInt("durationMinutes", -1).takeIf { it in 1..1440 }
+        val rank = if (root.isNull("rank")) null else root.optInt("rank", -1).takeIf { it > 0 }
+        val percentile = if (root.isNull("percentile")) null else root.optDouble("percentile", -1.0).takeIf { it in 0.0..100.0 }
+        val totalQuestions = if (root.isNull("totalQuestions")) null else root.optInt("totalQuestions", -1).takeIf { it > 0 }
         val rows = root.optJSONArray("subjects") ?: JSONArray()
         require(rows.length() <= 20) { "Too many subject breakdown rows." }
         val subjectResults = (0 until rows.length()).map { index ->
@@ -385,7 +394,8 @@ class MainActivity : SingleWindowActivity() {
         updateTask(task.copy(testScore = score, testMaximum = maximum,
             correctAnswers = correct, incorrectAnswers = incorrect, skippedQuestions = skipped,
             testDurationMinutes = duration, subjectResults = subjectResults,
-            testNotes = root.optString("analysisNotes").take(2000), testPlatform = "Quizrr"))
+            testNotes = root.optString("analysisNotes").take(500), testPlatform = "Quizrr",
+            testRank = rank, testPercentile = percentile, testTotalQuestions = totalQuestions))
         discardTestPdfAnalysis()
         showNotice("Reviewed Quizrr result saved to the test task.")
     }
