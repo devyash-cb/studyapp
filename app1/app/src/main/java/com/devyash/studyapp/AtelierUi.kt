@@ -4451,17 +4451,19 @@ private fun ReportsScreen(activity: MainActivity) {
                 }
             }
             SectionTitle("PLANNED VS TIMER-RECORDED EXECUTION", "Only sessions explicitly linked to a task count as actual time; unlinked focus sessions are not guessed.")
-            val linkedActualSeconds = taskRows.associate { task ->
-                task.id to sessionRows.filter { task.id in it.taskIds || task.id == it.taskId }.sumOf { it.rawStudySeconds }
+            val planComparisonTasks = tasks.filter { it.plannedDate in weekStartDate..weekEndDate }
+            val comparisonSessions = allSessions.filter { it.date in weekStartDate..weekEndDate }
+            val linkedActualSeconds = planComparisonTasks.associate { task ->
+                task.id to comparisonSessions.filter { task.id in it.taskIds || task.id == it.taskId }.sumOf { it.rawStudySeconds }
             }
-            val plannedTotalMinutes = taskRows.sumOf { it.plannedMinutes.coerceAtLeast(0) }
+            val plannedTotalMinutes = planComparisonTasks.sumOf { it.plannedMinutes.coerceAtLeast(0) }
             val actualTotalSeconds = linkedActualSeconds.values.sum()
             AtelierCard(compact = true) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column { AText("PLANNED", size = 8, color = c.muted, family = Technical); AText("${plannedTotalMinutes} min", size = 16, color = c.ink, weight = FontWeight.Bold) }
                     Column(horizontalAlignment = Alignment.End) { AText("LINKED TIMER", size = 8, color = c.muted, family = Technical); AText(formatDuration(actualTotalSeconds * 1000L), size = 16, color = c.sage, weight = FontWeight.Bold) }
                 }
-                taskRows.take(20).forEach { task ->
+                planComparisonTasks.take(20).forEach { task ->
                     val actual = linkedActualSeconds[task.id] ?: 0L
                     val ratio = if (task.plannedMinutes <= 0) 0f else (actual.toFloat() / (task.plannedMinutes * 60f)).coerceIn(0f,1f)
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4475,7 +4477,7 @@ private fun ReportsScreen(activity: MainActivity) {
                         Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(c.sage, RoundedCornerShape(8.dp)))
                     }
                 }
-                if (taskRows.isEmpty()) AText("No planned tasks in this period.", size = 8, color = c.muted)
+                if (planComparisonTasks.isEmpty()) AText("No planned tasks in this period.", size = 8, color = c.muted)
             }
             SectionTitle("PLAN EXECUTION & MANUAL MOVES")
             AtelierCard {
@@ -4509,7 +4511,7 @@ private fun ReportsScreen(activity: MainActivity) {
             val historyStart = System.currentTimeMillis() - 30L * 86400000L
             val historicalUsage = UsageTracker.recentHistory(activity, historyStart, 3000)
             val dailyUsage = historicalUsage.groupBy { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(it.startedAt)) }
-                .toList().sortedByDescending { it.first }.take(14).reversed()
+                .toList().sortedByDescending { it.first }.take(30).reversed()
             SectionTitle("30-DAY APP & WEBSITE TREND", "Separate app and website totals. Website rows are nested browser activity and must not be added to app totals.")
             if (dailyUsage.isEmpty()) EmptyCard("No historical usage yet", "New app and website sessions will build this trend.")
             else {
