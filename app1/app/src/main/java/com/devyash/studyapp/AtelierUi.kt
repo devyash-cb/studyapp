@@ -4246,10 +4246,11 @@ private fun ReportsScreen(activity: MainActivity) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MetricCard("Lowest result", weakestTest?.let { String.format(Locale.getDefault(), "%.1f%%", it.testScore!! / it.testMaximum!! * 100.0) } ?: "--",
                         weakestTest?.title ?: "No result", c.ochre, Modifier.weight(1f))
-                    val totalQuestions = tests.sumOf { (it.correctAnswers ?: 0) + (it.incorrectAnswers ?: 0) + (it.skippedQuestions ?: 0) }
-                    val totalCorrect = tests.sumOf { it.correctAnswers ?: 0 }
+                    val questionCountTests = tests.filter { it.correctAnswers != null && it.incorrectAnswers != null && it.skippedQuestions != null }
+                    val totalQuestions = questionCountTests.sumOf { it.correctAnswers!! + it.incorrectAnswers!! + it.skippedQuestions!! }
+                    val totalCorrect = questionCountTests.sumOf { it.correctAnswers!! }
                     MetricCard("Question accuracy", if (totalQuestions == 0) "--" else String.format(Locale.getDefault(), "%.1f%%", totalCorrect * 100.0 / totalQuestions),
-                        if (totalQuestions == 0) "Question counts not entered" else "$totalCorrect / $totalQuestions correct", c.sage, Modifier.weight(1f))
+                        if (totalQuestions == 0) "Complete question counts not entered" else "$totalCorrect / $totalQuestions · ${questionCountTests.size} complete tests", c.sage, Modifier.weight(1f))
                 }
                 val completeQuestionTests = tests.filter { it.correctAnswers != null && it.incorrectAnswers != null && it.skippedQuestions != null }
                 val attemptedQuestions = completeQuestionTests.sumOf { it.correctAnswers!! + it.incorrectAnswers!! }
