@@ -1570,3 +1570,56 @@ The Reports UI uses the existing Atelier palette, cards, metrics, section headin
 - Verify all five themes and narrow phone layouts.
 - Run the Android build before describing the branch as build-verified.
 
+
+
+## 2026-12-23 follow-up — Plan test entry, Study break accounting, and recurring AI reports
+
+### Planner test-task entry
+- The Plan page's Today’s Plan workspace now exposes two distinct creation actions: ordinary task creation and direct Test task creation.
+- The dedicated action opens the existing TaskEditorDialog in test mode, preselecting task type/category `test` and subject `General`.
+- It reuses the same test scope controls, class selection, chapter/topic pickers, platform selector, schedule fields, persistence, task list, timer binding, and marks/PDF analysis workflow. It does not create a second test-task storage model.
+
+### Reports → Study: break and unexpected-time accounting
+- Study/break/unexpected duration totals must use `FocusSessionRecord.rawStudySeconds`, `rawBreakSeconds`, and `rawUnexpectedSeconds` as the source of truth.
+- Phase logs are a detail/timeline source, not the aggregate duration authority. The timer records overtime as a separate phase kind while still counting it as study; pause markers are not study, planned-break, or unexpected-interruption time.
+- The Study report now:
+  - Includes overtime in the authoritative study duration.
+  - Excludes `started` and `paused` marker rows from duration timelines.
+  - Displays actual break and unexpected-interruption totals from session counters, including older sessions whose phase logs are absent/incomplete.
+  - Displays planned break allowance separately from actual break duration.
+  - Shows phase event counts only when phase logs exist and labels missing historical detail as unavailable rather than reporting a false zero.
+
+### Quizrr PDF — observed source depth and next schema
+The user-supplied Quizrr QFT PDF is 21 pages and contains eight major sections:
+1. Overview: total and subject scores, attempted count, accuracy, positive score, marks lost, duration.
+2. Performance analysis: correct, wrong, unattempted and unvisited counts, overall and subject-wise.
+3. Score potential: actual score plus 25/50/75/100% error-reduction scenarios, overall and subject-wise.
+4. Attempt analysis: perfect, wasted, overtime and confused attempts, overall and subject-wise.
+5. Time analysis: subject time, attempts/accuracy and 30-minute question journey buckets.
+6. Quality of time: time on correct, incorrect and unattempted questions, overall and subject-wise.
+7. Difficulty analysis: easy/moderate/tough attempt correctness and non-attempt counts, overall and subject-wise.
+8. Question journey and question-by-question analysis: ordered question visits and per-question subject, chapter, topic, difficulty, time, status, evaluation, attempt overview and question type.
+
+Current PDF schema `vigil.quizrr-result.v2` is a compact marks/subject/chapter/topic summary. It is not yet a faithful representation of the full 21-page analysis. Do not describe v2 as full Quizrr analysis support.
+
+Recommended next schema: `vigil.quizrr-result.v3`, retaining the v2 top-level totals and adding:
+- `scorePotential`: actual and error-reduction scenarios by subject.
+- `attemptAnalysis`: counts for perfect/wasted/overtime/confused by subject.
+- `timeAnalysis`: per-subject time/attempt/accuracy and 30-minute time buckets.
+- `timeQuality`: seconds on correct/incorrect/unattempted by subject and overall.
+- `difficultyAnalysis`: easy/moderate/tough counts and outcomes by subject.
+- `questions[]`: question number, subject, chapter, topic, question type, difficulty, time seconds, status, evaluation, attempt classification, overview, review flag and visit count when explicitly present.
+- `questionJourney[]`: ordered time bucket and question/visit events where the PDF makes them readable.
+- Preserve unknown fields as null; do not infer omitted source values. Keep original extracted JSON and source PDF association for auditability.
+- Extract the PDF in bounded section/page batches if a single model response risks truncating 75 question rows. Validate IDs, ranges, count totals and cross-check subject aggregates locally. Never derive source facts from AI commentary.
+
+### Recurring AI analysis — current implementation boundary
+- Current AI Studio provides manual generation actions and persists generated text in AI report history. The current implementation inspected here does not yet demonstrate a scheduled day-end, weekend, or month-end worker/trigger. Do not tell users that automatic recurring analysis is already active until a scheduler, due-window state, and generation result are implemented and verified.
+- Existing deterministic local analytics should calculate all totals/trends first. AI should interpret the measured data and produce recommendations; AI must not recalculate authoritative totals or treat app-open time as proof of learning.
+- Routing recommendation consistent with the configured two-tier model: Low tier for daily and weekly summaries; High tier for monthly synthesis, repeated-mistake analysis and cross-period strategy. Display actual provider, model and tier used, including fallback.
+- Every generated report should show: report type and covered logical period; trigger (automatic/manual); generated timestamp; provider/model/tier; status (scheduled/running/success/partial/failed/skipped); input coverage and missing data; source-record counts; deterministic facts; AI interpretations with confidence/evidence; recommendations with priority and reason; proposed planner changes as drafts only; error/retry details.
+- Daily report response should cover actual vs planned study, completed/rolled-over/skipped tasks, focus/break/unexpected time, subject split, test/revision activity, blockers and up to three next-day actions.
+- Weekly report should compare this week to the previous week, show consistency and plan adherence, subject balance, backlog/rollover trends, test movement, weak chapters, repeated mistakes and a realistic next-week adjustment proposal.
+- Monthly report should show month-over-month trends, test score/rank/percentile movement, subject/chapter mastery evidence, syllabus/backlog movement, sustainable consistency, recurring bottlenecks and next-month strategy.
+- All reports must separate measured facts, AI interpretation and proposed actions. Task/schedule imports require explicit Approve/Edit/Reject. No automatic mutation of tasks or schedules.
+- Add a Report Run History/Automation Status area so users can see what ran, what data it used, which model responded, whether it succeeded, and what it recommended. A report that did not run or lacked source data must be explicitly marked, never silently omitted.
