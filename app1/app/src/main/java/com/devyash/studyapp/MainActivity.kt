@@ -308,7 +308,10 @@ class MainActivity : SingleWindowActivity() {
 
     fun applyTestPdfAnalysis(taskId: String, raw: String) {
         val task = PlannerStore.all(this).firstOrNull { it.id == taskId } ?: error("The test task no longer exists.")
-        val root = JSONObject(raw.trim())
+        val first = raw.indexOf('{')
+        val last = raw.lastIndexOf('}')
+        require(first >= 0 && last > first) { "The model did not return a JSON result." }
+        val root = JSONObject(raw.substring(first, last + 1))
         require(root.optString("schema") == "vigil.quizrr-result.v1") { "Unsupported PDF analysis schema." }
         require(root.optString("error").isBlank()) { root.optString("error") }
         val score = root.optDouble("score", Double.NaN)
@@ -388,7 +391,9 @@ class MainActivity : SingleWindowActivity() {
                 }
                 runOnUiThread {
                     result.onSuccess { output ->
-                        pendingTestPdfAnalysis = output.trim()
+                        val first = output.indexOf('{')
+                        val last = output.lastIndexOf('}')
+                        pendingTestPdfAnalysis = if (first >= 0 && last > first) output.substring(first, last + 1) else output.trim()
                         testPdfAnalysisStatus = "Analysis ready. Review extracted values before saving."
                     }.onFailure { error ->
                         pendingTestPdfAnalysis = null
