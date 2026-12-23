@@ -5203,7 +5203,6 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
         if (taskType == "test" || category == "test") {
             AText("SUBJECT", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
             AtelierButton("General · Test task", modifier = Modifier.fillMaxWidth(), compact = true, accent = true, onClick = { subject = "General" })
-            subject = "General"
         } else {
             AText("SUBJECT", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
