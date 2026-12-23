@@ -38,6 +38,11 @@ class MainActivity : SingleWindowActivity() {
     private val settingsImportRequest = 42
     private val studyBackupImportRequest = 43
     private val testPdfImportRequest = 44
+    private val exportCompleteRequest = 45
+    private val exportReportPdfRequest = 46
+    private val exportReportJsonRequest = 47
+    private val exportTasksRequest = 48
+    private val importCompleteRequest = 49
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -225,6 +230,63 @@ class MainActivity : SingleWindowActivity() {
         startActivityForResult(intent, studyBackupImportRequest)
     }
 
+    private fun createExportDocument(requestCode: Int, mime: String, fileName: String) {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_TITLE, fileName)
+        }
+        startActivityForResult(intent, requestCode)
+    }
+
+    fun exportCompleteProfile() = createExportDocument(exportCompleteRequest, "application/json", "Vigil-Complete-Profile.json")
+    fun exportVisualReportPdf() = createExportDocument(exportReportPdfRequest, "application/pdf", "Vigil-Visual-Reports.pdf")
+    fun exportVisualReportJson() = createExportDocument(exportReportJsonRequest, "application/json", "Vigil-Visual-Reports.json")
+    fun exportTasksJson() = createExportDocument(exportTasksRequest, "application/json", "Vigil-Tasks.json")
+
+    fun importCompleteProfile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+        }
+        startActivityForResult(intent, importCompleteRequest)
+    }
+
+    private fun writeExport(uri: Uri, requestCode: Int) {
+        val bytes = when (requestCode) {
+            exportCompleteRequest -> VigilReportAnalytics.completeProfileJson(this).toByteArray(Charsets.UTF_8)
+            exportReportPdfRequest -> VigilReportAnalytics.visualReportPdf(this)
+            exportReportJsonRequest -> VigilReportAnalytics.visualReportJson(this).toByteArray(Charsets.UTF_8)
+            exportTasksRequest -> PlannerStore.exportJson(this).toByteArray(Charsets.UTF_8)
+            else -> error("Unknown export type.")
+        }
+        contentResolver.openOutputStream(uri, "w")?.use { it.write(bytes) }
+            ?: error("Could not open the selected destination.")
+        showNotice("Export saved successfully.")
+    }
+
+    private fun restoreCompleteProfile(raw: String) {
+        val root = JSONObject(raw)
+        require(root.optString("format") == "vigil-complete-profile" && root.optInt("version") == 1) {
+            "Unsupported complete profile backup."
+        }
+        val settings = root.getJSONObject("settings")
+        val study = root.getJSONObject("studyBackup")
+        require(settings.optInt("version", -1) == 1) { "Unsupported settings backup version." }
+        require(study.optString("format") == "vigil-study-backup" && study.optInt("version") == 2) {
+            "Unsupported study backup version."
+        }
+        StudyIntelligenceEngine.importBackup(this, study.toString())
+        VigilSettingsStore.importJson(this, settings.toString())
+        root.optJSONArray("focusSessions")?.let { FocusTimerStore.importSessions(this, it) }
+        darkTheme = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
+        settingsRevision++
+        applySystemBars()
+        StudyBacklogStore.reconcileWithCompletedTasks(this)
+        refreshUi()
+        showNotice("Complete profile restored. API keys are not part of backups and must be entered again.")
+    }
+
     fun pickTestResultPdf(taskId: String) {
         require(PlannerStore.all(this).any { it.id == taskId }) { "Save the test task before attaching a PDF." }
         pendingTestPdfTaskId = taskId
@@ -290,10 +352,22 @@ class MainActivity : SingleWindowActivity() {
     @Deprecated("Deprecated by Android; retained for minSdk 26 compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != plannerImportRequest && requestCode != settingsImportRequest && requestCode != studyBackupImportRequest && requestCode != testPdfImportRequest) return
+        if (requestCode !in setOf(plannerImportRequest, settingsImportRequest, studyBackupImportRequest, testPdfImportRequest, exportCompleteRequest, exportReportPdfRequest, exportReportJsonRequest, exportTasksRequest, importCompleteRequest)) return
         if (resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
+        if (requestCode in setOf(exportCompleteRequest, exportReportPdfRequest, exportReportJsonRequest, exportTasksRequest)) {
+            runCatching { writeExport(uri, requestCode) }.onFailure { showNotice(it.message ?: "Export failed.") }
+            return
+        }
 
+        if (requestCode == importCompleteRequest) {
+            runCatching {
+                val raw = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: error("Could not read the selected backup.")
+                restoreCompleteProfile(raw)
+            }.onFailure { showNotice(it.message ?: "Complete profile import failed.") }
+            return
+        }
         if (requestCode == testPdfImportRequest) {
             val taskId = pendingTestPdfTaskId ?: return
             testPdfAnalysisStatus = "Reading PDF and preparing analysis…"
