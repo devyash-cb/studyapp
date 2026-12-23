@@ -5524,7 +5524,12 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                                 topicId = chosenTopic?.id,
                                 taskType = taskType,
                                 testResultAt = if (isTest) parsedResultAt else null,
-                                testPlatform = if (isTest) testPlatform else "Manual"
+                                testPlatform = if (isTest) testPlatform else "Manual",
+                                testScope = if (isTest) testScope else "full_chapter",
+                                testClassSelection = if (isTest && testScope == "full_syllabus") testClassSelection else "",
+                                testChapterIds = if (isTest) selectedTestChapterIds.toList() else emptyList(),
+                                testTopicIds = if (isTest) selectedTestTopicIds.toList() else emptyList(),
+                                subject = if (isTest) "General" else subject.trim().take(60)
                             )
                         }
                     )
