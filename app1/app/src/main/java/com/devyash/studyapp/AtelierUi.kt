@@ -3981,6 +3981,25 @@ private fun ReportsScreen(activity: MainActivity) {
                     }
                 }
             }
+            SectionTitle("DAILY STUDY TIMELINE", "Study, planned breaks and unexpected pauses from recorded sessions.")
+            val phaseRows = sessionRows.flatMap { it.phases }
+            val phaseTotals = phaseRows.groupBy { it.kind }.mapValues { (_, rows) -> rows.sumOf { it.durationSec } }
+            val phaseKinds = listOf("study" to "Focused study", "break" to "Planned breaks", "unexpected" to "Unexpected")
+            val phaseTotal = phaseKinds.sumOf { phaseTotals[it.first] ?: 0L }.coerceAtLeast(1L)
+            AtelierCard(compact = true) {
+                phaseKinds.forEach { (kind, label) ->
+                    val seconds = phaseTotals[kind] ?: 0L
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AText(label, size = 9, color = c.ink2, modifier = Modifier.weight(1f))
+                        AText(formatDuration(seconds * 1000L), size = 9, color = c.accent, family = Technical)
+                    }
+                    Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                        Box(Modifier.fillMaxWidth((seconds.toFloat() / phaseTotal).coerceIn(0f,1f)).fillMaxHeight()
+                            .background(if(kind=="study") c.sage else if(kind=="break") c.ochre else c.crimson, RoundedCornerShape(8.dp)))
+                    }
+                }
+                if (phaseRows.isEmpty()) AText("Phase-level detail is not available for these sessions; totals above use saved session durations.", size = 8, color = c.muted)
+            }
             SectionTitle("RECORDED SESSIONS")
             if(sessionRows.isEmpty())EmptyCard("No sessions in this period","Recorded sessions from this date range will appear here.")
             sessionRows.sortedByDescending{it.endedAt}.forEach{session->
@@ -4055,6 +4074,64 @@ private fun ReportsScreen(activity: MainActivity) {
                     Box(Modifier.fillMaxWidth((weekly.completionPercent / 100.0).toFloat().coerceIn(0f, 1f)).fillMaxHeight()
                         .background(c.sage, RoundedCornerShape(8.dp)))
                 }
+            }
+            val consistencyDays = ReportAnalyticsEngine.days(allSessions, StudyPlanningStore.today(activity), 28)
+            val streak = ReportAnalyticsEngine.currentStreak(consistencyDays.takeLast(7))
+            val longestStreak = ReportAnalyticsEngine.longestStreak(consistencyDays)
+            val records = ReportAnalyticsEngine.personalRecords(allSessions)
+            SectionTitle("STUDY CONSISTENCY · LAST 28 DAYS", "Each tile represents one completed app study day.")
+            AtelierCard(compact = true) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column { AText("CURRENT STREAK", size = 8, color = c.muted, family = Technical); AText("$streak days", size = 17, color = c.accent, weight = FontWeight.Bold) }
+                    Column(horizontalAlignment = Alignment.End) { AText("BEST · 28 DAYS", size = 8, color = c.muted, family = Technical); AText("$longestStreak days", size = 17, color = c.sage, weight = FontWeight.Bold) }
+                }
+                Spacer(Modifier.height(9.dp))
+                consistencyDays.chunked(7).forEach { week ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        week.forEach { day ->
+                            val intensity = when {
+                                day.studySeconds <= 0L -> 0
+                                day.studySeconds < 1800L -> 1
+                                day.studySeconds < 7200L -> 2
+                                day.studySeconds < 14400L -> 3
+                                else -> 4
+                            }
+                            val tile = when (intensity) { 0 -> c.surface2; 1 -> c.sage.copy(alpha=.25f); 2 -> c.sage.copy(alpha=.45f); 3 -> c.sage.copy(alpha=.7f); else -> c.sage }
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(5.dp)).background(tile)
+                                    .border(1.dp, c.border.copy(alpha=.5f), RoundedCornerShape(5.dp)))
+                                AText(day.label.take(1), size = 7, color = c.muted)
+                            }
+                        }
+                        repeat(7-week.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                AText("Darker tiles represent more timer-recorded study. Empty tiles mean no recorded study, not necessarily no studying.", size = 8, color = c.muted)
+            }
+            val todayCal = Calendar.getInstance()
+            val previousEndCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -7) }
+            val previousStartCal = (previousEndCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -6) }
+            val df = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+            val previousRange = ReportAnalyticsEngine.range(allSessions, df.format(previousStartCal.time), df.format(todayCal.time))
+            val currentRange = ReportAnalyticsEngine.range(allSessions, weekStartDate, df.format(todayCal.time) + "z")
+            val studyDelta = currentRange.studySeconds - previousRange.studySeconds
+            SectionTitle("WEEK-OVER-WEEK COMPARISON", "Timer-recorded time · current seven days versus previous seven days.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetricCard("This week", formatDuration(currentRange.studySeconds * 1000L), "${currentRange.activeDays} active days", c.accent, Modifier.weight(1f))
+                MetricCard("Previous week", formatDuration(previousRange.studySeconds * 1000L), "${previousRange.activeDays} active days", c.ink2, Modifier.weight(1f))
+            }
+            AtelierCard(compact = true) {
+                AText(if (studyDelta >= 0) "↑ ${formatDuration(studyDelta * 1000L)} more study" else "↓ ${formatDuration(-studyDelta * 1000L)} less study",
+                    size = 13, color = if (studyDelta >= 0) c.sage else c.ochre, weight = FontWeight.SemiBold)
+                AText("Change in recorded study time. A comparison is not a judgement of learning quality.", size = 9, color = c.muted)
+            }
+            SectionTitle("PERSONAL RECORDS", "Based only on saved focus sessions.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetricCard("Longest session", records.first?.let { formatDuration(it.rawStudySeconds * 1000L) } ?: "--",
+                    records.first?.displayName ?: "No sessions yet", c.sage, Modifier.weight(1f))
+                MetricCard("Highest focus score", records.second?.let { "${it.focusScore}/100" } ?: "--",
+                    records.second?.displayName ?: "No sessions yet", c.accent, Modifier.weight(1f))
             }
             SectionTitle("RECENT AI COACH INSIGHT", "A saved AI response, not an automatically calculated score.")
             if (reports.isEmpty()) EmptyCard("No AI reports yet", "Reviewed AI outputs will appear in this section.")
