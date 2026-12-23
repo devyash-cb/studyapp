@@ -220,11 +220,14 @@ object VigilReportAnalytics {
         y += 12f
         line("7-DAY FOCUS TREND", headingPaint, 23f)
         val trend = data.optJSONArray("dailyFocusTrend") ?: JSONArray()
+        val maxTrendSeconds = (0 until trend.length()).maxOfOrNull {
+            trend.optJSONObject(it)?.optLong("studySeconds") ?: 0L
+        } ?: 1L
         for (i in 0 until trend.length()) {
             val row = trend.optJSONObject(i) ?: continue
             val seconds = row.optLong("studySeconds")
             line(row.optString("day") + "  " + (seconds / 3600) + "h " + ((seconds % 3600) / 60) + "m")
-            val barWidth = (seconds.toFloat() / (0 until trend.length()).maxOfOrNull { trend.optJSONObject(it)?.optLong("studySeconds") ?: 0L }.coerceAtLeast(1L) * 300f).coerceIn(0f, 300f)
+            val barWidth = (seconds.toFloat() / maxTrendSeconds.toFloat() * 300f).coerceIn(0f, 300f)
             canvas!!.drawRoundRect(margin, y - 9f, margin + 300f, y - 3f, 3f, 3f,
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(232, 237, 245) })
             canvas!!.drawRoundRect(margin, y - 9f, margin + barWidth, y - 3f, 3f, 3f,
