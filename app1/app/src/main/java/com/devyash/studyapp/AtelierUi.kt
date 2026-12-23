@@ -6046,6 +6046,7 @@ private fun ThemeOption(name: String, key: String, selected: Boolean, modifier: 
 private fun AiCoachScreen(activity: MainActivity) {
     val c=LocalAtelier.current
     val refreshRevision = LocalAtelierRevision.current
+    var topTab by remember { mutableStateOf("AI Coach") }
     var tab by remember { mutableStateOf("Coach") }
     var request by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
@@ -6057,10 +6058,20 @@ private fun AiCoachScreen(activity: MainActivity) {
     val tasks=PlannerStore.all(activity).filter { it.status!="completed" }
     val drafts=AiDraftApproval.pending(activity)
     val reports=AiReportHistory.recent(activity,5)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        AtelierButton("AI Coach", Modifier.weight(1f), accent = topTab == "AI Coach", onClick = { topTab = "AI Coach" })
+        AtelierButton("Automations", Modifier.weight(1f), accent = topTab == "Automations", onClick = { topTab = "Automations" })
+    }
+    if (topTab == "Automations") {
+        AiAutomationPanel(activity)
+        return
+    }
+    val chatMessages = AiChatStore.recent(activity, 40)
     fun prepare(t:String,w:AiWorkload,p:String) { title=t;workload=w;prompt=p }
     fun send() {
         val w=workload ?: return
         val exact=prompt
+        if (request.isNotBlank()) AiChatStore.add(activity, "user", request.trim(), "Coach")
         busy=true;status="Sending reviewed request…";response="";prompt=""
         Thread {
             val result=runCatching { AiRequestExecutor.generate(activity,w,exact) }
@@ -6068,6 +6079,7 @@ private fun AiCoachScreen(activity: MainActivity) {
                 busy=false
                 result.onSuccess { body ->
                     response=body
+                    AiChatStore.add(activity, "assistant", body, "Coach")
                     AiReportHistory.save(activity,title,body)
                     if(body.trim().startsWith("{") && body.contains("\"tasks\"")) {
                         runCatching { AiOutputValidator.parseTaskDraft(body,activity,true,false) }
@@ -6080,6 +6092,20 @@ private fun AiCoachScreen(activity: MainActivity) {
         }.start()
     }
     SectionTitle("VIGIL INTELLIGENCE","A study workspace with a human approval gate.")
+    if (chatMessages.isNotEmpty()) {
+        SectionTitle("CONVERSATION", "Direct replies and automation findings appear in this shared inbox.")
+        chatMessages.takeLast(12).forEach { message ->
+            AtelierCard(compact = true) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AText(if (message.role == "user") "YOU" else message.source.uppercase(), size = 8,
+                        color = if (message.role == "user") c.accent else c.sage, family = Technical, weight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f))
+                    AText(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.createdAt)), size = 8, color = c.muted)
+                }
+                AText(message.body.take(1400), size = 10, color = c.ink2)
+            }
+        }
+    }
     AtelierCard {
         AtelierStamp("AI COACH · REVIEW FIRST","accent")
         AText("Your study, in context.",size=23,color=c.ink,family=Editorial,weight=FontWeight.SemiBold)
@@ -6184,3 +6210,68 @@ private fun AiCoachScreen(activity: MainActivity) {
     }
 }
 
+
+
+@Composable
+private fun AiAutomationPanel(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var pendingTitle by remember { mutableStateOf("") }
+    var pendingPrompt by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    val messages = AiChatStore.recent(activity, 80).filter { it.source.startsWith("Automation") }
+    SectionTitle("AUTOMATIONS", "Higher-tier analysis jobs. Review each data request before running it.")
+    AtelierNotice("Human approval stays in control",
+        "Automations run only when you tap Run. Each run sends the reviewed study context to your High-tier provider; nothing is silently uploaded or applied.",
+        "Manual trigger", "ochre") {}
+    val options = listOf(
+        Triple("Daily performance pulse", AiSuiteFeature.PERFORMANCE, "Review today's recorded focus sessions, task completion and usage. Identify one useful improvement. Separate evidence from hypotheses."),
+        Triple("Weekly coach review", AiSuiteFeature.WEEKLY_COACH, "Review the last seven days. Compare planned versus completed work, focus time, test trends, syllabus progress and backlog. Suggest a realistic next week."),
+        Triple("Test weakness scan", AiSuiteFeature.TEST_ANALYST, "Review all recorded test results and chapter metrics. Identify evidence-backed weaknesses and suggest follow-up practice. Do not infer missing scores.")
+    )
+    options.forEach { option ->
+        AtelierCard(compact = true) {
+            AText(option.first, size = 13, color = c.ink, weight = FontWeight.SemiBold)
+            AText("Uses High-tier AI · " + option.second.name.replace('_', ' ').lowercase(), size = 9, color = c.muted)
+            AtelierButton("Review & prepare", modifier = Modifier.fillMaxWidth(), compact = true, onClick = {
+                pendingTitle = option.first
+                pendingPrompt = AiFeaturePrompts.prompt(activity, option.second, option.third)
+            })
+        }
+    }
+    if (status.isNotBlank()) AtelierCard(compact = true) { AText(status, size = 10, color = c.muted) }
+    if (pendingPrompt.isNotBlank()) AtelierDialog("Review automation", onDismiss = { pendingPrompt = ""; pendingTitle = "" }) {
+        AText("The following context and instruction will be sent to your High-tier provider only after confirmation.", size = 10, color = c.muted)
+        PaperSlip(pendingPrompt.take(7000))
+        AtelierButton(if (busy) "Running…" else "Confirm & run", modifier = Modifier.fillMaxWidth(), primary = true,
+            enabled = !busy, onClick = {
+                val title = pendingTitle
+                val exact = pendingPrompt
+                busy = true
+                pendingPrompt = ""
+                Thread {
+                    val result = runCatching { AiRequestExecutor.generate(activity, AiWorkload.WEEKLY_COACH, exact) }
+                    activity.runOnUiThread {
+                        busy = false
+                        result.onSuccess { body ->
+                            AiChatStore.add(activity, "assistant", body, "Automation · " + title)
+                            AiReportHistory.save(activity, "Automation · " + title, body)
+                            status = "Automation completed. Its findings were added to the AI Coach conversation."
+                            StudyEventLedger.record(activity, "ai_automation_completed", JSONObject().put("title", title))
+                            activity.refreshUi()
+                        }.onFailure { error -> status = error.message ?: "Automation failed." }
+                    }
+                }.start()
+            })
+        AtelierButton("Cancel", modifier = Modifier.fillMaxWidth(), onClick = { pendingPrompt = ""; pendingTitle = "" })
+    }
+    SectionTitle("AUTOMATION INBOX", messages.size.toString() + " saved findings")
+    if (messages.isEmpty()) EmptyCard("No automation messages yet", "Run an automation above. Its reviewed result will appear here and in AI Coach.")
+    else messages.takeLast(20).reversed().forEach { message ->
+        AtelierCard(compact = true) {
+            AText(message.source, size = 9, color = c.sage, weight = FontWeight.Bold)
+            AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(message.createdAt)), size = 8, color = c.muted)
+            AText(message.body.take(1600), size = 10, color = c.ink2)
+        }
+    }
+}
