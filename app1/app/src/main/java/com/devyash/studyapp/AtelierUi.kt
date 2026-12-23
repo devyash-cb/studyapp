@@ -5213,34 +5213,37 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
             AtelierField(subject, { subject = it; selectedChapterId = ""; selectedTopicId = ""; chapter = "General" }, "Custom subject (optional)")
     
         }
-        AText("CHAPTER", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
-        if (syllabusChapters.isEmpty()) AText("Choose a subject to load its chapters.", size = 9, color = c.muted)
-        AtelierButton(chosenChapter?.chapter ?: "Choose chapter", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { chapterPickerOpen = true })
-        if (chapterPickerOpen) AtelierDialog("Choose chapter", onDismiss = { chapterPickerOpen = false }) {
-            AtelierField(chapterSearch, { chapterSearch = it }, "Search chapters")
-            AtelierButton("General / no syllabus chapter", modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedChapterId.isBlank(), onClick = {
-                selectedChapterId = ""; selectedTopicId = ""; chapter = "General"; chapterPickerOpen = false
-            })
-            syllabusChapters.filter { chapterSearch.isBlank() || it.chapter.contains(chapterSearch, true) }.forEach { item ->
-                AtelierButton(item.chapter, modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedChapterId == item.id, onClick = {
-                    selectedChapterId = item.id; chapter = item.chapter; selectedTopicId = ""; chapterPickerOpen = false; chapterSearch = ""
+        if (taskType != "test" && category != "test") {
+            AText("CHAPTER", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+            if (syllabusChapters.isEmpty()) AText("Choose a subject to load its chapters.", size = 9, color = c.muted)
+            AtelierButton(chosenChapter?.chapter ?: "Choose chapter", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { chapterPickerOpen = true })
+            if (chapterPickerOpen) AtelierDialog("Choose chapter", onDismiss = { chapterPickerOpen = false }) {
+                AtelierField(chapterSearch, { chapterSearch = it }, "Search chapters")
+                AtelierButton("General / no syllabus chapter", modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedChapterId.isBlank(), onClick = {
+                    selectedChapterId = ""; selectedTopicId = ""; chapter = "General"; chapterPickerOpen = false
                 })
-            }
-        }
-        if (chosenChapter != null) {
-            AText("TOPIC / SUB-TOPIC", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
-            AtelierButton(syllabusTopics.firstOrNull { it.id == selectedTopicId }?.title ?: "Choose topic", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { topicPickerOpen = true })
-            if (topicPickerOpen) AtelierDialog("Choose topic", onDismiss = { topicPickerOpen = false }) {
-                AtelierField(topicSearch, { topicSearch = it }, "Search topics")
-                AtelierButton("General / entire chapter", modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedTopicId.isBlank(), onClick = {
-                    selectedTopicId = ""; topicPickerOpen = false
-                })
-                syllabusTopics.filter { topicSearch.isBlank() || it.title.contains(topicSearch, true) }.forEach { item ->
-                    AtelierButton(item.title, modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedTopicId == item.id, onClick = { selectedTopicId = item.id; topicPickerOpen = false; topicSearch = "" })
+                syllabusChapters.filter { chapterSearch.isBlank() || it.chapter.contains(chapterSearch, true) }.forEach { item ->
+                    AtelierButton(item.chapter, modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedChapterId == item.id, onClick = {
+                        selectedChapterId = item.id; chapter = item.chapter; selectedTopicId = ""; chapterPickerOpen = false; chapterSearch = ""
+                    })
                 }
             }
+            if (chosenChapter != null) {
+                AText("TOPIC / SUB-TOPIC", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                AtelierButton(syllabusTopics.firstOrNull { it.id == selectedTopicId }?.title ?: "Choose topic", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { topicPickerOpen = true })
+                if (topicPickerOpen) AtelierDialog("Choose topic", onDismiss = { topicPickerOpen = false }) {
+                    AtelierField(topicSearch, { topicSearch = it }, "Search topics")
+                    AtelierButton("General / entire chapter", modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedTopicId.isBlank(), onClick = {
+                        selectedTopicId = ""; topicPickerOpen = false
+                    })
+                    syllabusTopics.filter { topicSearch.isBlank() || it.title.contains(topicSearch, true) }.forEach { item ->
+                        AtelierButton(item.title, modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedTopicId == item.id, onClick = { selectedTopicId = item.id; topicPickerOpen = false; topicSearch = "" })
+                    }
+                }
+            }
+            if (chapter.isNotBlank() && chosenChapter == null) AtelierField(chapter, { chapter = it }, "Custom chapter / topic")
+    
         }
-        if (chapter.isNotBlank() && chosenChapter == null) AtelierField(chapter, { chapter = it }, "Custom chapter / topic")
         Spacer(Modifier.height(10.dp))
         AText("TASK TYPE · CHAPTER LIBRARY SYNC RULE", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
         val taskTypeLabels = linkedMapOf(
