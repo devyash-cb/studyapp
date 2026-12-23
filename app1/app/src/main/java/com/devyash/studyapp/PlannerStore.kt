@@ -53,7 +53,8 @@ data class StudyTask(
     val testTopicIds: List<String> = emptyList(),
     val testRank: Int? = null,
     val testPercentile: Double? = null,
-    val testTotalQuestions: Int? = null
+    val testTotalQuestions: Int? = null,
+    val testBreakdownJson: String = ""
 )
 
 object PlannerStore {
@@ -430,7 +431,8 @@ object PlannerStore {
                 testTopicIds = item.optJSONArray("testTopicIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: emptyList(),
                 testRank = if (item.isNull("testRank")) null else item.optInt("testRank").takeIf { it > 0 },
                 testPercentile = if (item.isNull("testPercentile")) null else item.optDouble("testPercentile").takeIf { it in 0.0..100.0 },
-                testTotalQuestions = if (item.isNull("testTotalQuestions")) null else item.optInt("testTotalQuestions").takeIf { it > 0 }
+                testTotalQuestions = if (item.isNull("testTotalQuestions")) null else item.optInt("testTotalQuestions").takeIf { it > 0 },
+                testBreakdownJson = item.optString("testBreakdownJson").take(12000)
             )
         }
         save(context, all(context) + imported)
@@ -466,7 +468,8 @@ object PlannerStore {
                 .put("testTopicIds", JSONArray(task.testTopicIds))
                 .put("testRank", task.testRank ?: JSONObject.NULL)
                 .put("testPercentile", task.testPercentile ?: JSONObject.NULL)
-                .put("testTotalQuestions", task.testTotalQuestions ?: JSONObject.NULL))
+                .put("testTotalQuestions", task.testTotalQuestions ?: JSONObject.NULL)
+                .put("testBreakdownJson", task.testBreakdownJson))
         }
         return root.put("tasks", tasks).toString(2)
     }
@@ -497,6 +500,7 @@ object PlannerStore {
         .put("testRank", task.testRank ?: JSONObject.NULL)
         .put("testPercentile", task.testPercentile ?: JSONObject.NULL)
         .put("testTotalQuestions", task.testTotalQuestions ?: JSONObject.NULL)
+        .put("testBreakdownJson", task.testBreakdownJson)
 
     private fun fromStored(o: JSONObject) = StudyTask(
         id = o.optString("id"), title = o.optString("title"),
@@ -527,6 +531,7 @@ object PlannerStore {
         testTopicIds = o.optJSONArray("testTopicIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: listOfNotNull(o.optString("topicId").takeIf { it.isNotBlank() }),
         testRank = if (o.isNull("testRank")) null else o.optInt("testRank").takeIf { it > 0 },
         testPercentile = if (o.isNull("testPercentile")) null else o.optDouble("testPercentile").takeIf { it in 0.0..100.0 },
-        testTotalQuestions = if (o.isNull("testTotalQuestions")) null else o.optInt("testTotalQuestions").takeIf { it > 0 }
+        testTotalQuestions = if (o.isNull("testTotalQuestions")) null else o.optInt("testTotalQuestions").takeIf { it > 0 },
+        testBreakdownJson = o.optString("testBreakdownJson").take(12000)
     )
 }
