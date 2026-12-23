@@ -50,7 +50,10 @@ data class StudyTask(
     val testScope: String = "full_chapter",
     val testClassSelection: String = "",
     val testChapterIds: List<String> = emptyList(),
-    val testTopicIds: List<String> = emptyList()
+    val testTopicIds: List<String> = emptyList(),
+    val testRank: Int? = null,
+    val testPercentile: Double? = null,
+    val testTotalQuestions: Int? = null
 )
 
 object PlannerStore {
@@ -424,7 +427,10 @@ object PlannerStore {
                 testScope = item.optString("testScope", "full_chapter"),
                 testClassSelection = item.optString("testClassSelection"),
                 testChapterIds = item.optJSONArray("testChapterIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: emptyList(),
-                testTopicIds = item.optJSONArray("testTopicIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: emptyList()
+                testTopicIds = item.optJSONArray("testTopicIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: emptyList(),
+                testRank = if (item.isNull("testRank")) null else item.optInt("testRank").takeIf { it > 0 },
+                testPercentile = if (item.isNull("testPercentile")) null else item.optDouble("testPercentile").takeIf { it in 0.0..100.0 },
+                testTotalQuestions = if (item.isNull("testTotalQuestions")) null else item.optInt("testTotalQuestions").takeIf { it > 0 }
             )
         }
         save(context, all(context) + imported)
@@ -457,7 +463,10 @@ object PlannerStore {
                 .put("testScope", task.testScope)
                 .put("testClassSelection", task.testClassSelection)
                 .put("testChapterIds", JSONArray(task.testChapterIds))
-                .put("testTopicIds", JSONArray(task.testTopicIds)))
+                .put("testTopicIds", JSONArray(task.testTopicIds))
+                .put("testRank", task.testRank ?: JSONObject.NULL)
+                .put("testPercentile", task.testPercentile ?: JSONObject.NULL)
+                .put("testTotalQuestions", task.testTotalQuestions ?: JSONObject.NULL))
         }
         return root.put("tasks", tasks).toString(2)
     }
@@ -485,6 +494,9 @@ object PlannerStore {
         .put("testClassSelection", task.testClassSelection)
         .put("testChapterIds", JSONArray(task.testChapterIds))
         .put("testTopicIds", JSONArray(task.testTopicIds))
+        .put("testRank", task.testRank ?: JSONObject.NULL)
+        .put("testPercentile", task.testPercentile ?: JSONObject.NULL)
+        .put("testTotalQuestions", task.testTotalQuestions ?: JSONObject.NULL)
 
     private fun fromStored(o: JSONObject) = StudyTask(
         id = o.optString("id"), title = o.optString("title"),
@@ -512,6 +524,9 @@ object PlannerStore {
         testScope = o.optString("testScope", "full_chapter"),
         testClassSelection = o.optString("testClassSelection"),
         testChapterIds = o.optJSONArray("testChapterIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: listOfNotNull(o.optString("chapterId").takeIf { it.isNotBlank() }),
-        testTopicIds = o.optJSONArray("testTopicIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: listOfNotNull(o.optString("topicId").takeIf { it.isNotBlank() })
+        testTopicIds = o.optJSONArray("testTopicIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: listOfNotNull(o.optString("topicId").takeIf { it.isNotBlank() }),
+        testRank = if (o.isNull("testRank")) null else o.optInt("testRank").takeIf { it > 0 },
+        testPercentile = if (o.isNull("testPercentile")) null else o.optDouble("testPercentile").takeIf { it in 0.0..100.0 },
+        testTotalQuestions = if (o.isNull("testTotalQuestions")) null else o.optInt("testTotalQuestions").takeIf { it > 0 }
     )
 }
