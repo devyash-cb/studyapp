@@ -4721,6 +4721,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
     var selectedChapterId by remember { mutableStateOf(if (task != null) task.chapterId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add", 0).getString("chapterId", "All").orEmpty().takeIf { it != "All" } ?: "") }
     var selectedTopicId by remember { mutableStateOf(if (task != null) task.topicId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add", 0).getString("topicId", "All").orEmpty().takeIf { it != "All" } ?: "") }
     var taskType by remember { mutableStateOf(task?.taskType?.ifBlank { "practice" } ?: "practice") }
+    var testPlatform by remember { mutableStateOf(task?.testPlatform ?: "Manual") }
     var taskTypeOpen by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
     var calendarOpen by remember { mutableStateOf(false) }
@@ -4857,6 +4858,21 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
 
         if (taskType == "test" || category == "test") {
             Spacer(Modifier.height(9.dp))
+            AText("TEST PLATFORM", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Quizrr", "MathonGo", "PW", "Manual", "Other").forEach { platform ->
+                    AtelierButton(platform, compact = true, accent = testPlatform == platform,
+                        onClick = { testPlatform = platform })
+                }
+            }
+            if (testPlatform == "Quizrr") {
+                AText("Quizrr PDF analysis uses your configured high-tier Gemini-compatible provider. Extracted values are reviewed before they are saved.", size = 9, color = c.muted)
+                if (task != null) AtelierButton("Analyse Quizrr result PDF", modifier = Modifier.fillMaxWidth(), compact = true,
+                    onClick = { activity.pickTestResultPdf(task.id) })
+                else AText("Save this test task first, then reopen it to attach the result PDF.", size = 9, color = c.ochre)
+            } else {
+                AText("Enter marks, question counts and subject-wise results manually when recording the test.", size = 9, color = c.muted)
+            }
             AText("TEST RESULT TIME · NOTIFICATION", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4934,7 +4950,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                                 taskType = taskType,
                                 plannedStartMinute = startMin,
                                 testResultAt = parsedResultAt
-                            )
+                            ).copy(testPlatform = if (isTest) testPlatform else "Manual")
                         } else {
                             task.copy(
                                 title = title.trim().take(120),
@@ -4949,7 +4965,8 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                                 chapterId = chosenChapter?.id,
                                 topicId = chosenTopic?.id,
                                 taskType = taskType,
-                                testResultAt = if (isTest) parsedResultAt else null
+                                testResultAt = if (isTest) parsedResultAt else null,
+                                testPlatform = if (isTest) testPlatform else "Manual"
                             )
                         }
                     )
