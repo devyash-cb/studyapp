@@ -535,6 +535,7 @@ fun VigilAtelierApp(
     val c = LocalAtelier.current
     var themeOpen by remember { mutableStateOf(false) }
     var taskDialog by remember { mutableStateOf(false) }
+    var testTaskDialog by remember { mutableStateOf(false) }
     var marksTask by remember { mutableStateOf<StudyTask?>(null) }
     var editingTask by remember { mutableStateOf<StudyTask?>(null) }
     var deleteTask by remember { mutableStateOf<StudyTask?>(null) }
@@ -615,6 +616,7 @@ fun VigilAtelierApp(
                     "Planner" -> PlannerScreen(
                         activity,
                         onAdd = { taskDialog = true },
+                        onAddTest = { testTaskDialog = true },
                         onImport = { activity.importPlannerJson() },
                         onMarks = { marksTask = it },
                         onDelete = { deleteTask = it },
@@ -651,13 +653,15 @@ fun VigilAtelierApp(
             onSelectTheme = { selected -> themeOpen = false; onSelectTheme(selected) }
         )
     }
-    if (taskDialog || editingTask != null) TaskEditorDialog(
+    if (taskDialog || testTaskDialog || editingTask != null) TaskEditorDialog(
         activity = activity,
         task = editingTask,
-        onDismiss = { taskDialog = false; editingTask = null },
+        initialTest = testTaskDialog && editingTask == null,
+        onDismiss = { taskDialog = false; testTaskDialog = false; editingTask = null },
         onSave = {
             if (editingTask == null) activity.addTask(it) else activity.updateTask(it)
             taskDialog = false
+            testTaskDialog = false
             editingTask = null
         }
     )
