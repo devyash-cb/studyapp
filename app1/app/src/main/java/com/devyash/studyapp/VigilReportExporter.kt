@@ -268,6 +268,25 @@ object VigilReportAnalytics {
         val backlog = data.optJSONObject("backlogSummary") ?: JSONObject()
         line("Backlog: ${backlog.optInt("completed")} completed · ${backlog.optInt("open")} open")
         y += 12f
+        y += 12f
+        line("APP & WEBSITE ACTIVITY", headingPaint, 23f)
+        val apps = data.optJSONArray("todayAppUsage") ?: JSONArray()
+        for (i in 0 until apps.length()) {
+            val app = apps.optJSONObject(i) ?: continue
+            val duration = app.optLong("durationMs") / 60000L
+            line(app.optString("app") + " · " + duration + " min · " + app.optInt("launches") + " sessions")
+            val sites = app.optJSONArray("websites") ?: JSONArray()
+            for (j in 0 until minOf(sites.length(), 5)) {
+                val site = sites.optJSONObject(j) ?: continue
+                line("  " + site.optString("site") + " · " + site.optLong("durationMs") / 60000L + " min", mutedPaint, 13f)
+            }
+        }
+        val usageSummary = data.optString("weeklyUsageSummary")
+        if (usageSummary.isNotBlank()) {
+            line("WEEKLY USAGE NOTES", headingPaint, 20f)
+            usageSummary.lines().take(8).forEach { line(it, mutedPaint, 13f) }
+        }
+        y += 12f
         line("TASK EXECUTION", headingPaint, 23f)
         val tasks = data.optJSONArray("tasks") ?: JSONArray()
         for (i in 0 until tasks.length()) {
