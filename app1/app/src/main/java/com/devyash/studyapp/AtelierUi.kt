@@ -4262,6 +4262,14 @@ private fun ReportsScreen(activity: MainActivity) {
                         (pair.last().testScore!! / pair.last().testMaximum!! * 100.0) -
                         (pair.first().testScore!! / pair.first().testMaximum!! * 100.0)
                 }
+                val rankedTests = tests.filter { it.testRank != null || it.testPercentile != null }
+                val latestRanked = rankedTests.maxByOrNull { it.testResultAt ?: it.createdAt }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetricCard("Latest rank", latestRanked?.testRank?.toString() ?: "--",
+                        latestRanked?.title ?: "No rank entered", c.accent, Modifier.weight(1f))
+                    MetricCard("Latest percentile", latestRanked?.testPercentile?.let { String.format(Locale.getDefault(), "%.2f", it) + "%" } ?: "--",
+                        latestRanked?.title ?: "No percentile entered", c.sage, Modifier.weight(1f))
+                }
                 SectionTitle("TEST DIAGNOSTICS", "Question-level statistics use only tests with complete entered counts.")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MetricCard("Attempt accuracy", if (attemptedQuestions == 0) "--" else String.format(Locale.getDefault(), "%.1f%%", correctQuestions * 100.0 / attemptedQuestions),
@@ -4313,9 +4321,22 @@ private fun ReportsScreen(activity: MainActivity) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             AText(task.title, size = 12, color = c.ink, weight = FontWeight.SemiBold)
-                            AText("${task.testPlatform} · ${task.subject} · ${task.chapter}", size = 9, color = c.muted)
+                            val scopeLabel = when (task.testScope) {
+                        "full_syllabus" -> "Full syllabus · ${task.testClassSelection}"
+                        "multi_chapter" -> "Multi-chapter"
+                        "topic_wise" -> "Topic-wise"
+                        else -> "Full chapter"
+                    }
+                    AText("${task.testPlatform} · ${scopeLabel} · ${task.testChapterIds.size} chapters", size = 9, color = c.muted)
                         }
                         AText(String.format(Locale.getDefault(), "%.1f%%", pct), size = 13, color = c.accent, family = Technical, weight = FontWeight.Bold)
+                    }
+                    if (task.testRank != null || task.testPercentile != null || task.testTotalQuestions != null) {
+                        AText(buildString {
+                            task.testRank?.let { append("Rank #$it  ·  ") }
+                            task.testPercentile?.let { append(String.format(Locale.getDefault(), "%.2f%% percentile", it)) }
+                            task.testTotalQuestions?.let { append("  ·  $it questions") }
+                        }, size = 9, color = c.accent)
                     }
                     AText(buildString {
                         append("${task.testScore} / ${task.testMaximum} marks")
@@ -5397,6 +5418,10 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                                 val row = rows.optJSONObject(index) ?: continue
                                 AText(row.optString("subject") + " · " + row.optString("score") + " / " + row.optString("maximum"), size = 10, color = c.ink2)
                             }
+                            AText("Rank: " + parsed.optString("rank", "Not provided") + " · Percentile: " + parsed.optString("percentile", "Not provided") + "% · Questions: " + parsed.optString("totalQuestions", "Not provided"), size = 9, color = c.ink2)
+                            val chapterRows = parsed.optJSONArray("chapters") ?: org.json.JSONArray()
+                            val topicRows = parsed.optJSONArray("topics") ?: org.json.JSONArray()
+                            AText("Chapter breakdowns: ${chapterRows.length()} · Topic breakdowns: ${topicRows.length()}", size = 8, color = c.muted)
                             AText(parsed.optString("analysisNotes"), size = 9, color = c.muted)
                             AText("Check the PDF against these values before applying them. Missing values remain unknown.", size = 9, color = c.ochre)
                             AtelierButton("Confirm & save results", modifier = Modifier.fillMaxWidth(), accent = true, onClick = {
