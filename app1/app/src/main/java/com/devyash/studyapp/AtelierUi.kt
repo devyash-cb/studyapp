@@ -5512,7 +5512,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                         } else {
                             task.copy(
                                 title = title.trim().take(120),
-                                subject = subject.trim().take(60),
+                                subject = if (isTest) "General" else subject.trim().take(60),
                                 chapter = chosenChapter?.chapter ?: chapter,
                                 category = category,
                                 plannedDate = date,
@@ -5528,8 +5528,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                                 testScope = if (isTest) testScope else "full_chapter",
                                 testClassSelection = if (isTest && testScope == "full_syllabus") testClassSelection else "",
                                 testChapterIds = if (isTest) selectedTestChapterIds.toList() else emptyList(),
-                                testTopicIds = if (isTest) selectedTestTopicIds.toList() else emptyList(),
-                                subject = if (isTest) "General" else subject.trim().take(60)
+                                testTopicIds = if (isTest) selectedTestTopicIds.toList() else emptyList()
                             )
                         }
                     )
