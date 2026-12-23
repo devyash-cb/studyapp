@@ -5237,6 +5237,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
             taskTypeLabels.keys.forEach { value ->
                 AtelierButton(taskTypeLabels[value] ?: value, modifier = Modifier.fillMaxWidth(), compact = true, accent = taskType == value, onClick = {
                     taskType = value
+                    if (value == "test") subject = "General"
                     category = when (value) {
                         "lecture" -> "lecture"
                         "notes" -> "notes"
@@ -5272,7 +5273,6 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
         AtelierButton("Priority · " + when (priority) { "3" -> "High"; "2" -> "Medium"; else -> "Low" }, modifier = Modifier.fillMaxWidth(), compact = true, onClick = { priorityOpen = true })
 
         if (taskType == "test" || category == "test") {
-            subject = "General"
             Spacer(Modifier.height(9.dp))
             AText("TEST COVERAGE", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
