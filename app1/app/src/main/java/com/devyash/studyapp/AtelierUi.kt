@@ -4873,6 +4873,35 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
             } else {
                 AText("Enter marks, question counts and subject-wise results manually when recording the test.", size = 9, color = c.muted)
             }
+            if (task != null && activity.pendingTestPdfTaskId == task.id && activity.testPdfAnalysisStatus != null) {
+                AtelierDialog("Review Quizrr PDF analysis", onDismiss = { activity.discardTestPdfAnalysis() }) {
+                    AText(activity.testPdfAnalysisStatus ?: "", size = 10, color = c.muted)
+                    val raw = activity.pendingTestPdfAnalysis
+                    if (raw != null) {
+                        val parsed = runCatching { JSONObject(raw) }.getOrNull()
+                        if (parsed == null || parsed.optString("error").isNotBlank()) {
+                            AText(parsed?.optString("error") ?: "The model did not return valid JSON.", size = 10, color = c.crimson)
+                        } else {
+                            AText("TOTAL MARKS", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                            AText(parsed.optString("score", "Unknown") + " / " + parsed.optString("maximum", "Unknown"), size = 19, color = c.ink, weight = FontWeight.Bold)
+                            AText("Correct: " + parsed.optString("correct", "Unknown") + " · Incorrect: " + parsed.optString("incorrect", "Unknown") + " · Skipped: " + parsed.optString("skipped", "Unknown"), size = 9, color = c.ink2)
+                            val rows = parsed.optJSONArray("subjects") ?: org.json.JSONArray()
+                            SectionTitle("SUBJECT BREAKDOWN", rows.length().toString() + " extracted rows")
+                            for (index in 0 until rows.length()) {
+                                val row = rows.optJSONObject(index) ?: continue
+                                AText(row.optString("subject") + " · " + row.optString("score") + " / " + row.optString("maximum"), size = 10, color = c.ink2)
+                            }
+                            AText(parsed.optString("analysisNotes"), size = 9, color = c.muted)
+                            AText("Check the PDF against these values before applying them. Missing values remain unknown.", size = 9, color = c.ochre)
+                            AtelierButton("Confirm & save results", modifier = Modifier.fillMaxWidth(), accent = true, onClick = {
+                                runCatching { activity.applyTestPdfAnalysis(task.id, raw) }
+                                    .onFailure { activity.showNotice(it.message ?: "Could not save analysis.") }
+                            })
+                        }
+                    }
+                    AtelierButton("Discard analysis", modifier = Modifier.fillMaxWidth(), onClick = { activity.discardTestPdfAnalysis() })
+                }
+            }
             AText("TEST RESULT TIME · NOTIFICATION", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
