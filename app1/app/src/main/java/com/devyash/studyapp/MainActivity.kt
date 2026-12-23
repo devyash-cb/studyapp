@@ -31,6 +31,10 @@ class MainActivity : SingleWindowActivity() {
         private set
     var pendingTestPdfAnalysis by mutableStateOf<String?>(null)
         private set
+    var pendingTestPdfBytes by mutableStateOf<ByteArray?>(null)
+        private set
+    var pendingTestPdfName by mutableStateOf<String?>(null)
+        private set
     var testPdfAnalysisStatus by mutableStateOf<String?>(null)
         private set
 
@@ -291,6 +295,8 @@ class MainActivity : SingleWindowActivity() {
         require(PlannerStore.all(this).any { it.id == taskId }) { "Save the test task before attaching a PDF." }
         pendingTestPdfTaskId = taskId
         pendingTestPdfAnalysis = null
+        pendingTestPdfBytes = null
+        pendingTestPdfName = null
         testPdfAnalysisStatus = "Choose the Quizrr result PDF."
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -302,8 +308,44 @@ class MainActivity : SingleWindowActivity() {
     fun discardTestPdfAnalysis() {
         pendingTestPdfTaskId = null
         pendingTestPdfAnalysis = null
+        pendingTestPdfBytes = null
+        pendingTestPdfName = null
         testPdfAnalysisStatus = null
         refreshUi()
+    }
+
+    fun analyzePendingTestPdf() {
+        val taskId = pendingTestPdfTaskId ?: return
+        val bytes = pendingTestPdfBytes ?: return
+        testPdfAnalysisStatus = "Sending the selected PDF to Gemini for analysis…"
+        Thread {
+            val result = runCatching {
+                val task = PlannerStore.all(this).firstOrNull { it.id == taskId }
+                    ?: error("The test task no longer exists.")
+                val prompt = listOf(
+                    "Analyse this user-provided Quizrr test-result PDF. Extract only clearly printed results.",
+                    "Return ONLY raw JSON with schema vigil.quizrr-result.v1:",
+                    """{"schema":"vigil.quizrr-result.v1","score":0,"maximum":0,"correct":null,"incorrect":null,"skipped":null,"durationMinutes":null,"subjects":[{"subject":"Physics","score":0,"maximum":0,"correct":null,"incorrect":null,"skipped":null,"durationMinutes":null}],"analysisNotes":"brief notes"}""",
+                    "Use null for values not explicitly visible. Never infer missing values or fabricate marks or subject rows.",
+                    "Current test title: " + task.title + ". Subject/chapter: " + task.subject + " / " + task.chapter + ".",
+                    """If the document is not a Quizrr test-result report or marks are ambiguous, return {"schema":"vigil.quizrr-result.v1","error":"reason"}."""
+                ).joinToString("\n")
+                AiRequestExecutor.analyzeTestPdf(this, prompt, bytes)
+            }
+            runOnUiThread {
+                result.onSuccess { output ->
+                    val first = output.indexOf('{')
+                    val last = output.lastIndexOf('}')
+                    pendingTestPdfAnalysis = if (first >= 0 && last > first) output.substring(first, last + 1) else output.trim()
+                    pendingTestPdfBytes = null
+                    testPdfAnalysisStatus = "Analysis ready. Review extracted values before saving."
+                }.onFailure { error ->
+                    pendingTestPdfAnalysis = null
+                    testPdfAnalysisStatus = error.message ?: "PDF analysis failed."
+                }
+                refreshUi()
+            }
+        }.start()
     }
 
     fun applyTestPdfAnalysis(taskId: String, raw: String) {
@@ -372,36 +414,19 @@ class MainActivity : SingleWindowActivity() {
             return
         }
         if (requestCode == testPdfImportRequest) {
-            val taskId = pendingTestPdfTaskId ?: return
-            testPdfAnalysisStatus = "Reading PDF and preparing analysis…"
-            Thread {
-                val result = runCatching {
-                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: error("Could not read the selected PDF.")
-                    val task = PlannerStore.all(this).firstOrNull { it.id == taskId } ?: error("The test task no longer exists.")
-                    val prompt = listOf(
-                        "Analyse this user-provided Quizrr test-result PDF. Extract only clearly printed results.",
-                        "Return ONLY raw JSON with schema vigil.quizrr-result.v1:",
-                        """{"schema":"vigil.quizrr-result.v1","score":0,"maximum":0,"correct":null,"incorrect":null,"skipped":null,"durationMinutes":null,"subjects":[{"subject":"Physics","score":0,"maximum":0,"correct":null,"incorrect":null,"skipped":null,"durationMinutes":null}],"analysisNotes":"brief notes"}""",
-                        "Use null for values not explicitly visible. Never infer missing values or fabricate marks or subject rows.",
-                        "Current test title: " + task.title + ". Subject/chapter: " + task.subject + " / " + task.chapter + ".",
-                        """If the document is not a Quizrr test-result report or marks are ambiguous, return {"schema":"vigil.quizrr-result.v1","error":"reason"}."""
-                    ).joinToString("\n")
-                    AiRequestExecutor.analyzeTestPdf(this, prompt, bytes)
-                }
-                runOnUiThread {
-                    result.onSuccess { output ->
-                        val first = output.indexOf('{')
-                        val last = output.lastIndexOf('}')
-                        pendingTestPdfAnalysis = if (first >= 0 && last > first) output.substring(first, last + 1) else output.trim()
-                        testPdfAnalysisStatus = "Analysis ready. Review extracted values before saving."
-                    }.onFailure { error ->
-                        pendingTestPdfAnalysis = null
-                        testPdfAnalysisStatus = error.message ?: "PDF analysis failed."
-                    }
-                    refreshUi()
-                }
-            }.start()
+            runCatching {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("Could not read the selected PDF.")
+                require(bytes.isNotEmpty() && bytes.size <= 15 * 1024 * 1024) { "Choose a non-empty PDF smaller than 15 MB." }
+                pendingTestPdfBytes = bytes
+                pendingTestPdfName = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected PDF"
+                pendingTestPdfAnalysis = null
+                testPdfAnalysisStatus = "PDF selected. Confirm before sending it to Gemini."
+            }.onFailure { error ->
+                pendingTestPdfBytes = null
+                testPdfAnalysisStatus = error.message ?: "Could not read the selected PDF."
+            }
+            refreshUi()
             return
         }
         runCatching {
