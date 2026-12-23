@@ -4056,7 +4056,7 @@ private fun ReportsScreen(activity: MainActivity) {
                         .background(c.sage, RoundedCornerShape(8.dp)))
                 }
             }
-            SectionTitle("AI MULTI-SCORE & RECENT REPORT")
+            SectionTitle("RECENT AI COACH INSIGHT", "A saved AI response, not an automatically calculated score.")
             if (reports.isEmpty()) EmptyCard("No AI reports yet", "Reviewed AI outputs will appear in this section.")
             else {
                 val latest = reports.first()
@@ -4155,8 +4155,15 @@ private fun ReportsScreen(activity: MainActivity) {
                         }
                         AText(String.format(Locale.getDefault(), "%.1f%%", pct), size = 13, color = c.accent, family = Technical, weight = FontWeight.Bold)
                     }
-                    AText("${task.testScore} / ${task.testMaximum} marks · ${task.correctAnswers ?: 0} correct · ${task.incorrectAnswers ?: 0} incorrect · ${task.skippedQuestions ?: 0} skipped",
-                        size = 9, color = c.muted)
+                    AText(buildString {
+                        append("${task.testScore} / ${task.testMaximum} marks")
+                        if (task.correctAnswers != null && task.incorrectAnswers != null && task.skippedQuestions != null)
+                            append(" · ${task.correctAnswers} correct · ${task.incorrectAnswers} incorrect · ${task.skippedQuestions} skipped")
+                        if (task.testDurationMinutes != null) append(" · ${task.testDurationMinutes} min")
+                    }, size = 9, color = c.muted)
+                    if (task.testResultAt != null) AText("Result: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                        .format(Date(task.testResultAt)), size = 8, color = c.muted)
+                    if (task.testNotes.isNotBlank()) AText(task.testNotes, size = 9, color = c.ink2)
                     if (task.subjectResults.isNotEmpty()) {
                         Spacer(Modifier.height(5.dp))
                         task.subjectResults.forEach { subjectResult ->
