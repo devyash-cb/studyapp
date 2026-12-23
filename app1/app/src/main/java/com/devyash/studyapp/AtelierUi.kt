@@ -6731,7 +6731,8 @@ private fun AiCoachScreen(activity: MainActivity) {
             val result=runCatching { AiRequestExecutor.generate(activity,w,exact) }
             activity.runOnUiThread {
                 busy=false
-                result.onSuccess { body ->
+                result.onSuccess { rawBody ->
+                    val body=runCatching { VigilAiAutomation.applyNoteUpdate(activity,rawBody) }.getOrDefault(rawBody)
                     response=body
                     AiChatStore.add(activity, "assistant", body, "Coach")
                     AiReportHistory.save(activity,title,body)
