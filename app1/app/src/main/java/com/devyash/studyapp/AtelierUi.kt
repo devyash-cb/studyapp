@@ -5522,12 +5522,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                                 testResultAt = parsedResultAt
                             ).copy(
                                 subject = if (isTest) "General" else subject.trim().take(60),
-                                subject = if (isTest) "General" else subject.trim().take(60),
                                 testPlatform = if (isTest) testPlatform else "Manual",
-                                testScope = if (isTest) testScope else "full_chapter",
-                                testClassSelection = if (isTest && testScope == "full_syllabus") testClassSelection else "",
-                                testChapterIds = if (isTest) selectedTestChapterIds.toList() else emptyList(),
-                                testTopicIds = if (isTest) selectedTestTopicIds.toList() else emptyList(),
                                 testScope = if (isTest) testScope else "full_chapter",
                                 testClassSelection = if (isTest && testScope == "full_syllabus") testClassSelection else "",
                                 testChapterIds = if (isTest) selectedTestChapterIds.toList() else emptyList(),
