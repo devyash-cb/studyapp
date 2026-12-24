@@ -1700,3 +1700,58 @@ Recommended next schema: `vigil.quizrr-result.v3`, retaining the v2 top-level to
 - Current notification uses the existing POST_NOTIFICATIONS permission; verify permission is granted on Android 13+.
 - No live API-key test has been possible in this development pass. Provider response parsing, quota behavior and note-compaction round trips require a configured High-tier key.
 - Build #160 is the first build for this automation implementation; report success/failure must be confirmed from Actions before marking the source as build-verified.
+
+
+## 2026-12-24 — AI Coach experience and Automations control-centre redesign
+
+### Page structure
+- Owner: `AtelierUi.kt`, `AiCoachScreen(activity)` and `AiAutomationPanel(activity)`.
+- The top-level page has two primary tabs: **AI Coach** and **Automations**.
+- AI Coach contains four local sub-sections:
+  - **Chat** — searchable chronological conversation, quick-start prompts, review-before-send flow and local conversation clearing.
+  - **Insights** — automation findings, pending planner drafts and unfinished planner priorities.
+  - **Memory** — view/edit/save/clear the complete local AI Coach notes document and show its character capacity.
+  - **Reports** — filter daily/weekly/monthly automation archives and open/copy individual report details.
+- The landing header summarizes unfinished tasks, pending AI draft approvals, automation findings and Low/High provider readiness.
+- Chat messages are displayed with role/source labels and timestamps. Automation messages are visually distinguished from direct Coach messages.
+- Chat requests include up to the 12 most recent locally saved conversation messages as continuity context. The exact generated prompt is shown for review before network transmission.
+- Confirmed requests use `AiRequestExecutor.generate`; the user's message and response are persisted in `AiChatStore`, generated output is saved in `AiReportHistory`, and explicit note-update blocks are processed through `VigilAiAutomation.applyNoteUpdate`.
+- Clearing the conversation calls `AiChatStore.clear`; it deliberately does not clear persistent notes or automation report history.
+
+### Automations control centre
+- Shows the configured logical day-conclude boundary and the daily, weekly and monthly schedule descriptions.
+- Shows persistent queue counts for queued, running and failed jobs, and archive counts.
+- Lists the queue's period, period key, attempt count, status and error.
+- Retry action calls `VigilAiAutomation.processQueue`; the queue processor itself checks validated connectivity.
+- Manual analysis actions cover daily performance, weekly coaching, monthly strategy, next-day planning and test weakness scan. Each uses the existing prompt builder and opens a review dialog before sending.
+- Completed manual automation results are copied into `AiChatStore` with an `Automation ·` source and into `AiReportHistory`.
+- Provider area shows configured High/Low account labels and local AI request event counts/statuses from `StudyEventLedger`. Token consumption is not measured by the current executor and must not be displayed as measured usage.
+- Automation history supports All, Daily, Weekly, Monthly and Next-day planning filters.
+
+### Existing data and API owners
+| File / API | Responsibility |
+|---|---|
+| `AiChatStore.kt` — `recent`, `add`, `exportJson`, `importJson`, `clear` | Stores up to 200 chronological user/assistant messages locally; imports are validated and merged by message ID. |
+| `VigilAiAutomation.kt` — `notes`, `saveNotes`, `applyNoteUpdate` | Local notes (40,000-character cap), model-assisted complete-note rewrite, and persistent storage. |
+| `VigilAiAutomation.kt` — `queue`, `history`, `enqueue`, `processQueue` | Local scheduled-job queue, report archive, online check, request execution, completion/failure status and notifications. |
+| `AiRequestExecutor.kt` — `generate` | Executes provider requests using workload-based High/Low routing and records request lifecycle events. |
+| `AiProviderRouting` in `AiIntegrationShell.kt` | Routes complex reasoning, planning and coaching to High; routine assistant work to Low. |
+| `AiDraftApproval` | Validates and retains proposed planner changes until explicit approval or rejection. |
+| `AiReportHistory` | Stores up to 30 generated AI outputs locally. |
+| `StudyEventLedger` | Stores local event metadata for AI request starts/successes/failures and other visible mutations. |
+
+### Theme and interaction requirements
+- All new UI uses the existing `AtelierCard`, `AtelierButton`, `AtelierField`, `AtelierStamp`, `MetricCard`, `AtelierNotice`, `AtelierDialog` and `LocalAtelier` palette.
+- Do not introduce fixed colors for surfaces/text; all five themes (Obsidian, Paper, Nordic, Matcha, E-Ink) must remain legible.
+- Keep the top-level AI Coach / Automations navigation visible and compact. Sub-navigation is horizontally scrollable for narrow phones.
+- Keep network requests behind the prompt review/confirmation dialog. No AI suggestion is allowed to mutate planner tasks without the existing approval gate.
+
+### Current limitations to test / future work
+- The chat UI currently includes recent conversation text as prompt context, but does not yet provide per-message editing/deletion, multiple named conversation threads, or a dedicated attachment picker for a test/chapter/report.
+- Automation findings are persisted as text messages. Structured evidence citations and individual accept/edit/dismiss state for non-planner recommendations are not yet represented as separate data objects.
+- Memory management edits the complete notes document and can clear all notes; it does not yet expose individual observation records or per-observation deletion.
+- API usage shows request counts and success/failure events only. Token counts, latency, estimated cost and per-model quota data are not currently collected.
+- The queue retry button requests processing and the UI refreshes when the page is redrawn; a future observer/polling mechanism could provide live queue updates while a job is running.
+- Schedule descriptions are informational; enable/disable controls and editable schedule settings are not part of this page. The configured day boundary remains managed in Settings.
+- Verify notes and automation archive are included in complete-profile export/import before claiming complete backup coverage.
+- Recheck all five themes, small-screen scrolling, empty states, long report content, offline queue recovery and the manual confirmation gate on a physical device.
