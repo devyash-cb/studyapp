@@ -24,7 +24,7 @@ object AiRequestExecutor {
         StudyEventLedger.record(context, "test_pdf_analysis_started", JSONObject().put("bytes", pdfBytes.size))
         return try {
             AiProviderRouting.withProviderFallback(accounts) { account ->
-                requestGeminiPdf(account, prompt, pdfBytes)
+                requestGeminiPdf(context, account, prompt, pdfBytes)
             }.also {
                 StudyEventLedger.record(context, "test_pdf_analysis_succeeded", JSONObject().put("bytes", pdfBytes.size))
             }
