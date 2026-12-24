@@ -210,9 +210,11 @@ $addition"""
             "\nPREVIOUS REPORT FOR TREND CONTINUITY:\n"+latest.take(5000)+
             "\nLOCAL SOURCE DATA JSON:\n"+data.toString()
         val configured=automationConfig(c,period)
-        val completePrompt=prompt+"\n\nAUTOMATION-SPECIFIC USER CONFIGURATION:\n"+configured.ifBlank{"(default instructions)"}
-            +"\nIf useful, append an update block exactly as <Ai coach in app notes - update/add - start> ... <Ai coach in app notes - update/add - end>. Only include genuinely new durable facts."
-        return AiRequestExecutor.generate(c,AiWorkload.WEEKLY_COACH,completePrompt)
+        val completePrompt = prompt +
+            "\n\nAUTOMATION-SPECIFIC USER CONFIGURATION:\n" +
+            configured.ifBlank { "(default instructions)" } +
+            "\nIf useful, append an update block exactly as <Ai coach in app notes - update/add - start> ... <Ai coach in app notes - update/add - end>. Only include genuinely new durable facts."
+        return AiRequestExecutor.generate(c, AiWorkload.WEEKLY_COACH, completePrompt)
     }
     private fun notify(c:Context,title:String,msg:String){
         val nm=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
