@@ -45,7 +45,16 @@ data class StudyTask(
     val completedAt: Long? = null,
     val testResultAt: Long? = null,
     val subjectResults: List<SubjectTestResult> = emptyList(),
-    val testNotes: String = ""
+    val testNotes: String = "",
+    val testPlatform: String = "Manual",
+    val testScope: String = "full_chapter",
+    val testClassSelection: String = "",
+    val testChapterIds: List<String> = emptyList(),
+    val testTopicIds: List<String> = emptyList(),
+    val testRank: Int? = null,
+    val testPercentile: Double? = null,
+    val testTotalQuestions: Int? = null,
+    val testBreakdownJson: String = ""
 )
 
 object PlannerStore {
@@ -200,6 +209,9 @@ object PlannerStore {
                 .put("incorrectAnswers", 8)
                 .put("skippedQuestions", 4)
                 .put("testDurationMinutes", 175)
+                .put("testRank", JSONObject.NULL)
+                .put("testPercentile", JSONObject.NULL)
+                .put("testTotalQuestions", 75)
                 .put("testNotes", "Mistake summary or analysis notes")
                 .put("subjectResults", JSONArray()
                     .put(JSONObject().put("subject", "Physics").put("score", 84.0).put("maximum", 100.0).put("correct", 22).put("incorrect", 4).put("skipped", 4).put("durationMinutes", 60))
@@ -220,6 +232,9 @@ object PlannerStore {
             .put("incorrectAnswers", task.incorrectAnswers ?: JSONObject.NULL)
             .put("skippedQuestions", task.skippedQuestions ?: JSONObject.NULL)
             .put("testDurationMinutes", task.testDurationMinutes ?: JSONObject.NULL)
+            .put("testRank", task.testRank ?: JSONObject.NULL)
+            .put("testPercentile", task.testPercentile ?: JSONObject.NULL)
+            .put("testTotalQuestions", task.testTotalQuestions ?: JSONObject.NULL)
             .put("testNotes", task.testNotes)
             .put("subjectResults", subjectResultsToJson(task.subjectResults))
         return JSONObject()
@@ -256,6 +271,9 @@ object PlannerStore {
         val incorrect: Int?,
         val skipped: Int?,
         val duration: Int?,
+        val rank: Int?,
+        val percentile: Double?,
+        val totalQuestions: Int?,
         val resultAt: Long?,
         val notes: String?,
         val subjectResults: List<SubjectTestResult>,
@@ -276,6 +294,9 @@ object PlannerStore {
         var inc = if (!row.has("incorrectAnswers") || row.isNull("incorrectAnswers")) null else row.optInt("incorrectAnswers", -1)
         var skp = if (!row.has("skippedQuestions") || row.isNull("skippedQuestions")) null else row.optInt("skippedQuestions", -1)
         var dur = if (!row.has("testDurationMinutes") || row.isNull("testDurationMinutes")) null else row.optInt("testDurationMinutes", -1)
+        val rank = if (!row.has("testRank") || row.isNull("testRank")) null else row.optInt("testRank", -1)
+        val percentile = if (!row.has("testPercentile") || row.isNull("testPercentile")) null else row.optDouble("testPercentile", Double.NaN)
+        val totalQuestions = if (!row.has("testTotalQuestions") || row.isNull("testTotalQuestions")) null else row.optInt("testTotalQuestions", -1)
 
         if (score == null && max == null && subjList.isNotEmpty()) {
             score = subjList.sumOf { it.score }
@@ -299,6 +320,9 @@ object PlannerStore {
         require(qs.all { it == null || it in 0..10000 }) { "${prefix}Invalid question counts." }
         require(qs.all { it == null } || qs.all { it != null }) { "${prefix}Enter correctAnswers, incorrectAnswers and skippedQuestions together." }
         require(dur == null || dur in 1..1440) { "${prefix}testDurationMinutes must be 1–1440." }
+        require(rank == null || rank > 0) { "${prefix}testRank must be positive." }
+        require(percentile == null || (!percentile.isNaN() && percentile in 0.0..100.0)) { "${prefix}testPercentile must be 0–100." }
+        require(totalQuestions == null || totalQuestions > 0) { "${prefix}testTotalQuestions must be positive." }
 
         val explicitResultAt = if (!row.has("testResultAt") || row.isNull("testResultAt")) null
             else row.optLong("testResultAt", -1L).takeIf { it > 0L }
@@ -307,7 +331,8 @@ object PlannerStore {
             row.optString("testResultTime", "")
         )
         val notes = if (row.has("testNotes") && !row.isNull("testNotes")) row.optString("testNotes").trim().take(1000) else null
-        return ParsedTestUpdate(taskId, title, plannedDate, score, max, cor, inc, skp, dur, parsedResultAt, notes, subjList, hasSubj)
+        return ParsedTestUpdate(taskId, title, plannedDate, score, max, cor, inc, skp, dur,
+            rank, percentile, totalQuestions, parsedResultAt, notes, subjList, hasSubj)
     }
 
     fun previewTestResultJson(raw: String): Int {
@@ -341,6 +366,9 @@ object PlannerStore {
                 incorrectAnswers = upd.incorrect ?: old.incorrectAnswers,
                 skippedQuestions = upd.skipped ?: old.skippedQuestions,
                 testDurationMinutes = upd.duration ?: old.testDurationMinutes,
+                testRank = upd.rank ?: old.testRank,
+                testPercentile = upd.percentile ?: old.testPercentile,
+                testTotalQuestions = upd.totalQuestions ?: old.testTotalQuestions,
                 testResultAt = upd.resultAt ?: old.testResultAt,
                 subjectResults = if (upd.hasSubjectResults) upd.subjectResults else old.subjectResults,
                 testNotes = upd.notes ?: old.testNotes
@@ -414,7 +442,16 @@ object PlannerStore {
                 completedAt = if (item.isNull("completedAt")) null else item.optLong("completedAt"),
                 testResultAt = resultAt,
                 subjectResults = subjResults,
-                testNotes = item.optString("testNotes").take(1000)
+                testNotes = item.optString("testNotes").take(1000),
+                testPlatform = item.optString("testPlatform", "Manual").take(40),
+                testScope = item.optString("testScope", "full_chapter"),
+                testClassSelection = item.optString("testClassSelection"),
+                testChapterIds = item.optJSONArray("testChapterIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: emptyList(),
+                testTopicIds = item.optJSONArray("testTopicIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: emptyList(),
+                testRank = if (item.isNull("testRank")) null else item.optInt("testRank").takeIf { it > 0 },
+                testPercentile = if (item.isNull("testPercentile")) null else item.optDouble("testPercentile").takeIf { it in 0.0..100.0 },
+                testTotalQuestions = if (item.isNull("testTotalQuestions")) null else item.optInt("testTotalQuestions").takeIf { it > 0 },
+                testBreakdownJson = item.optString("testBreakdownJson").take(12000)
             )
         }
         save(context, all(context) + imported)
@@ -442,7 +479,16 @@ object PlannerStore {
                 .put("completedAt", task.completedAt ?: JSONObject.NULL)
                 .put("testResultAt", task.testResultAt ?: JSONObject.NULL)
                 .put("subjectResults", subjectResultsToJson(task.subjectResults))
-                .put("testNotes", task.testNotes))
+                .put("testNotes", task.testNotes)
+                .put("testPlatform", task.testPlatform)
+                .put("testScope", task.testScope)
+                .put("testClassSelection", task.testClassSelection)
+                .put("testChapterIds", JSONArray(task.testChapterIds))
+                .put("testTopicIds", JSONArray(task.testTopicIds))
+                .put("testRank", task.testRank ?: JSONObject.NULL)
+                .put("testPercentile", task.testPercentile ?: JSONObject.NULL)
+                .put("testTotalQuestions", task.testTotalQuestions ?: JSONObject.NULL)
+                .put("testBreakdownJson", task.testBreakdownJson))
         }
         return root.put("tasks", tasks).toString(2)
     }
@@ -465,6 +511,15 @@ object PlannerStore {
         .put("testResultAt", task.testResultAt ?: JSONObject.NULL)
         .put("subjectResults", subjectResultsToJson(task.subjectResults))
         .put("testNotes", task.testNotes)
+        .put("testPlatform", task.testPlatform)
+        .put("testScope", task.testScope)
+        .put("testClassSelection", task.testClassSelection)
+        .put("testChapterIds", JSONArray(task.testChapterIds))
+        .put("testTopicIds", JSONArray(task.testTopicIds))
+        .put("testRank", task.testRank ?: JSONObject.NULL)
+        .put("testPercentile", task.testPercentile ?: JSONObject.NULL)
+        .put("testTotalQuestions", task.testTotalQuestions ?: JSONObject.NULL)
+        .put("testBreakdownJson", task.testBreakdownJson)
 
     private fun fromStored(o: JSONObject) = StudyTask(
         id = o.optString("id"), title = o.optString("title"),
@@ -487,6 +542,15 @@ object PlannerStore {
         completedAt = if (o.isNull("completedAt")) null else o.optLong("completedAt"),
         testResultAt = if (o.isNull("testResultAt")) null else o.optLong("testResultAt").takeIf { it > 0L },
         subjectResults = parseSubjectResults(o.optJSONArray("subjectResults"), false),
-        testNotes = o.optString("testNotes")
+        testNotes = o.optString("testNotes"),
+        testPlatform = o.optString("testPlatform", "Manual").take(40),
+        testScope = o.optString("testScope", "full_chapter"),
+        testClassSelection = o.optString("testClassSelection"),
+        testChapterIds = o.optJSONArray("testChapterIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: listOfNotNull(o.optString("chapterId").takeIf { it.isNotBlank() }),
+        testTopicIds = o.optJSONArray("testTopicIds")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct() } ?: listOfNotNull(o.optString("topicId").takeIf { it.isNotBlank() }),
+        testRank = if (o.isNull("testRank")) null else o.optInt("testRank").takeIf { it > 0 },
+        testPercentile = if (o.isNull("testPercentile")) null else o.optDouble("testPercentile").takeIf { it in 0.0..100.0 },
+        testTotalQuestions = if (o.isNull("testTotalQuestions")) null else o.optInt("testTotalQuestions").takeIf { it > 0 },
+        testBreakdownJson = o.optString("testBreakdownJson").take(12000)
     )
 }

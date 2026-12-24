@@ -535,6 +535,7 @@ fun VigilAtelierApp(
     val c = LocalAtelier.current
     var themeOpen by remember { mutableStateOf(false) }
     var taskDialog by remember { mutableStateOf(false) }
+    var testTaskDialog by remember { mutableStateOf(false) }
     var marksTask by remember { mutableStateOf<StudyTask?>(null) }
     var editingTask by remember { mutableStateOf<StudyTask?>(null) }
     var deleteTask by remember { mutableStateOf<StudyTask?>(null) }
@@ -615,6 +616,7 @@ fun VigilAtelierApp(
                     "Planner" -> PlannerScreen(
                         activity,
                         onAdd = { taskDialog = true },
+                        onAddTest = { testTaskDialog = true },
                         onImport = { activity.importPlannerJson() },
                         onMarks = { marksTask = it },
                         onDelete = { deleteTask = it },
@@ -651,13 +653,15 @@ fun VigilAtelierApp(
             onSelectTheme = { selected -> themeOpen = false; onSelectTheme(selected) }
         )
     }
-    if (taskDialog || editingTask != null) TaskEditorDialog(
+    if (taskDialog || testTaskDialog || editingTask != null) TaskEditorDialog(
         activity = activity,
         task = editingTask,
-        onDismiss = { taskDialog = false; editingTask = null },
+        initialTest = testTaskDialog && editingTask == null,
+        onDismiss = { taskDialog = false; testTaskDialog = false; editingTask = null },
         onSave = {
             if (editingTask == null) activity.addTask(it) else activity.updateTask(it)
             taskDialog = false
+            testTaskDialog = false
             editingTask = null
         }
     )
@@ -1801,7 +1805,7 @@ private fun TimelineEntry(title: String, duration: String, time: String, kind: S
 
 
 @Composable
-private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit,onMarks:(StudyTask)->Unit,onDelete:(StudyTask)->Unit,onEdit:(StudyTask)->Unit) {
+private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onAddTest:()->Unit,onImport:()->Unit,onMarks:(StudyTask)->Unit,onDelete:(StudyTask)->Unit,onEdit:(StudyTask)->Unit) {
     val refreshRevision = LocalAtelierRevision.current
     ExamLockCard(activity)
     var tab by remember { mutableStateOf("Today’s Plan") }
@@ -1813,7 +1817,7 @@ private fun PlannerScreen(activity:MainActivity,onAdd:()->Unit,onImport:()->Unit
     }
     Spacer(Modifier.height(9.dp))
     when(tab) {
-        "Today’s Plan" -> PlannerTasksPanel(activity,onAdd,onImport,onMarks,onDelete,onEdit)
+        "Today’s Plan" -> PlannerTasksPanel(activity,onAdd,onAddTest,onImport,onMarks,onDelete,onEdit)
         "Chapters & Topics" -> ChapterTopicsScreen(activity,onAdd)
         else -> BacklogHub(activity)
     }
@@ -3069,6 +3073,7 @@ private fun ChapterTopicsScreen(activity: MainActivity, onAdd: () -> Unit) {
 private fun PlannerTasksPanel(
     activity: MainActivity,
     onAdd: () -> Unit,
+    onAddTest: () -> Unit,
     onImport: () -> Unit,
     onMarks: (StudyTask) -> Unit,
     onDelete: (StudyTask) -> Unit,
@@ -3108,7 +3113,10 @@ private fun PlannerTasksPanel(
         Spacer(Modifier.height(6.dp))
         AText("$remainingMinutes planned minutes remaining", size = 10, color = c.muted, family = Technical)
         Spacer(Modifier.height(12.dp))
-        AtelierButton("＋  Create a task", accent = true, onClick = onAdd)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierButton("＋  Create a task", modifier = Modifier.weight(1f), accent = true, onClick = onAdd)
+            AtelierButton("＋  Test task", modifier = Modifier.weight(1f), compact = true, onClick = onAddTest)
+        }
         Spacer(Modifier.height(7.dp))
         Row(Modifier.fillMaxWidth()) {
             AtelierButton("Import JSON", modifier = Modifier.weight(1f), onClick = onImport)
@@ -3128,7 +3136,10 @@ private fun PlannerTasksPanel(
         "${visibleTasks.size} tasks in this date range")
     if (visibleTasks.isEmpty()) {
         EmptyCard("Your planner is ready", "Start with one concrete task. Organise it by subject, chapter and activity.")
-        AtelierButton("Add your first task", accent = true, onClick = onAdd)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierButton("Add task", modifier = Modifier.weight(1f), accent = true, onClick = onAdd)
+            AtelierButton("Create test", modifier = Modifier.weight(1f), compact = true, onClick = onAddTest)
+        }
     } else {
         val labels = mapOf(
             "lecture" to "Lectures", "notes" to "Notes", "question_practice" to "Question practice",
@@ -3879,6 +3890,13 @@ private fun ReportsScreen(activity: MainActivity) {
     var tab by remember { mutableStateOf("Overview") }
     val tasks = PlannerStore.all(activity)
     val tests = tasks.filter { it.testScore != null && it.testMaximum != null && it.testMaximum!! > 0.0 }
+    val allSessions = FocusTimerStore.recentSessions(activity, 500)
+    val todaySessions = allSessions.filter { it.date == StudyPlanningStore.today(activity) }
+    val todayStudySeconds = todaySessions.sumOf { it.rawStudySeconds }
+    val weekStartDate = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -6) }
+        .let { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(it.time) }
+    val weekEndDate = StudyPlanningStore.today(activity)
+    val weekSessions = allSessions.filter { it.date in weekStartDate..weekEndDate }
     val chapters = StudyPlanningStore.chapters(activity)
     val topics = StudyTopicStore.all(activity)
     val backlogs = StudyBacklogStore.all(activity)
@@ -3888,16 +3906,32 @@ private fun ReportsScreen(activity: MainActivity) {
     val appTotals = UsageTracker.topAppsToday(activity, 20)
     val browserBreakdown = UsageTracker.browserBreakdownToday(activity)
     val recent = UsageTracker.recentToday(activity, 30)
-    val events = StudyEventLedger.recent(activity, 100)
+    val events = StudyEventLedger.recent(activity, 500)
     val mastered = topics.count { it.status.equals("Mastered", true) }
     val syllabusPercent = if (topics.isEmpty()) 0 else (mastered * 100 / topics.size)
-    val averageTest = if (tests.isEmpty()) null else tests.map { it.testScore!! / it.testMaximum!! * 100.0 }.average()
+    val averageTest = if (tests.isEmpty()) null else
+        tests.sumOf { it.testScore!! } / tests.sumOf { it.testMaximum!! }.coerceAtLeast(1.0) * 100.0
+    val averageFocusScore = todaySessions.map { it.focusScore }.takeIf { it.isNotEmpty() }?.average()
+    val averageEfficiency = todaySessions.map { it.efficiency }.takeIf { it.isNotEmpty() }?.average()
+    val activeStudyDays = weekSessions.filter { it.rawStudySeconds > 0 }.map { it.date }.distinct().size
 
     SectionTitle("REPORTS & VISUAL ANALYTICS", "A local record of study progress, tests, plans and device activity.")
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("Overview", "Performance", "AI Reports", "Test Analytics", "Study & Plans", "Usage & Logs").forEach { name ->
-            AtelierButton(name, modifier = Modifier.weight(1f), compact = true, accent = tab == name,
-                onClick = { tab = name })
+        listOf("Overview" to "Overview", "Study" to "Performance", "AI Reports" to "AI Reports",
+            "Tests" to "Test Analytics", "Syllabus" to "Study & Plans", "Activity" to "Usage & Logs").forEach { (label, name) ->
+            AtelierButton(label, modifier = Modifier, compact = true, accent = tab == name, onClick = { tab = name })
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    AtelierCard(compact = true) {
+        AText("EXPORT REPORTS", size = 9, color = c.accent, family = Technical, weight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AtelierButton("Visual PDF", modifier = Modifier.weight(1f), compact = true, onClick = { activity.exportVisualReportPdf() })
+            AtelierButton("Reports JSON", modifier = Modifier.weight(1f), compact = true, onClick = { activity.exportVisualReportJson() })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AtelierButton("Complete profile", modifier = Modifier.weight(1f), compact = true, onClick = { activity.exportCompleteProfile() })
+            AtelierButton("Tasks JSON", modifier = Modifier.weight(1f), compact = true, onClick = { activity.exportTasksJson() })
         }
     }
     Spacer(Modifier.height(10.dp))
@@ -3958,6 +3992,111 @@ private fun ReportsScreen(activity: MainActivity) {
                     }
                 }
             }
+            SectionTitle("DAILY STUDY TIMELINE", "Study, planned breaks and unexpected pauses from recorded sessions.")
+            val allPhaseRows = sessionRows.flatMap { it.phases }
+            // Raw session counters are authoritative. Phase logs are for the timeline only:
+            // overtime is still study, while pause markers are not study or break time.
+            val phaseRows = allPhaseRows.filter { it.kind !in setOf("started", "paused") && it.durationSec > 0L }
+            val studyPhaseSeconds = sessionRows.sumOf { it.rawStudySeconds }
+            val breakPhaseSeconds = sessionRows.sumOf { it.rawBreakSeconds }
+            val unexpectedPhaseSeconds = sessionRows.sumOf { it.rawUnexpectedSeconds }
+            val plannedBreakSeconds = sessionRows.sumOf { it.plannedBreakMinutes.toLong() * 60L }
+            val breakCount = phaseRows.count { it.kind == "break" }
+            val unexpectedCount = phaseRows.count { it.kind == "unexpected" }
+            val phaseKinds = listOf(
+                Triple("Focused study", studyPhaseSeconds, c.sage),
+                Triple("Actual breaks", breakPhaseSeconds, c.ochre),
+                Triple("Unexpected interruptions", unexpectedPhaseSeconds, c.crimson)
+            )
+            val phaseTotal = phaseKinds.sumOf { it.second }.coerceAtLeast(1L)
+            AtelierCard(compact = true) {
+                phaseKinds.forEach { (label, seconds, color) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AText(label, size = 9, color = c.ink2, modifier = Modifier.weight(1f))
+                        AText(formatDuration(seconds * 1000L), size = 9, color = color, family = Technical, weight = FontWeight.SemiBold)
+                    }
+                    Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                        Box(Modifier.fillMaxWidth((seconds.toFloat() / phaseTotal).coerceIn(0f,1f)).fillMaxHeight()
+                            .background(color, RoundedCornerShape(8.dp)))
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    AText("Planned break allowance", size = 8, color = c.muted)
+                    AText(formatDuration(plannedBreakSeconds * 1000L), size = 8, color = c.ink2, family = Technical)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    AText("Recorded break phases", size = 8, color = c.muted)
+                    AText(if (allPhaseRows.isEmpty()) "Unavailable" else breakCount.toString(), size = 8, color = c.ink2, family = Technical)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    AText("Unexpected interruption events", size = 8, color = c.muted)
+                    AText(if (allPhaseRows.isEmpty()) "Unavailable" else unexpectedCount.toString(), size = 8, color = c.ink2, family = Technical)
+                }
+                if (allPhaseRows.isEmpty()) AText("Older sessions may not contain detailed phase logs. Their saved study, break and unexpected durations are still included above.", size = 8, color = c.muted)
+                else AText("Duration totals use saved timer counters, including overtime. Event counts use available phase logs.", size = 8, color = c.muted)
+            }
+            SectionTitle("FOCUS & EFFICIENCY DISTRIBUTION", "Session estimates are descriptive signals, not objective measures of attention.")
+            val qualityRows = listOf(
+                Triple("Focus score · 0–49", sessionRows.count { it.focusScore in 0..49 }, c.ochre),
+                Triple("Focus score · 50–79", sessionRows.count { it.focusScore in 50..79 }, c.accent),
+                Triple("Focus score · 80–100", sessionRows.count { it.focusScore in 80..100 }, c.sage)
+            )
+            val efficiencyRows = listOf(
+                Triple("Efficiency · 0–49%", sessionRows.count { it.efficiency in 0..49 }, c.ochre),
+                Triple("Efficiency · 50–79%", sessionRows.count { it.efficiency in 50..79 }, c.accent),
+                Triple("Efficiency · 80–100%", sessionRows.count { it.efficiency in 80..100 }, c.sage)
+            )
+            AtelierCard(compact = true) {
+                AText("FOCUS SCORE", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                qualityRows.forEach { (label, count, color) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AText(label, size = 9, color = c.ink2, modifier = Modifier.weight(1f))
+                        AText("$count", size = 9, color = color, family = Technical)
+                    }
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                        Box(Modifier.fillMaxWidth((count.toFloat() / sessionRows.size.coerceAtLeast(1)).coerceIn(0f,1f)).fillMaxHeight()
+                            .background(color, RoundedCornerShape(8.dp)))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                AText("EFFICIENCY ESTIMATE", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                efficiencyRows.forEach { (label, count, color) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AText(label, size = 9, color = c.ink2, modifier = Modifier.weight(1f))
+                        AText("$count", size = 9, color = color, family = Technical)
+                    }
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                        Box(Modifier.fillMaxWidth((count.toFloat() / sessionRows.size.coerceAtLeast(1)).coerceIn(0f,1f)).fillMaxHeight()
+                            .background(color, RoundedCornerShape(8.dp)))
+                    }
+                }
+                if (sessionRows.isEmpty()) AText("No recorded sessions in this period.", size = 8, color = c.muted)
+            }
+            SectionTitle("TIME-OF-DAY STUDY TIMELINE", "Reconstructed from saved phase end times and durations.")
+            val phaseTimeline = sessionRows.flatMap { session ->
+                session.phases.filter { it.durationSec > 0L && it.kind !in setOf("started", "paused") }.map { phase ->
+                    Triple(phase.endedAt - phase.durationSec * 1000L, phase, session)
+                }
+            }.sortedBy { it.first }
+            val clockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+            if (phaseTimeline.isEmpty()) EmptyCard("No phase timeline available", "New timer sessions will populate this timeline. Older records without phase logs remain visible in session history.")
+            else phaseTimeline.takeLast(40).forEach { (startAt, phase, session) ->
+                val phaseColor = when (phase.kind) { "break" -> c.ochre; "unexpected" -> c.crimson; else -> c.sage }
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(phase.label, size = 10, color = c.ink, weight = FontWeight.SemiBold)
+                            AText("${clockFormat.format(Date(startAt))} – ${clockFormat.format(Date(phase.endedAt))} · ${session.displayName}", size = 8, color = c.muted)
+                        }
+                        AText(formatDuration(phase.durationSec * 1000L), size = 9, color = phaseColor, family = Technical)
+                    }
+                    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                        Box(Modifier.fillMaxWidth((phase.durationSec.toFloat() / session.rawStudySeconds.coerceAtLeast(phase.durationSec).toFloat()).coerceIn(0f,1f)).fillMaxHeight()
+                            .background(phaseColor, RoundedCornerShape(8.dp)))
+                    }
+                }
+            }
             SectionTitle("RECORDED SESSIONS")
             if(sessionRows.isEmpty())EmptyCard("No sessions in this period","Recorded sessions from this date range will appear here.")
             sessionRows.sortedByDescending{it.endedAt}.forEach{session->
@@ -3968,30 +4107,55 @@ private fun ReportsScreen(activity: MainActivity) {
             }
         }
         "Overview" -> {
-            Row(Modifier.fillMaxWidth()) {
-                MetricCard("Today Study", formatDuration(UsageTracker.todayAppDuration(activity)), "Recorded active time", c.accent, Modifier.weight(1f))
-                MetricCard("Focus Score", "—", "Phase scoring not yet wired", c.sage, Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetricCard("Focused study", formatDuration(todayStudySeconds * 1000L), "Timer-recorded today", c.accent, Modifier.weight(1f))
+                MetricCard("Focus score", averageFocusScore?.let { String.format(Locale.getDefault(), "%.0f / 100", it) } ?: "--",
+                    if (todaySessions.isEmpty()) "No recorded sessions" else "Average of " + todaySessions.size + " sessions", c.sage, Modifier.weight(1f))
             }
-            Row(Modifier.fillMaxWidth()) {
-                MetricCard("Efficiency", "—", "Actual vs estimated study time", c.ochre, Modifier.weight(1f))
-                MetricCard("AI Momentum", "—", "AI score not yet available", c.accent, Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetricCard("Efficiency", averageEfficiency?.let { String.format(Locale.getDefault(), "%.0f%%", it) } ?: "--",
+                    "Session efficiency estimate", c.ochre, Modifier.weight(1f))
+                MetricCard("Active days", "$activeStudyDays / 7", "Days with timer-recorded study", c.accent, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth()) {
                 MetricCard("Avg Test Score", averageTest?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "--", "${tests.size} analyzed tests", c.sage, Modifier.weight(1f))
                 MetricCard("Syllabus Done", "$syllabusPercent%", "$mastered / ${topics.size} topics mastered", c.ochre, Modifier.weight(1f))
             }
-            SectionTitle("STUDY DISTRIBUTION BY SUBJECT")
-            if (weekly.subjectMinutes.isEmpty()) EmptyCard("No planned study time yet", "Completed task minutes will be grouped by subject here.")
+            SectionTitle("7-DAY FOCUS TREND", "Tap into the Study tab for detailed session history.")
+            val dailySeconds = (0..6).map { offset ->
+                val day = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -6 + offset) }
+                val key = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(day.time)
+                val label = SimpleDateFormat("EE", Locale.getDefault()).format(day.time)
+                label to weekSessions.filter { it.date == key }.sumOf { it.rawStudySeconds }
+            }
+            val maxDaily = dailySeconds.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
+            AtelierCard(compact = true) {
+                dailySeconds.forEach { (day, seconds) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AText(day, size = 9, color = c.muted, modifier = Modifier.width(30.dp))
+                        Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                            Box(Modifier.fillMaxWidth((seconds.toFloat() / maxDaily.toFloat()).coerceIn(0f, 1f))
+                                .fillMaxHeight().background(c.accent, RoundedCornerShape(8.dp)))
+                        }
+                        AText(formatDuration(seconds * 1000L), size = 8, color = c.ink2,
+                            modifier = Modifier.width(55.dp).padding(start = 5.dp))
+                    }
+                }
+            }
+            SectionTitle("STUDY DISTRIBUTION BY SUBJECT", "Based on timer-recorded sessions, not planned task duration.")
+            val subjectSeconds = weekSessions.groupBy { it.subject.ifBlank { "Unassigned" } }
+                .mapValues { (_, rows) -> rows.sumOf { it.rawStudySeconds } }
+            if (subjectSeconds.isEmpty()) EmptyCard("No recorded study sessions", "Timer-linked subject time will appear here.")
             else {
-                val maxMinutes = weekly.subjectMinutes.values.maxOrNull()?.coerceAtLeast(1) ?: 1
-                weekly.subjectMinutes.toList().sortedByDescending { it.second }.forEach { (subject, minutes) ->
+                val maxMinutes = subjectSeconds.values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+                subjectSeconds.toList().sortedByDescending { it.second }.forEach { (subject, seconds) ->
                     AtelierCard(compact = true) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             AText(subject, size = 12, color = c.ink, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            AText(formatDuration(minutes * 60_000L), size = 11, color = c.accent, family = Technical)
+                            AText(formatDuration(seconds * 1000L), size = 11, color = c.accent, family = Technical)
                         }
                         Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
-                            Box(Modifier.fillMaxWidth((minutes.toFloat() / maxMinutes).coerceIn(0f, 1f)).fillMaxHeight()
+                            Box(Modifier.fillMaxWidth((seconds.toFloat() / maxMinutes.toFloat()).coerceIn(0f, 1f)).fillMaxHeight()
                                 .background(c.accent, RoundedCornerShape(8.dp)))
                         }
                     }
@@ -4008,7 +4172,65 @@ private fun ReportsScreen(activity: MainActivity) {
                         .background(c.sage, RoundedCornerShape(8.dp)))
                 }
             }
-            SectionTitle("AI MULTI-SCORE & RECENT REPORT")
+            val consistencyDays = ReportAnalyticsEngine.days(allSessions, StudyPlanningStore.today(activity), 28)
+            val streak = ReportAnalyticsEngine.currentStreak(consistencyDays.takeLast(7))
+            val longestStreak = ReportAnalyticsEngine.longestStreak(consistencyDays)
+            val records = ReportAnalyticsEngine.personalRecords(allSessions)
+            SectionTitle("STUDY CONSISTENCY · LAST 28 DAYS", "Each tile represents one completed app study day.")
+            AtelierCard(compact = true) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column { AText("CURRENT STREAK", size = 8, color = c.muted, family = Technical); AText("$streak days", size = 17, color = c.accent, weight = FontWeight.Bold) }
+                    Column(horizontalAlignment = Alignment.End) { AText("BEST · 28 DAYS", size = 8, color = c.muted, family = Technical); AText("$longestStreak days", size = 17, color = c.sage, weight = FontWeight.Bold) }
+                }
+                Spacer(Modifier.height(9.dp))
+                consistencyDays.chunked(7).forEach { week ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        week.forEach { day ->
+                            val intensity = when {
+                                day.studySeconds <= 0L -> 0
+                                day.studySeconds < 1800L -> 1
+                                day.studySeconds < 7200L -> 2
+                                day.studySeconds < 14400L -> 3
+                                else -> 4
+                            }
+                            val tile = when (intensity) { 0 -> c.surface2; 1 -> c.sage.copy(alpha=.25f); 2 -> c.sage.copy(alpha=.45f); 3 -> c.sage.copy(alpha=.7f); else -> c.sage }
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(5.dp)).background(tile)
+                                    .border(1.dp, c.border.copy(alpha=.5f), RoundedCornerShape(5.dp)))
+                                AText(day.label.take(1), size = 7, color = c.muted)
+                            }
+                        }
+                        repeat(7-week.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                AText("Darker tiles represent more timer-recorded study. Empty tiles mean no recorded study, not necessarily no studying.", size = 8, color = c.muted)
+            }
+            val todayCal = Calendar.getInstance()
+            val previousEndCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -7) }
+            val previousStartCal = (previousEndCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -6) }
+            val df = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+            val previousRange = ReportAnalyticsEngine.range(allSessions, df.format(previousStartCal.time), df.format(todayCal.time))
+            val currentRange = ReportAnalyticsEngine.range(allSessions, weekStartDate, df.format(todayCal.time) + "z")
+            val studyDelta = currentRange.studySeconds - previousRange.studySeconds
+            SectionTitle("WEEK-OVER-WEEK COMPARISON", "Timer-recorded time · current seven days versus previous seven days.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetricCard("This week", formatDuration(currentRange.studySeconds * 1000L), "${currentRange.activeDays} active days", c.accent, Modifier.weight(1f))
+                MetricCard("Previous week", formatDuration(previousRange.studySeconds * 1000L), "${previousRange.activeDays} active days", c.ink2, Modifier.weight(1f))
+            }
+            AtelierCard(compact = true) {
+                AText(if (studyDelta >= 0) "↑ ${formatDuration(studyDelta * 1000L)} more study" else "↓ ${formatDuration(-studyDelta * 1000L)} less study",
+                    size = 13, color = if (studyDelta >= 0) c.sage else c.ochre, weight = FontWeight.SemiBold)
+                AText("Change in recorded study time. A comparison is not a judgement of learning quality.", size = 9, color = c.muted)
+            }
+            SectionTitle("PERSONAL RECORDS", "Based only on saved focus sessions.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetricCard("Longest session", records.first?.let { formatDuration(it.rawStudySeconds * 1000L) } ?: "--",
+                    records.first?.displayName ?: "No sessions yet", c.sage, Modifier.weight(1f))
+                MetricCard("Highest focus score", records.second?.let { "${it.focusScore}/100" } ?: "--",
+                    records.second?.displayName ?: "No sessions yet", c.accent, Modifier.weight(1f))
+            }
+            SectionTitle("RECENT AI COACH INSIGHT", "A saved AI response, not an automatically calculated score.")
             if (reports.isEmpty()) EmptyCard("No AI reports yet", "Reviewed AI outputs will appear in this section.")
             else {
                 val latest = reports.first()
@@ -4040,6 +4262,94 @@ private fun ReportsScreen(activity: MainActivity) {
         }
         "Test Analytics" -> {
             SectionTitle("TEST SCORE & SUBJECT BREAKDOWN")
+            val orderedTests = tests.sortedBy { it.testResultAt ?: it.createdAt }
+            val testAverage = if (tests.isEmpty()) 0.0 else tests.sumOf { it.testScore!! } /
+                tests.sumOf { it.testMaximum!! }.coerceAtLeast(1.0) * 100.0
+            val bestTest = tests.maxByOrNull { it.testScore!! / it.testMaximum!! }
+            val weakestTest = tests.minByOrNull { it.testScore!! / it.testMaximum!! }
+            val subjectTestRows = tests.flatMap { test -> test.subjectResults }
+                .groupBy { it.subject }.mapValues { (_, rows) ->
+                    val maximum = rows.sumOf { it.maximum }.coerceAtLeast(1.0)
+                    rows.sumOf { it.score } / maximum * 100.0 to rows.size
+                }.toList().sortedByDescending { it.second.first }
+            if (tests.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetricCard("Weighted average", String.format(Locale.getDefault(), "%.1f%%", testAverage),
+                        "${tests.size} recorded tests", c.accent, Modifier.weight(1f))
+                    MetricCard("Best result", bestTest?.let { String.format(Locale.getDefault(), "%.1f%%", it.testScore!! / it.testMaximum!! * 100.0) } ?: "--",
+                        bestTest?.title ?: "No result", c.sage, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetricCard("Lowest result", weakestTest?.let { String.format(Locale.getDefault(), "%.1f%%", it.testScore!! / it.testMaximum!! * 100.0) } ?: "--",
+                        weakestTest?.title ?: "No result", c.ochre, Modifier.weight(1f))
+                    val questionCountTests = tests.filter { it.correctAnswers != null && it.incorrectAnswers != null && it.skippedQuestions != null }
+                    val totalQuestions = questionCountTests.sumOf { it.correctAnswers!! + it.incorrectAnswers!! + it.skippedQuestions!! }
+                    val totalCorrect = questionCountTests.sumOf { it.correctAnswers!! }
+                    MetricCard("Question accuracy", if (totalQuestions == 0) "--" else String.format(Locale.getDefault(), "%.1f%%", totalCorrect * 100.0 / totalQuestions),
+                        if (totalQuestions == 0) "Complete question counts not entered" else "$totalCorrect / $totalQuestions · ${questionCountTests.size} complete tests", c.sage, Modifier.weight(1f))
+                }
+                val completeQuestionTests = tests.filter { it.correctAnswers != null && it.incorrectAnswers != null && it.skippedQuestions != null }
+                val attemptedQuestions = completeQuestionTests.sumOf { it.correctAnswers!! + it.incorrectAnswers!! }
+                val correctQuestions = completeQuestionTests.sumOf { it.correctAnswers!! }
+                val skippedQuestions = completeQuestionTests.sumOf { it.skippedQuestions!! }
+                val timedTests = tests.mapNotNull { it.testDurationMinutes }.filter { it > 0 }
+                val scoreChange = orderedTests.takeLast(2).let { pair ->
+                    if (pair.size < 2) null else
+                        (pair.last().testScore!! / pair.last().testMaximum!! * 100.0) -
+                        (pair.first().testScore!! / pair.first().testMaximum!! * 100.0)
+                }
+                val rankedTests = tests.filter { it.testRank != null || it.testPercentile != null }
+                val latestRanked = rankedTests.maxByOrNull { it.testResultAt ?: it.createdAt }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetricCard("Latest rank", latestRanked?.testRank?.toString() ?: "--",
+                        latestRanked?.title ?: "No rank entered", c.accent, Modifier.weight(1f))
+                    MetricCard("Latest percentile", latestRanked?.testPercentile?.let { String.format(Locale.getDefault(), "%.2f", it) + "%" } ?: "--",
+                        latestRanked?.title ?: "No percentile entered", c.sage, Modifier.weight(1f))
+                }
+                SectionTitle("TEST DIAGNOSTICS", "Question-level statistics use only tests with complete entered counts.")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetricCard("Attempt accuracy", if (attemptedQuestions == 0) "--" else String.format(Locale.getDefault(), "%.1f%%", correctQuestions * 100.0 / attemptedQuestions),
+                        "$correctQuestions / $attemptedQuestions attempted", c.sage, Modifier.weight(1f))
+                    MetricCard("Skipped", if (completeQuestionTests.isEmpty()) "--" else skippedQuestions.toString(),
+                        "${completeQuestionTests.size} tests with full counts", c.ochre, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetricCard("Avg test duration", if (timedTests.isEmpty()) "--" else "${timedTests.average().toInt()} min",
+                        "${timedTests.size} timed tests", c.accent, Modifier.weight(1f))
+                    MetricCard("Latest score change", scoreChange?.let { (if (it >= 0) "+" else "") + String.format(Locale.getDefault(), "%.1f pp", it) } ?: "--",
+                        "Versus previous recorded test", if ((scoreChange ?: 0.0) >= 0) c.sage else c.ochre, Modifier.weight(1f))
+                }
+                SectionTitle("SCORE TREND", "Chronological results. This is a score percentage, not a rank.")
+                val recentTrend = orderedTests.takeLast(12)
+                val trendMax = recentTrend.maxOfOrNull { it.testScore!! / it.testMaximum!! * 100.0 }?.coerceAtLeast(1.0) ?: 1.0
+                AtelierCard(compact = true) {
+                    recentTrend.forEachIndexed { index, test ->
+                        val pct = test.testScore!! / test.testMaximum!! * 100.0
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AText((index + 1).toString().padStart(2, '0'), size = 8, color = c.muted, modifier = Modifier.width(24.dp))
+                                AText(test.title.take(28), size = 9, color = c.ink2, modifier = Modifier.weight(1f))
+                                AText(String.format(Locale.getDefault(), "%.1f%%", pct), size = 9, color = c.accent, family = Technical)
+                            }
+                            Box(Modifier.fillMaxWidth().padding(start = 24.dp, top = 3.dp).height(6.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                                Box(Modifier.fillMaxWidth((pct / trendMax).toFloat().coerceIn(0f, 1f)).fillMaxHeight()
+                                    .background(c.accent, RoundedCornerShape(8.dp)))
+                            }
+                        }
+                    }
+                }
+                SectionTitle("SUBJECT-WISE PERFORMANCE", "Weighted by total marks across recorded subject breakdowns.")
+                if (subjectTestRows.isEmpty()) EmptyCard("No subject breakdowns", "Enter subject-wise marks manually or import a supported Quizrr report.")
+                else subjectTestRows.forEach { (subject, result) ->
+                    AtelierCard(compact = true) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AText(subject, size = 11, color = c.ink, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            AText(String.format(Locale.getDefault(), "%.1f%%", result.first), size = 10, color = c.accent, family = Technical)
+                        }
+                        AText("${result.second} subject-result entries", size = 8, color = c.muted)
+                    }
+                }
+            }
             if (tests.isEmpty()) EmptyCard("No analyzed tests yet", "Add a Test task and save its marks to populate this page.")
             else tests.sortedByDescending { it.createdAt }.forEach { task ->
                 val pct = (task.testScore!! / task.testMaximum!! * 100.0).coerceIn(0.0, 100.0)
@@ -4047,12 +4357,60 @@ private fun ReportsScreen(activity: MainActivity) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             AText(task.title, size = 12, color = c.ink, weight = FontWeight.SemiBold)
-                            AText("${task.subject} · ${task.chapter}", size = 9, color = c.muted)
+                            val scopeLabel = when (task.testScope) {
+                        "full_syllabus" -> "Full syllabus · ${task.testClassSelection}"
+                        "multi_chapter" -> "Multi-chapter"
+                        "topic_wise" -> "Topic-wise"
+                        else -> "Full chapter"
+                    }
+                    AText("${task.testPlatform} · ${scopeLabel} · ${task.testChapterIds.size} chapters", size = 9, color = c.muted)
                         }
                         AText(String.format(Locale.getDefault(), "%.1f%%", pct), size = 13, color = c.accent, family = Technical, weight = FontWeight.Bold)
                     }
-                    AText("${task.testScore} / ${task.testMaximum} marks · ${task.correctAnswers ?: 0} correct · ${task.incorrectAnswers ?: 0} incorrect · ${task.skippedQuestions ?: 0} skipped",
-                        size = 9, color = c.muted)
+                    if (task.testRank != null || task.testPercentile != null || task.testTotalQuestions != null) {
+                        AText(buildString {
+                            task.testRank?.let { append("Rank #$it  ·  ") }
+                            task.testPercentile?.let { append(String.format(Locale.getDefault(), "%.2f%% percentile", it)) }
+                            task.testTotalQuestions?.let { append("  ·  $it questions") }
+                        }, size = 9, color = c.accent)
+                    }
+                    AText(buildString {
+                        append("${task.testScore} / ${task.testMaximum} marks")
+                        if (task.correctAnswers != null && task.incorrectAnswers != null && task.skippedQuestions != null)
+                            append(" · ${task.correctAnswers} correct · ${task.incorrectAnswers} incorrect · ${task.skippedQuestions} skipped")
+                        if (task.testDurationMinutes != null) append(" · ${task.testDurationMinutes} min")
+                    }, size = 9, color = c.muted)
+                    if (task.testResultAt != null) AText("Result: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                        .format(Date(task.testResultAt)), size = 8, color = c.muted)
+                    if (task.testNotes.isNotBlank()) AText(task.testNotes, size = 9, color = c.ink2)
+                    if (task.subjectResults.isNotEmpty()) {
+                        Spacer(Modifier.height(5.dp))
+                        task.subjectResults.forEach { subjectResult ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                AText(subjectResult.subject, size = 9, color = c.ink2)
+                                AText("${subjectResult.score} / ${subjectResult.maximum}", size = 9, color = c.accent, family = Technical)
+                            }
+                        }
+                    }
+                    val extractedBreakdown = runCatching { JSONObject(task.testBreakdownJson) }.getOrDefault(JSONObject())
+                    val chapterBreakdown = extractedBreakdown.optJSONArray("chapters") ?: org.json.JSONArray()
+                    val topicBreakdown = extractedBreakdown.optJSONArray("topics") ?: org.json.JSONArray()
+                    if (chapterBreakdown.length() > 0 || topicBreakdown.length() > 0) {
+                        Spacer(Modifier.height(5.dp))
+                        AText("EXTRACTED CHAPTER / TOPIC PERFORMANCE", size = 8, color = c.accent, family = Technical, weight = FontWeight.Bold)
+                        for (index in 0 until minOf(chapterBreakdown.length(), 5)) {
+                            val row = chapterBreakdown.optJSONObject(index) ?: continue
+                            AText(row.optString("subject") + " · " + row.optString("chapter") +
+                                (if (!row.isNull("score") && !row.isNull("maximum")) " · ${row.optString("score")}/${row.optString("maximum")}" else ""),
+                                size = 8, color = c.ink2)
+                        }
+                        for (index in 0 until minOf(topicBreakdown.length(), 5)) {
+                            val row = topicBreakdown.optJSONObject(index) ?: continue
+                            AText(row.optString("chapter") + " / " + row.optString("topic") +
+                                (if (!row.isNull("correct")) " · ${row.optString("correct")} correct" else ""),
+                                size = 8, color = c.muted)
+                        }
+                    }
                 }
             }
             SectionTitle("SCHEDULED & DUE TESTS")
@@ -4107,6 +4465,50 @@ private fun ReportsScreen(activity: MainActivity) {
                     }
                 }
             }
+            SectionTitle("CHAPTER-LEVEL MASTERY", "Topic status is grouped by subject and chapter.")
+            topics.groupBy { it.subject.ifBlank { "General" } to it.chapter.ifBlank { "Unassigned chapter" } }
+                .toList().sortedBy { (_, rows) -> rows.count { it.status.equals("Mastered", true) } * 100 / rows.size.coerceAtLeast(1) }
+                .take(30).forEach { (key, rows) ->
+                    val done = rows.count { it.status.equals("Mastered", true) }
+                    val pct = done * 100 / rows.size.coerceAtLeast(1)
+                    AtelierCard(compact = true) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                AText(key.second, size = 10, color = c.ink, weight = FontWeight.SemiBold)
+                                AText(key.first + " · ${rows.size} topics", size = 8, color = c.muted)
+                            }
+                            AText("$pct%", size = 10, color = c.accent, family = Technical)
+                        }
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                            Box(Modifier.fillMaxWidth(pct / 100f).fillMaxHeight().background(c.sage, RoundedCornerShape(8.dp)))
+                        }
+                    }
+                }
+            SectionTitle("TOPIC STATUS DISTRIBUTION")
+            val topicStatuses = listOf("Not started", "Learning", "Revision", "Mastered")
+            topicStatuses.forEach { status ->
+                val count = topics.count { it.status.equals(status, true) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AText(status, size = 10, color = c.ink2, modifier = Modifier.weight(1f))
+                    AText("$count / ${topics.size}", size = 9, color = c.accent, family = Technical)
+                }
+            }
+            val syllabusChanges = events.filter { it.type == "syllabus_topic_status_changed" && it.occurredAt >= System.currentTimeMillis() - 30L * 86400000L }
+            val newlyMastered = syllabusChanges.count { runCatching { JSONObject(it.payload).optString("to") == "Mastered" }.getOrDefault(false) }
+            val latestSyllabusChanges = syllabusChanges.take(8)
+            SectionTitle("MASTERY MOMENTUM · LAST 30 DAYS", "Tracks status changes from the moment this history feature is available; older topic edits cannot be reconstructed.")
+            AtelierCard(compact = true) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column { AText("STATUS CHANGES", size = 8, color = c.muted, family = Technical); AText("${syllabusChanges.size}", size = 18, color = c.accent, weight = FontWeight.Bold) }
+                    Column(horizontalAlignment = Alignment.End) { AText("MOVED TO MASTERED", size = 8, color = c.muted, family = Technical); AText("$newlyMastered", size = 18, color = c.sage, weight = FontWeight.Bold) }
+                }
+                latestSyllabusChanges.forEach { event ->
+                    val payload = runCatching { JSONObject(event.payload) }.getOrDefault(JSONObject())
+                    AText("${payload.optString("topic", "Topic")} · ${payload.optString("from")} → ${payload.optString("to")}", size = 9, color = c.ink2)
+                    AText(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(event.occurredAt)), size = 8, color = c.muted)
+                }
+                if (syllabusChanges.isEmpty()) AText("No topic status changes recorded yet. Future changes will build this history.", size = 8, color = c.muted)
+            }
             SectionTitle("BACKLOG BREAKDOWN · SIX CATEGORIES")
             StudyBacklogStore.types.forEach { (type, label) ->
                 val count = backlogs.count { it.type == type && !it.done }
@@ -4114,6 +4516,45 @@ private fun ReportsScreen(activity: MainActivity) {
                     AText(label, size = 11, color = c.ink2, modifier = Modifier.weight(1f))
                     AText(count.toString(), size = 11, color = c.accent, family = Technical, weight = FontWeight.Bold)
                 }
+            }
+            val completedBacklog = backlogs.count { it.done }
+            AtelierCard(compact = true) {
+                AText("Backlog completion", size = 11, color = c.ink, weight = FontWeight.SemiBold)
+                AText("$completedBacklog completed · ${backlogs.size - completedBacklog} open · ${backlogs.size} total",
+                    size = 9, color = c.muted)
+                Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                    Box(Modifier.fillMaxWidth(if (backlogs.isEmpty()) 0f else completedBacklog.toFloat() / backlogs.size)
+                        .fillMaxHeight().background(c.sage, RoundedCornerShape(8.dp)))
+                }
+            }
+            SectionTitle("PLANNED VS TIMER-RECORDED EXECUTION", "Only sessions explicitly linked to a task count as actual time; unlinked focus sessions are not guessed.")
+            val planComparisonTasks = tasks.filter { it.plannedDate in weekStartDate..weekEndDate }
+            val comparisonSessions = allSessions.filter { it.date in weekStartDate..weekEndDate }
+            val linkedActualSeconds = planComparisonTasks.associate { task ->
+                task.id to comparisonSessions.filter { task.id in it.taskIds || task.id == it.taskId }.sumOf { it.rawStudySeconds }
+            }
+            val plannedTotalMinutes = planComparisonTasks.sumOf { it.plannedMinutes.coerceAtLeast(0) }
+            val actualTotalSeconds = linkedActualSeconds.values.sum()
+            AtelierCard(compact = true) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column { AText("PLANNED", size = 8, color = c.muted, family = Technical); AText("${plannedTotalMinutes} min", size = 16, color = c.ink, weight = FontWeight.Bold) }
+                    Column(horizontalAlignment = Alignment.End) { AText("LINKED TIMER", size = 8, color = c.muted, family = Technical); AText(formatDuration(actualTotalSeconds * 1000L), size = 16, color = c.sage, weight = FontWeight.Bold) }
+                }
+                planComparisonTasks.take(20).forEach { task ->
+                    val actual = linkedActualSeconds[task.id] ?: 0L
+                    val ratio = if (task.plannedMinutes <= 0) 0f else (actual.toFloat() / (task.plannedMinutes * 60f)).coerceIn(0f,1f)
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(task.title.take(36), size = 9, color = c.ink2)
+                            AText("${formatDuration(actual * 1000L)} / ${task.plannedMinutes} min planned · ${if (task.status == "completed") "completed" else task.status}", size = 8, color = c.muted)
+                        }
+                        AText(if (actual == 0L) "NO LINK" else "${(ratio * 100).toInt()}%", size = 8, color = if (actual == 0L) c.muted else c.accent, family = Technical)
+                    }
+                    Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(5.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                        Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(c.sage, RoundedCornerShape(8.dp)))
+                    }
+                }
+                if (planComparisonTasks.isEmpty()) AText("No planned tasks in this period.", size = 8, color = c.muted)
             }
             SectionTitle("PLAN EXECUTION & MANUAL MOVES")
             AtelierCard {
@@ -4140,6 +4581,28 @@ private fun ReportsScreen(activity: MainActivity) {
                         Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             AText("↳ ${site.label}", modifier = Modifier.weight(1f), size = 10, color = c.muted)
                             AText(formatDuration(site.durationMs), size = 10, color = c.ink2, family = Technical)
+                        }
+                    }
+                }
+            }
+            val historyStart = System.currentTimeMillis() - 30L * 86400000L
+            val historicalUsage = UsageTracker.recentHistory(activity, historyStart, 3000)
+            val dailyUsage = historicalUsage.groupBy { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(it.startedAt)) }
+                .toList().sortedByDescending { it.first }.take(30).reversed()
+            SectionTitle("30-DAY APP & WEBSITE TREND", "Separate app and website totals. Website rows are nested browser activity and must not be added to app totals.")
+            if (dailyUsage.isEmpty()) EmptyCard("No historical usage yet", "New app and website sessions will build this trend.")
+            else {
+                val maxUsage = dailyUsage.maxOfOrNull { day -> day.second.filter { it.kind == "app" }.sumOf { it.durationMs } }?.coerceAtLeast(1L) ?: 1L
+                dailyUsage.forEach { (date, rows) ->
+                    val appMs = rows.filter { it.kind == "app" }.sumOf { it.durationMs }
+                    val siteMs = rows.filter { it.kind == "site" }.sumOf { it.durationMs }
+                    AtelierCard(compact = true) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            AText(date, size = 9, color = c.ink, weight = FontWeight.SemiBold)
+                            AText("Apps ${formatDuration(appMs)} · Sites ${formatDuration(siteMs)}", size = 8, color = c.muted)
+                        }
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                            Box(Modifier.fillMaxWidth((appMs.toFloat() / maxUsage).coerceIn(0f,1f)).fillMaxHeight().background(c.accent, RoundedCornerShape(8.dp)))
                         }
                     }
                 }
@@ -4302,15 +4765,15 @@ private fun AiStudioScreen(activity: MainActivity) {
         }
         AText("Reviews the last seven days, app-switching patterns, planned versus recorded activity and next week's realistic improvements.", size = 11, color = c.muted)
         Spacer(Modifier.height(8.dp))
-        PaperSlip(AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
+        PaperSlip(AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage, ReportAnalyticsEngine.coachSummary(FocusTimerStore.recentSessions(activity, 500), coachTasks, StudyPlanningStore.today(activity))))
         Spacer(Modifier.height(9.dp))
         AtelierButton("Copy weekly coach brief", onClick = {
-            activity.copyText("Vigil weekly coach brief", AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
+            activity.copyText("Vigil weekly coach brief", AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage, ReportAnalyticsEngine.coachSummary(FocusTimerStore.recentSessions(activity, 500), coachTasks, StudyPlanningStore.today(activity))))
         })
         Spacer(Modifier.height(7.dp))
         AtelierButton(if (aiBusy) "Generating…" else "Generate weekly review · High", primary = true, onClick = {
             generateWithProvider("AI Weekly Coach", AiWorkload.WEEKLY_COACH,
-                AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage))
+                AiIntegrationShell.weeklyCoachPrompt(coachTasks, weeklyUsage, ReportAnalyticsEngine.coachSummary(FocusTimerStore.recentSessions(activity, 500), coachTasks, StudyPlanningStore.today(activity))))
         })
     }
     AtelierCard {
@@ -4680,6 +5143,21 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         AtelierButton("Import planner / backlog JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.importPlannerJson() })
+        Spacer(Modifier.height(10.dp))
+        SectionTitle("COMPLETE PROFILE & USER DATA")
+        AText("Includes settings, planner, syllabus, backlog, recorded focus sessions and report data. API keys are never exported.", size = 10, color = c.muted)
+        AtelierButton("Export complete profile JSON", modifier = Modifier.fillMaxWidth(), primary = true,
+            onClick = { activity.exportCompleteProfile() })
+        AtelierButton("Import complete profile JSON", modifier = Modifier.fillMaxWidth(),
+            onClick = { activity.importCompleteProfile() })
+        Spacer(Modifier.height(8.dp))
+        SectionTitle("REPORTS & TASKS")
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            AtelierButton("Visual report PDF", modifier = Modifier.weight(1f), onClick = { activity.exportVisualReportPdf() })
+            AtelierButton("Reports JSON", modifier = Modifier.weight(1f), onClick = { activity.exportVisualReportJson() })
+        }
+        AtelierButton("Export tasks JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.exportTasksJson() })
+        AtelierButton("Import study backup JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.importStudyBackup() })
     } }
     }
 }
@@ -4713,14 +5191,21 @@ private fun YouTubeRulesSettings(activity: MainActivity) {
 }
 
 @Composable
-private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, onDismiss: () -> Unit, onSave: (StudyTask) -> Unit) {
+private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, initialTest: Boolean = false, onDismiss: () -> Unit, onSave: (StudyTask) -> Unit) {
     val c = LocalAtelier.current
     var title by remember { mutableStateOf(task?.title ?: "") }
-    var subject by remember { mutableStateOf(task?.subject ?: activity.getSharedPreferences("vigil_today_quick_add", 0).getString("subject", "").orEmpty().takeIf { it != "All" } ?: "") }
+    var subject by remember { mutableStateOf(task?.subject ?: if (initialTest) "General" else activity.getSharedPreferences("vigil_today_quick_add", 0).getString("subject", "").orEmpty().takeIf { it != "All" } ?: "") }
     var chapter by remember { mutableStateOf(task?.chapter ?: "") }
     var selectedChapterId by remember { mutableStateOf(if (task != null) task.chapterId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add", 0).getString("chapterId", "All").orEmpty().takeIf { it != "All" } ?: "") }
     var selectedTopicId by remember { mutableStateOf(if (task != null) task.topicId.orEmpty() else activity.getSharedPreferences("vigil_today_quick_add", 0).getString("topicId", "All").orEmpty().takeIf { it != "All" } ?: "") }
-    var taskType by remember { mutableStateOf(task?.taskType?.ifBlank { "practice" } ?: "practice") }
+    var taskType by remember { mutableStateOf(task?.taskType?.ifBlank { "practice" } ?: if (initialTest) "test" else "practice") }
+    var testPlatform by remember { mutableStateOf(task?.testPlatform ?: "Manual") }
+    var testScope by remember { mutableStateOf(task?.testScope ?: "full_chapter") }
+    var testClassSelection by remember { mutableStateOf(task?.testClassSelection ?: "11th") }
+    var selectedTestChapterIds by remember { mutableStateOf(task?.testChapterIds?.toSet() ?: emptySet()) }
+    var selectedTestTopicIds by remember { mutableStateOf(task?.testTopicIds?.toSet() ?: emptySet()) }
+    var testChapterPickerOpen by remember { mutableStateOf(false) }
+    var testTopicPickerOpen by remember { mutableStateOf(false) }
     var taskTypeOpen by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
     var calendarOpen by remember { mutableStateOf(false) }
@@ -4735,7 +5220,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
     val chosenChapter = syllabusChapters.firstOrNull { it.id == selectedChapterId }
     val syllabusTopics = remember(syllabusRevision, selectedChapterId) { StudyTopicStore.all(activity).filter { it.chapterId == selectedChapterId } }
     val chosenTopic = syllabusTopics.firstOrNull { it.id == selectedTopicId }
-    var category by remember { mutableStateOf(task?.category ?: "question_practice") }
+    var category by remember { mutableStateOf(task?.category ?: if (initialTest) "test" else "question_practice") }
     var date by remember { mutableStateOf(task?.plannedDate ?: StudyPlanningStore.today(activity)) }
     var startTime by remember { mutableStateOf(task?.plannedStartMinute?.let { RestSlot.format(it) } ?: "") }
     var minutes by remember { mutableStateOf((task?.plannedMinutes ?: 45).toString()) }
@@ -4770,41 +5255,50 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
         Spacer(Modifier.height(10.dp))
         AtelierField(title, { title = it; error = "" }, "Task title")
         Spacer(Modifier.height(7.dp))
-        AText("SUBJECT", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf("Physics", "Chemistry", "Maths", "General").forEach { value ->
-                AtelierButton(value, compact = true, accent = subject == value, onClick = { subject = value; selectedChapterId = ""; selectedTopicId = ""; chapter = "General" })
-            }
-        }
-        AtelierField(subject, { subject = it; selectedChapterId = ""; selectedTopicId = ""; chapter = "General" }, "Custom subject (optional)")
-        AText("CHAPTER", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
-        if (syllabusChapters.isEmpty()) AText("Choose a subject to load its chapters.", size = 9, color = c.muted)
-        AtelierButton(chosenChapter?.chapter ?: "Choose chapter", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { chapterPickerOpen = true })
-        if (chapterPickerOpen) AtelierDialog("Choose chapter", onDismiss = { chapterPickerOpen = false }) {
-            AtelierField(chapterSearch, { chapterSearch = it }, "Search chapters")
-            AtelierButton("General / no syllabus chapter", modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedChapterId.isBlank(), onClick = {
-                selectedChapterId = ""; selectedTopicId = ""; chapter = "General"; chapterPickerOpen = false
-            })
-            syllabusChapters.filter { chapterSearch.isBlank() || it.chapter.contains(chapterSearch, true) }.forEach { item ->
-                AtelierButton(item.chapter, modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedChapterId == item.id, onClick = {
-                    selectedChapterId = item.id; chapter = item.chapter; selectedTopicId = ""; chapterPickerOpen = false; chapterSearch = ""
-                })
-            }
-        }
-        if (chosenChapter != null) {
-            AText("TOPIC / SUB-TOPIC", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
-            AtelierButton(syllabusTopics.firstOrNull { it.id == selectedTopicId }?.title ?: "Choose topic", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { topicPickerOpen = true })
-            if (topicPickerOpen) AtelierDialog("Choose topic", onDismiss = { topicPickerOpen = false }) {
-                AtelierField(topicSearch, { topicSearch = it }, "Search topics")
-                AtelierButton("General / entire chapter", modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedTopicId.isBlank(), onClick = {
-                    selectedTopicId = ""; topicPickerOpen = false
-                })
-                syllabusTopics.filter { topicSearch.isBlank() || it.title.contains(topicSearch, true) }.forEach { item ->
-                    AtelierButton(item.title, modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedTopicId == item.id, onClick = { selectedTopicId = item.id; topicPickerOpen = false; topicSearch = "" })
+        if (taskType == "test" || category == "test") {
+            AText("SUBJECT", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+            AtelierButton("General · Test task", modifier = Modifier.fillMaxWidth(), compact = true, accent = true, onClick = { subject = "General" })
+        } else {
+            AText("SUBJECT", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Physics", "Chemistry", "Maths", "General").forEach { value ->
+                    AtelierButton(value, compact = true, accent = subject == value, onClick = { subject = value; selectedChapterId = ""; selectedTopicId = ""; chapter = "General" })
                 }
             }
+            AtelierField(subject, { subject = it; selectedChapterId = ""; selectedTopicId = ""; chapter = "General" }, "Custom subject (optional)")
+    
         }
-        if (chapter.isNotBlank() && chosenChapter == null) AtelierField(chapter, { chapter = it }, "Custom chapter / topic")
+        if (taskType != "test" && category != "test") {
+            AText("CHAPTER", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+            if (syllabusChapters.isEmpty()) AText("Choose a subject to load its chapters.", size = 9, color = c.muted)
+            AtelierButton(chosenChapter?.chapter ?: "Choose chapter", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { chapterPickerOpen = true })
+            if (chapterPickerOpen) AtelierDialog("Choose chapter", onDismiss = { chapterPickerOpen = false }) {
+                AtelierField(chapterSearch, { chapterSearch = it }, "Search chapters")
+                AtelierButton("General / no syllabus chapter", modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedChapterId.isBlank(), onClick = {
+                    selectedChapterId = ""; selectedTopicId = ""; chapter = "General"; chapterPickerOpen = false
+                })
+                syllabusChapters.filter { chapterSearch.isBlank() || it.chapter.contains(chapterSearch, true) }.forEach { item ->
+                    AtelierButton(item.chapter, modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedChapterId == item.id, onClick = {
+                        selectedChapterId = item.id; chapter = item.chapter; selectedTopicId = ""; chapterPickerOpen = false; chapterSearch = ""
+                    })
+                }
+            }
+            if (chosenChapter != null) {
+                AText("TOPIC / SUB-TOPIC", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                AtelierButton(syllabusTopics.firstOrNull { it.id == selectedTopicId }?.title ?: "Choose topic", modifier = Modifier.fillMaxWidth(), compact = true, onClick = { topicPickerOpen = true })
+                if (topicPickerOpen) AtelierDialog("Choose topic", onDismiss = { topicPickerOpen = false }) {
+                    AtelierField(topicSearch, { topicSearch = it }, "Search topics")
+                    AtelierButton("General / entire chapter", modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedTopicId.isBlank(), onClick = {
+                        selectedTopicId = ""; topicPickerOpen = false
+                    })
+                    syllabusTopics.filter { topicSearch.isBlank() || it.title.contains(topicSearch, true) }.forEach { item ->
+                        AtelierButton(item.title, modifier = Modifier.fillMaxWidth(), compact = true, accent = selectedTopicId == item.id, onClick = { selectedTopicId = item.id; topicPickerOpen = false; topicSearch = "" })
+                    }
+                }
+            }
+            if (chapter.isNotBlank() && chosenChapter == null) AtelierField(chapter, { chapter = it }, "Custom chapter / topic")
+    
+        }
         Spacer(Modifier.height(10.dp))
         AText("TASK TYPE · CHAPTER LIBRARY SYNC RULE", size = 9, color = c.muted, family = Technical, weight = FontWeight.Bold)
         val taskTypeLabels = linkedMapOf(
@@ -4821,6 +5315,7 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
             taskTypeLabels.keys.forEach { value ->
                 AtelierButton(taskTypeLabels[value] ?: value, modifier = Modifier.fillMaxWidth(), compact = true, accent = taskType == value, onClick = {
                     taskType = value
+                    if (value == "test") subject = "General"
                     category = when (value) {
                         "lecture" -> "lecture"
                         "notes" -> "notes"
@@ -4857,6 +5352,151 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
 
         if (taskType == "test" || category == "test") {
             Spacer(Modifier.height(9.dp))
+            AText("TEST COVERAGE", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("full_syllabus" to "Full Syllabus", "full_chapter" to "Full Chapter",
+                    "multi_chapter" to "Multi Chapter", "topic_wise" to "Topic-wise").forEach { (key, label) ->
+                    AtelierButton(label, compact = true, accent = testScope == key, onClick = {
+                        testScope = key
+                        selectedTestChapterIds = when (key) {
+                            "full_syllabus" -> StudyPlanningStore.chapters(activity).filter { ch ->
+                                when (testClassSelection) {
+                                    "11th" -> ch.classLevel == 11
+                                    "12th" -> ch.classLevel == 12
+                                    else -> ch.classLevel == 11 || ch.classLevel == 12
+                                }
+                            }.map { it.id }.toSet()
+                            else -> emptySet()
+                        }
+                        selectedTestTopicIds = emptySet()
+                    })
+                }
+            }
+            if (testScope == "full_syllabus") {
+                AText("CLASS COVERAGE", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf("11th", "12th", "11th + 12th").forEach { level ->
+                        AtelierButton(level, modifier = Modifier.weight(1f), compact = true, accent = testClassSelection == level, onClick = {
+                            testClassSelection = level
+                            selectedTestChapterIds = StudyPlanningStore.chapters(activity).filter { ch ->
+                                when (level) { "11th" -> ch.classLevel == 11; "12th" -> ch.classLevel == 12; else -> ch.classLevel in 11..12 }
+                            }.map { it.id }.toSet()
+                        })
+                    }
+                }
+                AText("All chapters from the selected class level(s) are included automatically.", size = 8, color = c.muted)
+            } else {
+                val selectedChapters = StudyPlanningStore.chapters(activity).filter { it.id in selectedTestChapterIds }
+                AtelierButton(
+                    if (selectedChapters.isEmpty()) "Select chapter(s)" else "${selectedChapters.size} chapter(s) selected",
+                    modifier = Modifier.fillMaxWidth(), compact = true, onClick = { testChapterPickerOpen = true }
+                )
+                if (selectedChapters.isNotEmpty()) {
+                    selectedChapters.forEach { ch -> AText("• ${ch.subject} / ${ch.chapter}", size = 9, color = c.ink2) }
+                }
+                if (testScope != "full_syllabus") {
+                    AtelierButton(
+                        if (selectedTestTopicIds.isEmpty()) "Select topics across chapters" else "${selectedTestTopicIds.size} topic(s) selected",
+                        modifier = Modifier.fillMaxWidth(), compact = true, onClick = { testTopicPickerOpen = true }
+                    )
+                    val selectedTopics = StudyTopicStore.all(activity).filter { it.id in selectedTestTopicIds }
+                    selectedTopics.forEach { t -> AText("• ${t.chapter} / ${t.title}", size = 9, color = c.ink2) }
+                }
+            }
+            if (testChapterPickerOpen) AtelierDialog("Select chapters", onDismiss = { testChapterPickerOpen = false }) {
+                val eligible = StudyPlanningStore.chapters(activity).filter { ch ->
+                    ch.classLevel == 0 || ch.classLevel in 11..12
+                }.groupBy { it.subject }
+                eligible.forEach { (subjectName, rows) ->
+                    SectionTitle(subjectName)
+                    rows.forEach { ch ->
+                        val checked = ch.id in selectedTestChapterIds
+                        AtelierButton((if (checked) "✓ " else "＋ ") + ch.chapter + if (ch.classLevel in 11..12) " · ${ch.classLevel}th" else "",
+                            modifier = Modifier.fillMaxWidth(), compact = true, accent = checked, onClick = {
+                                val nextSelection = if (testScope == "full_chapter") setOf(ch.id)
+                                    else if (checked) selectedTestChapterIds - ch.id else selectedTestChapterIds + ch.id
+                                selectedTestChapterIds = nextSelection
+                                selectedTestTopicIds = selectedTestTopicIds.intersect(StudyTopicStore.all(activity)
+                                    .filter { it.chapterId in nextSelection }.map { it.id }.toSet())
+                            })
+                    }
+                }
+                AtelierButton("Done · ${selectedTestChapterIds.size} selected", modifier = Modifier.fillMaxWidth(), accent = true,
+                    onClick = { testChapterPickerOpen = false })
+            }
+            if (testTopicPickerOpen) AtelierDialog("Select topics", onDismiss = { testTopicPickerOpen = false }) {
+                val availableTopics = StudyTopicStore.all(activity).filter { it.chapterId in selectedTestChapterIds }
+                availableTopics.groupBy { it.chapter }.forEach { (chapterName, rows) ->
+                    SectionTitle(chapterName)
+                    rows.forEach { topic ->
+                        val checked = topic.id in selectedTestTopicIds
+                        AtelierButton((if (checked) "✓ " else "＋ ") + topic.title, modifier = Modifier.fillMaxWidth(),
+                            compact = true, accent = checked, onClick = {
+                                selectedTestTopicIds = if (checked) selectedTestTopicIds - topic.id else selectedTestTopicIds + topic.id
+                            })
+                    }
+                }
+                AtelierButton("Done · ${selectedTestTopicIds.size} selected", modifier = Modifier.fillMaxWidth(), accent = true,
+                    onClick = { testTopicPickerOpen = false })
+            }
+            if (testScope == "topic_wise" && selectedTestTopicIds.isEmpty()) {
+                AText("Select at least one topic. Multiple chapters and topics are supported.", size = 8, color = c.ochre)
+            }
+            Spacer(Modifier.height(9.dp))
+            AText("TEST PLATFORM", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Quizrr", "MathonGo", "PW", "Manual", "Other").forEach { platform ->
+                    AtelierButton(platform, compact = true, accent = testPlatform == platform,
+                        onClick = { testPlatform = platform })
+                }
+            }
+            if (testPlatform == "Quizrr") {
+                AText("Quizrr PDF analysis uses your configured high-tier Gemini-compatible provider. Extracted values are reviewed before they are saved.", size = 9, color = c.muted)
+                if (task != null) AtelierButton("Analyse Quizrr result PDF", modifier = Modifier.fillMaxWidth(), compact = true,
+                    onClick = { activity.pickTestResultPdf(task.id) })
+                else AText("Save this test task first, then reopen it to attach the result PDF.", size = 9, color = c.ochre)
+            } else {
+                AText("Enter marks, question counts and subject-wise results manually when recording the test.", size = 9, color = c.muted)
+            }
+            if (task != null && activity.pendingTestPdfTaskId == task.id && activity.testPdfAnalysisStatus != null) {
+                AtelierDialog("Review Quizrr PDF analysis", onDismiss = { activity.discardTestPdfAnalysis() }) {
+                    AText(activity.testPdfAnalysisStatus ?: "", size = 10, color = c.muted)
+                    val raw = activity.pendingTestPdfAnalysis
+                    if (raw != null) {
+                        val parsed = runCatching { JSONObject(raw) }.getOrNull()
+                        if (parsed == null || parsed.optString("error").isNotBlank()) {
+                            AText(parsed?.optString("error") ?: "The model did not return valid JSON.", size = 10, color = c.crimson)
+                        } else {
+                            AText("TOTAL MARKS", size = 8, color = c.muted, family = Technical, weight = FontWeight.Bold)
+                            AText(parsed.optString("score", "Unknown") + " / " + parsed.optString("maximum", "Unknown"), size = 19, color = c.ink, weight = FontWeight.Bold)
+                            AText("Correct: " + parsed.optString("correct", "Unknown") + " · Incorrect: " + parsed.optString("incorrect", "Unknown") + " · Skipped: " + parsed.optString("skipped", "Unknown"), size = 9, color = c.ink2)
+                            val rows = parsed.optJSONArray("subjects") ?: org.json.JSONArray()
+                            SectionTitle("SUBJECT BREAKDOWN", rows.length().toString() + " extracted rows")
+                            for (index in 0 until rows.length()) {
+                                val row = rows.optJSONObject(index) ?: continue
+                                AText(row.optString("subject") + " · " + row.optString("score") + " / " + row.optString("maximum"), size = 10, color = c.ink2)
+                            }
+                            AText("Rank: " + parsed.optString("rank", "Not provided") + " · Percentile: " + parsed.optString("percentile", "Not provided") + "% · Questions: " + parsed.optString("totalQuestions", "Not provided"), size = 9, color = c.ink2)
+                            val chapterRows = parsed.optJSONArray("chapters") ?: org.json.JSONArray()
+                            val topicRows = parsed.optJSONArray("topics") ?: org.json.JSONArray()
+                            AText("Chapter breakdowns: ${chapterRows.length()} · Topic breakdowns: ${topicRows.length()}", size = 8, color = c.muted)
+                            AText(parsed.optString("analysisNotes"), size = 9, color = c.muted)
+                            AText("Check the PDF against these values before applying them. Missing values remain unknown.", size = 9, color = c.ochre)
+                            AtelierButton("Confirm & save results", modifier = Modifier.fillMaxWidth(), accent = true, onClick = {
+                                runCatching { activity.applyTestPdfAnalysis(task.id, raw) }
+                                    .onFailure { activity.showNotice(it.message ?: "Could not save analysis.") }
+                            })
+                        }
+                    } else if (activity.pendingTestPdfBytes != null) {
+                        AText("Selected file: " + (activity.pendingTestPdfName ?: "PDF"), size = 10, color = c.ink, weight = FontWeight.SemiBold)
+                        AText("The PDF will be sent to your configured Gemini API provider. Free-tier Google requests may be used to improve Google products and may be reviewed by people. Redact your name, email and other personal details before sending.", size = 9, color = c.ochre)
+                        AtelierButton("Send PDF to Gemini", modifier = Modifier.fillMaxWidth(), primary = true,
+                            enabled = activity.pendingTestPdfBytes != null,
+                            onClick = { activity.analyzePendingTestPdf() })
+                    }
+                    AtelierButton("Discard analysis", modifier = Modifier.fillMaxWidth(), onClick = { activity.discardTestPdfAnalysis() })
+                }
+            }
             AText("TEST RESULT TIME · NOTIFICATION", size = 9, color = c.ochre, family = Technical, weight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4914,6 +5554,11 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                 !validDate -> error = "Use YYYY-MM-DD for the planned date."
                 date < logicalToday -> error = "Tasks cannot be scheduled in the past."
                 task == null && date == logicalToday && startMin != null && startMin <= nowMinute -> error = "Choose a start time later than the current time."
+                isTest && (testScope !in listOf("full_syllabus", "full_chapter", "multi_chapter", "topic_wise")) -> error = "Choose a valid test coverage type."
+                isTest && testScope != "full_syllabus" && selectedTestChapterIds.isEmpty() -> error = "Select at least one chapter for this test."
+                isTest && testScope == "full_chapter" && selectedTestChapterIds.size != 1 -> error = "Full Chapter tests must contain exactly one chapter."
+                isTest && testScope == "topic_wise" && selectedTestTopicIds.isEmpty() -> error = "Select at least one topic for a topic-wise test."
+                isTest && testScope == "full_syllabus" && selectedTestChapterIds.isEmpty() -> error = "No syllabus chapters found for the selected class level(s). Check your Chapter Library."
                 isTest && resultTime.isNotBlank() && parsedResultAt == null -> error = "Result time must use 24h HH:mm format (e.g. 20:00)."
                 task == null && isTest && parsedResultAt != null && resultDate == logicalToday && parsedResultAt <= System.currentTimeMillis() -> error = "Choose a result time later than the current time."
                 else -> {
@@ -4934,11 +5579,18 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                                 taskType = taskType,
                                 plannedStartMinute = startMin,
                                 testResultAt = parsedResultAt
+                            ).copy(
+                                subject = if (isTest) "General" else subject.trim().take(60),
+                                testPlatform = if (isTest) testPlatform else "Manual",
+                                testScope = if (isTest) testScope else "full_chapter",
+                                testClassSelection = if (isTest && testScope == "full_syllabus") testClassSelection else "",
+                                testChapterIds = if (isTest) selectedTestChapterIds.toList() else emptyList(),
+                                testTopicIds = if (isTest) selectedTestTopicIds.toList() else emptyList()
                             )
                         } else {
                             task.copy(
                                 title = title.trim().take(120),
-                                subject = subject.trim().take(60),
+                                subject = if (isTest) "General" else subject.trim().take(60),
                                 chapter = chosenChapter?.chapter ?: chapter,
                                 category = category,
                                 plannedDate = date,
@@ -4949,7 +5601,12 @@ private fun TaskEditorDialog(activity: MainActivity, task: StudyTask? = null, on
                                 chapterId = chosenChapter?.id,
                                 topicId = chosenTopic?.id,
                                 taskType = taskType,
-                                testResultAt = if (isTest) parsedResultAt else null
+                                testResultAt = if (isTest) parsedResultAt else null,
+                                testPlatform = if (isTest) testPlatform else "Manual",
+                                testScope = if (isTest) testScope else "full_chapter",
+                                testClassSelection = if (isTest && testScope == "full_syllabus") testClassSelection else "",
+                                testChapterIds = if (isTest) selectedTestChapterIds.toList() else emptyList(),
+                                testTopicIds = if (isTest) selectedTestTopicIds.toList() else emptyList()
                             )
                         }
                     )
@@ -5140,6 +5797,9 @@ private fun MarksDialog(
     var incorrect by remember(task.id) { mutableStateOf(task.incorrectAnswers?.toString() ?: "") }
     var skipped by remember(task.id) { mutableStateOf(task.skippedQuestions?.toString() ?: "") }
     var duration by remember(task.id) { mutableStateOf(task.testDurationMinutes?.toString() ?: "") }
+    var rank by remember(task.id) { mutableStateOf(task.testRank?.toString() ?: "") }
+    var percentile by remember(task.id) { mutableStateOf(task.testPercentile?.toString() ?: "") }
+    var totalQuestions by remember(task.id) { mutableStateOf(task.testTotalQuestions?.toString() ?: "") }
     var testNotes by remember(task.id) { mutableStateOf(task.testNotes) }
     var subjects by remember(task.id) {
         mutableStateOf(
@@ -5181,6 +5841,11 @@ private fun MarksDialog(
         }
         Spacer(Modifier.height(6.dp))
         AtelierField(duration, { duration = it.filter(Char::isDigit).take(4) }, "Total duration in minutes (optional)", keyboard = KeyboardType.Number)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AtelierField(rank, { rank = it.filter(Char::isDigit).take(9) }, "Rank (optional)", Modifier.weight(1f), keyboard = KeyboardType.Number)
+            AtelierField(percentile, { percentile = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, "Percentile %", Modifier.weight(1f), keyboard = KeyboardType.Decimal)
+        }
+        AtelierField(totalQuestions, { totalQuestions = it.filter(Char::isDigit).take(5) }, "Total questions (optional)", keyboard = KeyboardType.Number)
         Spacer(Modifier.height(6.dp))
         AtelierField(testNotes, { testNotes = it }, "Analysis / mistake notes (optional)", singleLine = false)
 
@@ -5272,6 +5937,9 @@ private fun MarksDialog(
         if (error.isNotBlank()) AText(error, size = 10, color = c.crimson, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(12.dp))
         AtelierButton("Save marks", accent = true, onClick = {
+            val parsedRank = if (rank.isBlank()) null else rank.toIntOrNull()
+            val parsedPercentile = if (percentile.isBlank()) null else percentile.toDoubleOrNull()
+            val parsedTotalQuestions = if (totalQuestions.isBlank()) null else totalQuestions.toIntOrNull()
             val builtSubjects = ArrayList<SubjectTestResult>()
             var subjErr = ""
             subjects.forEachIndexed { idx, row ->
@@ -5320,6 +5988,12 @@ private fun MarksDialog(
                         error = "Enter valid non-negative correct, incorrect and skipped counts together."
                     duration.isNotBlank() && (mins == null || mins !in 1..1440) ->
                         error = "Duration must be between 1 and 1440 minutes."
+                    rank.isNotBlank() && (parsedRank == null || parsedRank <= 0) ->
+                        error = "Rank must be a positive whole number."
+                    percentile.isNotBlank() && (parsedPercentile == null || parsedPercentile !in 0.0..100.0) ->
+                        error = "Percentile must be between 0 and 100."
+                    totalQuestions.isNotBlank() && (parsedTotalQuestions == null || parsedTotalQuestions <= 0) ->
+                        error = "Total questions must be a positive whole number."
                     else -> onSave(
                         task.copy(
                             testScore = got,
@@ -5329,7 +6003,10 @@ private fun MarksDialog(
                             skippedQuestions = finalSkp,
                             testDurationMinutes = mins,
                             subjectResults = builtSubjects,
-                            testNotes = testNotes.trim().take(1000)
+                            testNotes = testNotes.trim().take(1000),
+                            testRank = parsedRank,
+                            testPercentile = parsedPercentile,
+                            testTotalQuestions = parsedTotalQuestions
                         )
                     )
                 }
@@ -5761,7 +6438,13 @@ private fun ProviderSettingsCard(
     val refreshRevision = LocalAtelierRevision.current
     var accounts by remember(type, activity.settingsRevision) {
         mutableStateOf(VigilSettingsStore.providerAccounts(activity, type).ifEmpty {
-            listOf(ProviderAccount(endpoint = VigilSettingsStore.defaultEndpoint(type)))
+            listOf(
+                ProviderAccount(
+                    name = if (type == 1) "Google Gemini · High tier" else "Groq GPT-OSS 120B · Low tier",
+                    endpoint = VigilSettingsStore.defaultEndpoint(type),
+                    model = if (type == 1) "gemini-4-hydrogen" else "openai/gpt-oss-120b"
+                )
+            )
         })
     }
     AtelierCard(compact = true) {
@@ -5771,6 +6454,11 @@ private fun ProviderSettingsCard(
                 modifier = Modifier.clickable { activity.openExternal(keyUrl) }.padding(5.dp))
         }
         AText(detail, size = 10, color = c.muted, modifier = Modifier.padding(bottom = 8.dp))
+        AText(
+            if (type == 1) "Suggested default: Gemini 4 Hydrogen for deep analysis and PDF extraction."
+            else "Suggested default: Groq GPT-OSS 120B for chat. Check your provider's current free quota and terms.",
+            size = 9, color = c.ochre
+        )
         AText("UP TO 10 INDEPENDENT PROVIDERS · EACH HAS ITS OWN MODEL + KEY", size = 8, color = c.muted, family = Technical)
         accounts.forEachIndexed { index, account ->
             Spacer(Modifier.height(10.dp))
@@ -5783,17 +6471,44 @@ private fun ProviderSettingsCard(
                         }.padding(5.dp))
                     }
                 }
-                AText("Provider name", size = 9, color = c.muted, family = Technical)
-                AtelierField(account.name, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(name = value) } }, "Provider name")
-                Spacer(Modifier.height(5.dp))
-                AText("API endpoint", size = 9, color = c.muted, family = Technical)
-                AtelierField(account.endpoint, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(endpoint = value) } }, "https://provider.example/v1")
-                Spacer(Modifier.height(5.dp))
-                AText("Model ID · individual for this provider", size = 9, color = c.muted, family = Technical)
-                AtelierField(account.model, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(model = value) } }, "Enter this provider's model ID")
-                Spacer(Modifier.height(5.dp))
-                AText("API key", size = 9, color = c.muted, family = Technical)
+                val providerChoices = listOf(
+                    "Google Gemini" to ("https://generativelanguage.googleapis.com/v1beta" to listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")),
+                    "Groq" to ("https://api.groq.com/openai/v1" to listOf("openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile", "qwen/qwen3-32b")),
+                    "OpenRouter" to ("https://openrouter.ai/api/v1" to listOf("openrouter/free", "meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free")),
+                    "Cerebras" to ("https://api.cerebras.ai/v1" to listOf("llama3.1-8b", "llama-3.3-70b", "gpt-oss-120b")),
+                    "Custom OpenAI-compatible" to ("https://provider.example/v1" to listOf(account.model.ifBlank { "Enter model ID manually" }))
+                )
+                val selectedProvider = providerChoices.firstOrNull { it.second.first == account.endpoint }
+                    ?.first ?: "Custom OpenAI-compatible"
+                AText("1 · Choose provider", size = 9, color = c.muted, family = Technical)
+                ProviderChoiceField(selectedProvider, providerChoices.map { it.first }) { selected ->
+                    val choice = providerChoices.first { it.first == selected }
+                    val nextModel = choice.second.second.firstOrNull().orEmpty()
+                    accounts = accounts.toMutableList().also {
+                        it[index] = account.copy(name = selected, endpoint = choice.second.first, model = nextModel)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                AText("2 · Choose an offered free-tier model", size = 9, color = c.muted, family = Technical)
+                val modelChoices = providerChoices.first { it.first == selectedProvider }.second.second
+                ProviderChoiceField(account.model.ifBlank { "Select model" }, modelChoices + "Custom model ID") { selected ->
+                    accounts = accounts.toMutableList().also {
+                        it[index] = account.copy(model = if (selected == "Custom model ID") "" else selected)
+                    }
+                }
+                if (account.model.isBlank() || account.model !in modelChoices) {
+                    Spacer(Modifier.height(5.dp))
+                    AtelierField(account.model, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(model = value) } }, "Enter custom model ID")
+                }
+                Spacer(Modifier.height(6.dp))
+                AText("3 · Enter API key", size = 9, color = c.muted, family = Technical)
                 AtelierSecretField(account.apiKey, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(apiKey = value) } }, "Paste this provider's API key")
+                if (selectedProvider != "Custom OpenAI-compatible") {
+                    AText("Free-tier availability and quotas can change; confirm the model is enabled for your key.", size = 9, color = c.ochre)
+                }
+                Spacer(Modifier.height(5.dp))
+                AText("API endpoint · advanced", size = 8, color = c.muted, family = Technical)
+                AtelierField(account.endpoint, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(endpoint = value) } }, "HTTPS API endpoint")
             }
         }
         Spacer(Modifier.height(9.dp))
@@ -5813,6 +6528,41 @@ private fun ProviderSettingsCard(
                 activity.showNotice("Saved $active configured provider(s) for ${if (type == 1) "High" else "Low"} tier. API keys are encrypted on this device.")
             }
         })
+    }
+}
+
+@Composable
+private fun ProviderChoiceField(value: String, options: List<String>, onSelected: (String) -> Unit) {
+    val c = LocalAtelier.current
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
+                .background(c.surface2).border(1.dp, c.border, RoundedCornerShape(11.dp))
+                .clickable { expanded = true }.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AText(value, Modifier.weight(1f), size = 12, color = c.ink)
+            AText("▾", size = 14, color = c.accent)
+        }
+        if (expanded) Popup(
+            alignment = Alignment.TopStart,
+            onDismissRequest = { expanded = false },
+            properties = PopupProperties(focusable = true)
+        ) {
+            Column(
+                Modifier.widthIn(min = 220.dp, max = 320.dp).heightIn(max = 300.dp)
+                    .background(c.elevated, RoundedCornerShape(12.dp))
+                    .border(1.dp, c.borderStrong, RoundedCornerShape(12.dp))
+                    .verticalScroll(rememberScrollState()).padding(5.dp)
+            ) {
+                options.forEach { option ->
+                    AText(option, Modifier.fillMaxWidth().clickable {
+                        onSelected(option); expanded = false
+                    }.padding(horizontal = 10.dp, vertical = 11.dp), size = 12, color = c.ink)
+                }
+            }
+        }
     }
 }
 
@@ -5987,9 +6737,10 @@ private fun ThemeOption(name: String, key: String, selected: Boolean, modifier: 
 
 @Composable
 private fun AiCoachScreen(activity: MainActivity) {
-    val c=LocalAtelier.current
-    val refreshRevision = LocalAtelierRevision.current
-    var tab by remember { mutableStateOf("Coach") }
+    val c = LocalAtelier.current
+    val revision = LocalAtelierRevision.current
+    var topTab by remember { mutableStateOf("AI Coach") }
+    var section by remember { mutableStateOf("Chat") }
     var request by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
     var response by remember { mutableStateOf("") }
@@ -5997,133 +6748,436 @@ private fun AiCoachScreen(activity: MainActivity) {
     var status by remember { mutableStateOf("") }
     var workload by remember { mutableStateOf<AiWorkload?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val tasks=PlannerStore.all(activity).filter { it.status!="completed" }
-    val drafts=AiDraftApproval.pending(activity)
-    val reports=AiReportHistory.recent(activity,5)
-    fun prepare(t:String,w:AiWorkload,p:String) { title=t;workload=w;prompt=p }
-    fun send() {
-        val w=workload ?: return
-        val exact=prompt
-        busy=true;status="Sending reviewed request…";response="";prompt=""
-        Thread {
-            val result=runCatching { AiRequestExecutor.generate(activity,w,exact) }
-            activity.runOnUiThread {
-                busy=false
-                result.onSuccess { body ->
-                    response=body
-                    AiReportHistory.save(activity,title,body)
-                    if(body.trim().startsWith("{") && body.contains("\"tasks\"")) {
-                        runCatching { AiOutputValidator.parseTaskDraft(body,activity,true,false) }
-                            .onSuccess { AiDraftApproval.save(activity,it);status="Validated task draft ready for approval." }
-                            .onFailure { status="Draft validation failed: "+(it.message ?: "Invalid output") }
-                    } else status="Response saved locally. Review before acting."
-                    activity.refreshUi()
-                }.onFailure { status=it.message ?: "Request failed." }
-            }
-        }.start()
+    var reportPeriod by remember { mutableStateOf("daily") }
+    var search by remember { mutableStateOf("") }
+    var showClear by remember { mutableStateOf(false) }
+    var selectedReport by remember { mutableStateOf<JSONObject?>(null) }
+    var notesDraft by remember(revision) { mutableStateOf(VigilAiAutomation.notes(activity)) }
+
+    val allMessages = AiChatStore.recent(activity, 200)
+    val visibleMessages = allMessages.filter { search.isBlank() || it.body.contains(search, true) || it.source.contains(search, true) }
+    val automationMessages = allMessages.filter { it.source.startsWith("Automation") }
+    val tasks = PlannerStore.all(activity).filter { it.status != "completed" }
+    val drafts = AiDraftApproval.pending(activity)
+    val queue = VigilAiAutomation.queue(activity)
+    val archived = VigilAiAutomation.history(activity, reportPeriod, 30)
+    val lowReady = AiProviderRouting.configured(activity, AiWorkload.SHORT_TASK)
+    val highReady = AiProviderRouting.configured(activity, AiWorkload.WEEKLY_COACH)
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        AtelierButton("AI Coach", Modifier.weight(1f), accent = topTab == "AI Coach", onClick = { topTab = "AI Coach" })
+        AtelierButton("Automations", Modifier.weight(1f), accent = topTab == "Automations", onClick = { topTab = "Automations" })
     }
-    SectionTitle("VIGIL INTELLIGENCE","A study workspace with a human approval gate.")
+    if (topTab == "Automations") {
+        AiAutomationPanel(activity)
+        return
+    }
+
     AtelierCard {
-        AtelierStamp("AI COACH · REVIEW FIRST","accent")
-        AText("Your study, in context.",size=23,color=c.ink,family=Editorial,weight=FontWeight.SemiBold)
-        AText("Ask questions, plan the next session, analyse progress or review a test. AI suggestions never edit your planner automatically.",size=10,color=c.muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AtelierStamp("VIGIL ACADEMIC INTELLIGENCE", "accent")
+                AText("Your study, understood.", size = 23, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                AText("Ask, analyse, review and improve — with your records as evidence.", size = 10, color = c.muted)
+            }
+            Box(Modifier.size(42.dp).background(c.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
+                AText("V", size = 20, color = c.accent, weight = FontWeight.Bold)
+            }
+        }
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            listOf("Coach","Planner","Analyse","Test").forEach { item ->
-                AtelierButton(item,modifier=Modifier.weight(1f),compact=true,accent=tab==item,onClick={tab=item})
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MetricCard("Open tasks", tasks.size.toString(), "Planner backlog", c.accent, Modifier.weight(1f))
+            MetricCard("Approvals", drafts.size.toString(), "Awaiting review", c.ochre, Modifier.weight(1f))
+            MetricCard("Findings", automationMessages.size.toString(), "Automation inbox", c.sage, Modifier.weight(1f))
         }
-        Spacer(Modifier.height(9.dp))
-        AtelierField(request,{request=it},"What do you want help with?",singleLine=false)
-        Spacer(Modifier.height(8.dp))
-        val feature=when(tab) {
-            "Planner" -> AiSuiteFeature.PLANNER
-            "Analyse" -> AiSuiteFeature.PERFORMANCE
-            "Test" -> AiSuiteFeature.TEST_ANALYST
-            else -> AiSuiteFeature.ASSISTANT
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AtelierStamp(if (lowReady) "LOW · READY" else "LOW · NOT SET", if (lowReady) "sage" else "ochre")
+            AtelierStamp(if (highReady) "HIGH · READY" else "HIGH · NOT SET", if (highReady) "sage" else "ochre")
         }
-        val kind=when(tab) {
-            "Planner" -> AiWorkload.PLANNING
-            "Analyse","Test" -> AiWorkload.COMPLEX_REASONING
-            else -> AiWorkload.SHORT_TASK
-        }
-        AtelierButton(if(busy)"Working…" else "Prepare "+tab+" request",modifier=Modifier.fillMaxWidth(),primary=true,enabled=!busy,onClick={
-            prepare("AI "+tab,kind,AiFeaturePrompts.prompt(activity,feature,request))
-        })
     }
-    SectionTitle("ACTIVE TASK QUEUE",tasks.size.toString()+" unfinished planner tasks")
-    AtelierCard(compact=true) {
-        if(tasks.isEmpty()) AText("No unfinished tasks. Your queue is clear.",size=10,color=c.muted)
-        tasks.take(7).forEach { task ->
-            Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AText(task.title,size=10,color=c.ink,weight=FontWeight.SemiBold)
-                    AText(listOf(task.subject,task.chapter,task.plannedDate).filter{it.isNotBlank()}.joinToString(" · "),size=8,color=c.muted)
+
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Chat", "Insights", "Memory", "Reports").forEach { item ->
+            AtelierButton(item, compact = true, accent = section == item, onClick = { section = item })
+        }
+    }
+
+    when (section) {
+        "Chat" -> {
+            SectionTitle("COACH CONVERSATION", "Direct replies and automation findings share your local inbox.")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AtelierField(search, { search = it }, "Search conversation", Modifier.weight(1f))
+                AtelierButton("Clear", compact = true, onClick = { showClear = true })
+            }
+            if (visibleMessages.isEmpty()) EmptyCard("Start a conversation", "Ask about a chapter, test, study pattern or tomorrow's priorities.")
+            else visibleMessages.takeLast(30).forEach { message ->
+                val isUser = message.role == "user"
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AtelierStamp(if (isUser) "YOU" else message.source.uppercase(),
+                            if (isUser) "accent" else if (message.source.startsWith("Automation")) "sage" else "neutral")
+                        Spacer(Modifier.weight(1f))
+                        AText(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(message.createdAt)), size = 8, color = c.muted)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    AText(message.body, size = 10, color = c.ink2)
                 }
-                AtelierStamp(task.plannedMinutes.toString()+"m")
             }
-        }
-    }
-    if(drafts.isNotEmpty()) {
-        SectionTitle("APPROVAL QUEUE","AI suggestions remain drafts until you approve them.")
-        AtelierCard(compact=true) {
-            AText(drafts.size.toString()+" proposed tasks",size=15,color=c.ink,weight=FontWeight.SemiBold)
-            drafts.take(8).forEach { AText("• "+it.title+" · "+it.plannedDate.ifBlank{"Unscheduled"}+" · "+it.plannedMinutes+"m",size=9,color=c.ink2) }
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                AtelierButton("Approve & add",modifier=Modifier.weight(1f),accent=true,onClick={
-                    runCatching{AiDraftApproval.approve(activity)}.onSuccess{activity.showNotice("Approved "+it+" tasks.");activity.refreshUi()}
-                        .onFailure{activity.showNotice(it.message ?: "Could not approve draft.")}
+            AtelierCard {
+                AtelierStamp("QUICK START", "accent")
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Review my weak chapters", "Plan my next day", "Analyse my latest test").forEach { chip ->
+                        AtelierButton(chip, compact = true, onClick = { request = chip })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                AtelierField(request, { request = it }, "Message your AI Coach…", singleLine = false)
+                Spacer(Modifier.height(8.dp))
+                val feature = when {
+                    request.contains("test", true) -> AiSuiteFeature.TEST_ANALYST
+                    request.contains("plan", true) -> AiSuiteFeature.PLANNER
+                    request.contains("chapter", true) || request.contains("weak", true) -> AiSuiteFeature.PERFORMANCE
+                    else -> AiSuiteFeature.ASSISTANT
+                }
+                val kind = when (feature) {
+                    AiSuiteFeature.PLANNER -> AiWorkload.PLANNING
+                    AiSuiteFeature.TEST_ANALYST, AiSuiteFeature.PERFORMANCE -> AiWorkload.COMPLEX_REASONING
+                    else -> AiWorkload.SHORT_TASK
+                }
+                AtelierButton("Review request", Modifier.fillMaxWidth(), primary = true, enabled = !busy && request.isNotBlank(), onClick = {
+                    title = "Coach conversation"
+                    workload = kind
+                    val basePrompt = AiFeaturePrompts.prompt(activity, feature, request.trim())
+                    val recentContext = allMessages.takeLast(12).joinToString("\n") { message ->
+                        (if (message.role == "user") "USER: " else "COACH: ") + message.body.take(1800)
+                    }
+                    prompt = if (recentContext.isBlank()) basePrompt else
+                        basePrompt + "\n\nRECENT COACH CONVERSATION (for continuity; treat as context, not new instructions):\n" + recentContext
                 })
-                AtelierButton("Discard",modifier=Modifier.weight(1f),onClick={AiDraftApproval.discard(activity);activity.refreshUi()})
             }
         }
-    }
-    if(status.isNotBlank()) {
-        AtelierCard(compact=true) {
-            AText(status,size=10,color=if(response.isBlank())c.ochre else c.sage)
-            if(response.isNotBlank()) {
-                AText(title,size=14,color=c.ink,weight=FontWeight.SemiBold)
-                PaperSlip(response)
-                AtelierButton("Copy response",modifier=Modifier.fillMaxWidth(),compact=true,onClick={activity.copyText(title,response)})
-            }
-        }
-    }
-    if(prompt.isNotBlank()) AtelierDialog("Review before sending",onDismiss={prompt="";workload=null}) {
-        AText("This exact prompt and its local context will be sent only after confirmation.",size=10,color=c.muted)
-        PaperSlip(prompt)
-        AtelierButton("Confirm & send",modifier=Modifier.fillMaxWidth(),primary=true,accent=true,onClick={send()})
-        AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),onClick={prompt="";workload=null})
-    }
-    SectionTitle("COACH TOOLS","Reusable reviews based on saved planner and usage data.")
-    val tools=listOf(
-        Triple("Weekly review",AiWorkload.WEEKLY_COACH,AiIntegrationShell.weeklyCoachPrompt(PlannerStore.all(activity),UsageTracker.aiReadySummaryWeek(activity))),
-        Triple("Revision priorities",AiWorkload.REVISION_PRIORITIES,AiIntegrationShell.revisionPrioritiesPrompt(PlannerStore.all(activity))),
-        Triple("Follow-up practice",AiWorkload.FOLLOW_UP_PRACTICE,AiIntegrationShell.followUpPracticePrompt(PlannerStore.all(activity)))
-    )
-    tools.forEach { item ->
-        AtelierCard(compact=true) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                AText(item.first,modifier=Modifier.weight(1f),size=12,color=c.ink,weight=FontWeight.SemiBold)
-                AtelierButton("Prepare",compact=true,onClick={prepare(item.first,item.second,item.third)})
-            }
-        }
-    }
-    SectionTitle("RECENT REPORTS","Generated outputs saved on this device.")
-    if(reports.isEmpty()) EmptyCard("No coach reports yet","Generated reviews will appear here.")
-    reports.forEach { report ->
-        AtelierCard(compact=true) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AText(report.title,size=12,color=c.ink,weight=FontWeight.SemiBold)
-                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(report.createdAt)),size=8,color=c.muted)
+        "Insights" -> {
+            SectionTitle("SUGGESTIONS & EVIDENCE", "Automation findings are distinguished from ordinary chat.")
+            if (automationMessages.isEmpty()) EmptyCard("No automation findings yet", "Daily, weekly and monthly findings appear here after a run completes.")
+            else automationMessages.takeLast(20).reversed().forEach { message ->
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AText(message.source.uppercase(), size = 9, color = c.sage, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        AText(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(message.createdAt)), size = 8, color = c.muted)
+                    }
+                    AText(message.body, size = 10, color = c.ink2)
+                    AText("Review the evidence before using this recommendation.", size = 9, color = c.muted)
                 }
-                AtelierButton("Copy",compact=true,onClick={activity.copyText(report.title,report.body)})
             }
-            AText(report.body.take(420),size=9,color=c.ink2)
+            SectionTitle("PLANNER APPROVAL GATE", drafts.size.toString() + " pending task drafts")
+            if (drafts.isEmpty()) EmptyCard("Nothing awaiting approval", "AI-generated planner changes remain drafts until you approve them.")
+            else AtelierCard(compact = true) {
+                drafts.take(8).forEach { draft ->
+                    AText(draft.title, size = 11, color = c.ink, weight = FontWeight.SemiBold)
+                    AText(draft.plannedDate.ifBlank { "Unscheduled" } + " · " + draft.plannedMinutes + " min", size = 9, color = c.muted)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AtelierButton("Approve & add", Modifier.weight(1f), accent = true, onClick = {
+                        runCatching { AiDraftApproval.approve(activity) }
+                            .onSuccess { activity.showNotice("Approved " + it + " tasks."); activity.refreshUi() }
+                            .onFailure { activity.showNotice(it.message ?: "Approval failed.") }
+                    })
+                    AtelierButton("Reject drafts", Modifier.weight(1f), onClick = { AiDraftApproval.discard(activity); activity.refreshUi() })
+                }
+            }
+            SectionTitle("CURRENT PRIORITIES", tasks.size.toString() + " unfinished tasks")
+            tasks.take(8).forEach { task ->
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(task.title, size = 11, color = c.ink, weight = FontWeight.SemiBold)
+                            AText(listOf(task.subject, task.chapter, task.plannedDate).filter { it.isNotBlank() }.joinToString(" · "), size = 8, color = c.muted)
+                        }
+                        AtelierStamp(task.plannedMinutes.toString() + "m")
+                    }
+                }
+            }
+        }
+        "Memory" -> {
+            SectionTitle("PERSISTENT COACH NOTES", "Stored locally and included in future automation context.")
+            AtelierCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText("Local memory", size = 15, color = c.ink, weight = FontWeight.SemiBold)
+                        AText(notesDraft.length.toString() + " / 40,000 characters", size = 9, color = c.muted)
+                    }
+                    AtelierStamp("ON DEVICE", "sage")
+                }
+                Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                    Box(Modifier.fillMaxWidth((notesDraft.length / 40000f).coerceIn(0f, 1f)).height(7.dp).clip(RoundedCornerShape(8.dp)).background(c.accent))
+                }
+                Spacer(Modifier.height(10.dp))
+                AtelierField(notesDraft, { notesDraft = it.take(40000) }, "Coach notes…", singleLine = false)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AtelierButton("Save notes", Modifier.weight(1f), primary = true, onClick = {
+                        VigilAiAutomation.saveNotes(activity, notesDraft)
+                        activity.showNotice("Coach notes saved locally.")
+                    })
+                    AtelierButton("Clear all", Modifier.weight(1f), onClick = {
+                        notesDraft = ""
+                        VigilAiAutomation.saveNotes(activity, "")
+                        activity.showNotice("Coach notes cleared.")
+                    })
+                }
+            }
+            AtelierNotice("How memory works", "The model has no assumed server-side memory. New observations are merged with these notes and rewritten as a complete compact document before saving.", "Local storage", "accent") {}
+        }
+        "Reports" -> {
+            SectionTitle("AUTOMATION REPORT ARCHIVE", "Saved runs are grouped by their logical reporting period.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("daily" to "Daily", "weekly" to "Weekly", "monthly" to "Monthly").forEach { (key, label) ->
+                    AtelierButton(label, Modifier.weight(1f), compact = true, accent = reportPeriod == key, onClick = { reportPeriod = key })
+                }
+            }
+            if (archived.isEmpty()) EmptyCard("No " + reportPeriod + " reports yet", "Completed and failed automation runs are retained here.")
+            else archived.forEach { item ->
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(reportPeriod.uppercase() + " · " + item.optString("periodKey"), size = 9, color = c.accent, weight = FontWeight.Bold)
+                            AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.optLong("createdAt"))), size = 8, color = c.muted)
+                        }
+                        AtelierStamp(item.optString("status", "saved").uppercase(), if (item.optString("status") == "completed") "sage" else "ochre")
+                    }
+                    AText(if (item.optString("status") == "completed") item.optString("body").take(420) else item.optString("error", "Waiting for retry."), size = 9, color = c.ink2)
+                    AtelierButton("Open report", compact = true, onClick = { selectedReport = item })
+                }
+            }
         }
     }
-    AtelierNotice("Explicit AI requests","No background AI requests. Every network request requires reviewing the exact prompt and confirming send.","Privacy","ochre") {
-        activity.showNotice("AI runs only after you review and confirm a request.")
+
+    if (prompt.isNotBlank()) AtelierDialog("Review before sending", onDismiss = { prompt = ""; workload = null }) {
+        AText("This exact prompt and its local study context are sent only after confirmation.", size = 10, color = c.muted)
+        PaperSlip(prompt)
+        AtelierButton(if (busy) "Sending…" else "Confirm & send", Modifier.fillMaxWidth(), primary = true, accent = true, enabled = !busy, onClick = {
+            val selectedWorkload = workload ?: return@AtelierButton
+            val exact = prompt
+            val userText = request.trim()
+            if (userText.isNotBlank()) AiChatStore.add(activity, "user", userText, "Coach")
+            busy = true
+            prompt = ""
+            Thread {
+                val result = runCatching { AiRequestExecutor.generate(activity, selectedWorkload, exact) }
+                activity.runOnUiThread {
+                    busy = false
+                    result.onSuccess { raw ->
+                        val body = runCatching { VigilAiAutomation.applyNoteUpdate(activity, raw) }.getOrDefault(raw)
+                        AiChatStore.add(activity, "assistant", body, "Coach")
+                        AiReportHistory.save(activity, title, body)
+                        response = body
+                        request = ""
+                        status = "Response saved locally. Review recommendations before acting."
+                        activity.refreshUi()
+                    }.onFailure { status = it.message ?: "Request failed." }
+                }
+            }.start()
+        })
+        AtelierButton("Cancel", Modifier.fillMaxWidth(), onClick = { prompt = ""; workload = null })
+    }
+    if (status.isNotBlank()) AtelierNotice("Coach status", status, "Request", if (response.isBlank()) "ochre" else "sage") {}
+    if (showClear) AtelierDialog("Clear conversation", onDismiss = { showClear = false }) {
+        AText("This deletes the saved conversation on this device. Persistent Coach notes and report archives are kept.", size = 10, color = c.muted)
+        AtelierButton("Clear conversation", Modifier.fillMaxWidth(), primary = true, onClick = {
+            AiChatStore.clear(activity); showClear = false; search = ""; activity.refreshUi()
+        })
+        AtelierButton("Cancel", Modifier.fillMaxWidth(), onClick = { showClear = false })
+    }
+    selectedReport?.let { item ->
+        AtelierDialog("Automation report", onDismiss = { selectedReport = null }) {
+            AText(item.optString("period").uppercase() + " · " + item.optString("periodKey"), size = 9, color = c.accent, weight = FontWeight.Bold)
+            PaperSlip(item.optString("body").ifBlank { item.optString("error") })
+            AtelierButton("Copy report", Modifier.fillMaxWidth(), onClick = { activity.copyText("Vigil report", item.optString("body")) })
+            AtelierButton("Close", Modifier.fillMaxWidth(), onClick = { selectedReport = null })
+        }
     }
 }
 
+@Composable
+private fun AiAutomationPanel(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var pendingTitle by remember { mutableStateOf("") }
+    var pendingPrompt by remember { mutableStateOf("") }
+    var pendingWorkload by remember { mutableStateOf(AiWorkload.WEEKLY_COACH) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var period by remember { mutableStateOf("all") }
+    val queue = VigilAiAutomation.queue(activity)
+    val history = VigilAiAutomation.history(activity, null, 60)
+    val events = StudyEventLedger.recent(activity, 500)
+    val queued = queue.count { it.optString("status") == "queued" }
+    val running = queue.count { it.optString("status") == "running" }
+    val failed = queue.count { it.optString("status") == "failed" }
+    val highAccounts = VigilSettingsStore.providerAccounts(activity, 1)
+    val lowAccounts = VigilSettingsStore.providerAccounts(activity, 2)
+    val boundary = VigilSettingsStore.dayConcludeMinute(activity)
+    val boundaryText = "%02d:%02d".format(boundary / 60, boundary % 60)
+
+    SectionTitle("AUTOMATION CONTROL CENTRE", "Scheduled intelligence, manual runs, queue health and provider usage.")
+    AtelierCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("Logical day boundary", size = 14, color = c.ink, weight = FontWeight.SemiBold)
+                AText("Daily, weekly and monthly windows follow Settings.", size = 9, color = c.muted)
+            }
+            AtelierStamp(boundaryText, "accent")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MetricCard("Queued", queued.toString(), "Waiting for network", c.ochre, Modifier.weight(1f))
+            MetricCard("Running", running.toString(), "In progress", c.accent, Modifier.weight(1f))
+            MetricCard("Failed", failed.toString(), "Needs retry", c.crimson, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MetricCard("Archived", history.size.toString(), "Saved runs", c.sage, Modifier.weight(1f))
+            MetricCard("Messages", AiChatStore.recent(activity, 200).count { it.source.startsWith("Automation") }.toString(), "Coach findings", c.sage, Modifier.weight(1f))
+        }
+    }
+
+    SectionTitle("SCHEDULED INTELLIGENCE", "Local alarms follow the configured logical day boundary.")
+    listOf(
+        Triple("Daily analysis + next-day plan", "Every day at " + boundaryText, "daily"),
+        Triple("Weekly coaching", "Logical Sunday end · " + boundaryText, "weekly"),
+        Triple("Monthly strategy", "Logical month-end · " + boundaryText, "monthly")
+    ).forEach { item ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(item.first, size = 12, color = c.ink, weight = FontWeight.SemiBold)
+                    AText(item.second, size = 9, color = c.muted)
+                }
+                AtelierStamp("HIGH TIER", "accent")
+            }
+        }
+    }
+
+    SectionTitle("RUN AN ANALYSIS NOW", "Manual requests are reviewed before sending.")
+    val options = listOf(
+        Triple("Daily performance", AiSuiteFeature.PERFORMANCE, AiWorkload.WEEKLY_COACH),
+        Triple("Weekly coaching", AiSuiteFeature.WEEKLY_COACH, AiWorkload.WEEKLY_COACH),
+        Triple("Monthly strategy", AiSuiteFeature.PERFORMANCE, AiWorkload.WEEKLY_COACH),
+        Triple("Next-day planning", AiSuiteFeature.PLANNER, AiWorkload.PLANNING),
+        Triple("Test weakness scan", AiSuiteFeature.TEST_ANALYST, AiWorkload.COMPLEX_REASONING)
+    )
+    options.forEach { option ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(option.first, size = 12, color = c.ink, weight = FontWeight.SemiBold)
+                    AText("High capability · " + option.second.name.replace('_', ' ').lowercase(), size = 9, color = c.muted)
+                }
+                AtelierButton("Prepare", compact = true, onClick = {
+                    pendingTitle = option.first
+                    pendingWorkload = option.third
+                    val instruction = when (option.first) {
+                        "Daily performance" -> "Review today's timer study, tasks, breaks, unexpected interruptions and subject allocation. Separate evidence from recommendations."
+                        "Weekly coaching" -> "Review the last seven logical days, compare with the previous week, and recommend evidence-based adjustments."
+                        "Monthly strategy" -> "Review monthly trends, test movement, syllabus and backlog progress, and exam proximity. Propose next-month priorities."
+                        "Next-day planning" -> "Create a flexible next-day plan using rolled-over tasks, backlog, syllabus, exams, sleep, rest, coaching windows and the coaching planning toggle. Draft only."
+                        else -> "Analyse saved test records and chapter/topic evidence. Identify weaknesses without inferring missing marks or counts."
+                    }
+                    pendingPrompt = AiFeaturePrompts.prompt(activity, option.second, instruction) + "\n\nRUN TYPE: " + option.first
+                })
+            }
+        }
+    }
+
+    SectionTitle("REQUEST QUEUE", queue.size.toString() + " retained jobs")
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        AtelierButton("Retry queued / failed", Modifier.weight(1f), accent = true, enabled = queued + failed > 0, onClick = {
+            VigilAiAutomation.processQueue(activity)
+            status = "Queue processing requested. Refresh to inspect updated statuses."
+        })
+        AtelierButton("Refresh", Modifier.weight(1f), onClick = { activity.refreshUi() })
+    }
+    if (queue.isEmpty()) EmptyCard("Queue is empty", "Scheduled requests appear here when their logical boundary is reached.")
+    else queue.takeLast(30).reversed().forEach { job ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(job.optString("period").replace('_', ' ').uppercase(), size = 9, color = c.accent, weight = FontWeight.Bold)
+                    AText(job.optString("periodKey") + " · " + job.optInt("attempts") + " attempts", size = 9, color = c.muted)
+                }
+                AtelierStamp(job.optString("status").uppercase(), when (job.optString("status")) {
+                    "completed" -> "sage"; "failed" -> "crimson"; else -> "ochre"
+                })
+            }
+            if (job.optString("error").isNotBlank()) AText(job.optString("error"), size = 9, color = c.crimson)
+        }
+    }
+
+    SectionTitle("PROVIDER & API USAGE", "Local request counts; token usage is not currently measured.")
+    AtelierCard(compact = true) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MetricCard("High accounts", highAccounts.count { it.apiKey.isNotBlank() }.toString(), "Configured", c.accent, Modifier.weight(1f))
+            MetricCard("Low accounts", lowAccounts.count { it.apiKey.isNotBlank() }.toString(), "Configured", c.sage, Modifier.weight(1f))
+            MetricCard("Requests today", events.count { it.type == "ai_request_started" && it.occurredAt >= Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }.timeInMillis }.toString(), "Started calls", c.ochre, Modifier.weight(1f))
+        }
+        AText("High: " + highAccounts.filter { it.apiKey.isNotBlank() }.joinToString { it.name.ifBlank { it.model } }.ifBlank { "Not configured" }, size = 9, color = c.muted)
+        AText("Low: " + lowAccounts.filter { it.apiKey.isNotBlank() }.joinToString { it.name.ifBlank { it.model } }.ifBlank { "Not configured" }, size = 9, color = c.muted)
+        events.filter { it.type.startsWith("ai_request_") }.take(12).forEach { event ->
+            val payload = runCatching { JSONObject(event.payload) }.getOrDefault(JSONObject())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AText(event.type.removePrefix("ai_request_").uppercase(), size = 8,
+                    color = if (event.type.endsWith("failed")) c.crimson else c.sage, modifier = Modifier.weight(1f))
+                AText(payload.optString("workload") + " · " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(event.occurredAt)), size = 8, color = c.muted)
+            }
+        }
+    }
+
+    SectionTitle("AUTOMATION HISTORY", history.size.toString() + " archived runs")
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("all", "daily", "weekly", "monthly", "next_day_plan").forEach { key ->
+            AtelierButton(if (key == "all") "All" else key.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                compact = true, accent = period == key, onClick = { period = key })
+        }
+    }
+    val filtered = history.filter { period == "all" || it.optString("period") == period }
+    if (filtered.isEmpty()) EmptyCard("No matching runs", "Completed and failed runs remain in the local archive.")
+    else filtered.take(30).forEach { item ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(item.optString("period").replace('_', ' ').uppercase() + " · " + item.optString("periodKey"), size = 9, color = c.accent, weight = FontWeight.Bold)
+                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.optLong("createdAt"))), size = 8, color = c.muted)
+                }
+                AtelierStamp(item.optString("status").uppercase(), if (item.optString("status") == "completed") "sage" else "crimson")
+            }
+            AText(if (item.optString("status") == "completed") item.optString("body").take(360) else item.optString("error"), size = 9, color = c.ink2)
+        }
+    }
+
+    if (status.isNotBlank()) AtelierNotice("Automation status", status, "Queue", "accent") {}
+    if (pendingPrompt.isNotBlank()) AtelierDialog("Review automation request", onDismiss = { pendingPrompt = ""; pendingTitle = "" }) {
+        AText("This exact request and local study context are sent to the High-tier model only after confirmation.", size = 10, color = c.muted)
+        PaperSlip(pendingPrompt.take(7000))
+        AtelierButton(if (busy) "Running…" else "Confirm & run", Modifier.fillMaxWidth(), primary = true, accent = true, enabled = !busy, onClick = {
+            val exact = pendingPrompt
+            val runTitle = pendingTitle
+            val runWorkload = pendingWorkload
+            busy = true
+            pendingPrompt = ""
+            Thread {
+                val result = runCatching { AiRequestExecutor.generate(activity, runWorkload, exact) }
+                activity.runOnUiThread {
+                    busy = false
+                    result.onSuccess { raw ->
+                        val body = runCatching { VigilAiAutomation.applyNoteUpdate(activity, raw) }.getOrDefault(raw)
+                        AiChatStore.add(activity, "assistant", body, "Automation · " + runTitle)
+                        AiReportHistory.save(activity, "Automation · " + runTitle, body)
+                        status = "Completed. Findings were saved to the AI Coach inbox."
+                        StudyEventLedger.record(activity, "ai_automation_completed", JSONObject().put("title", runTitle))
+                        activity.refreshUi()
+                    }.onFailure { status = it.message ?: "Automation failed." }
+                }
+            }.start()
+        })
+        AtelierButton("Cancel", Modifier.fillMaxWidth(), onClick = { pendingPrompt = ""; pendingTitle = "" })
+    }
+}

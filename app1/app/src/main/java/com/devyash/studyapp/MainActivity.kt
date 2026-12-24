@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import org.json.JSONObject
+import org.json.JSONArray
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -26,10 +27,26 @@ class MainActivity : SingleWindowActivity() {
         private set
     var pendingMarksTaskId by mutableStateOf<String?>(null)
         private set
+    var pendingTestPdfTaskId by mutableStateOf<String?>(null)
+        private set
+    var pendingTestPdfAnalysis by mutableStateOf<String?>(null)
+        private set
+    var pendingTestPdfBytes by mutableStateOf<ByteArray?>(null)
+        private set
+    var pendingTestPdfName by mutableStateOf<String?>(null)
+        private set
+    var testPdfAnalysisStatus by mutableStateOf<String?>(null)
+        private set
 
     private val plannerImportRequest = 41
     private val settingsImportRequest = 42
     private val studyBackupImportRequest = 43
+    private val testPdfImportRequest = 44
+    private val exportCompleteRequest = 45
+    private val exportReportPdfRequest = 46
+    private val exportReportJsonRequest = 47
+    private val exportTasksRequest = 48
+    private val importCompleteRequest = 49
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,6 +57,8 @@ class MainActivity : SingleWindowActivity() {
         }
         applySystemBars()
         handleLaunchIntent(intent)
+        VigilAiAutomation.scheduleAll(applicationContext)
+        VigilAiAutomation.processQueue(applicationContext)
         Thread { AppIconCache.prewarm(applicationContext) }.start()
         setContent {
             VigilAtelierTheme(darkTheme) {
@@ -88,6 +107,8 @@ class MainActivity : SingleWindowActivity() {
     override fun onResume() {
         super.onResume()
         UsageTracker.closeSiteSession(this)
+        VigilAiAutomation.scheduleAll(applicationContext)
+        VigilAiAutomation.processQueue(applicationContext)
         StudyPlanningStore.rollover(this)
         StudyBacklogStore.reconcileWithCompletedTasks(this)
         SmartFocusNotifications.evaluate(this, force = true)
@@ -217,6 +238,177 @@ class MainActivity : SingleWindowActivity() {
         startActivityForResult(intent, studyBackupImportRequest)
     }
 
+    private fun createExportDocument(requestCode: Int, mime: String, fileName: String) {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_TITLE, fileName)
+        }
+        startActivityForResult(intent, requestCode)
+    }
+
+    fun exportCompleteProfile() = createExportDocument(exportCompleteRequest, "application/json", "Vigil-Complete-Profile.json")
+    fun exportVisualReportPdf() = createExportDocument(exportReportPdfRequest, "application/pdf", "Vigil-Visual-Reports.pdf")
+    fun exportVisualReportJson() = createExportDocument(exportReportJsonRequest, "application/json", "Vigil-Visual-Reports.json")
+    fun exportTasksJson() = createExportDocument(exportTasksRequest, "application/json", "Vigil-Tasks.json")
+
+    fun importCompleteProfile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+        }
+        startActivityForResult(intent, importCompleteRequest)
+    }
+
+    private fun writeExport(uri: Uri, requestCode: Int) {
+        val bytes = when (requestCode) {
+            exportCompleteRequest -> VigilReportAnalytics.completeProfileJson(this).toByteArray(Charsets.UTF_8)
+            exportReportPdfRequest -> VigilReportAnalytics.visualReportPdf(this)
+            exportReportJsonRequest -> VigilReportAnalytics.visualReportJson(this).toByteArray(Charsets.UTF_8)
+            exportTasksRequest -> PlannerStore.exportJson(this).toByteArray(Charsets.UTF_8)
+            else -> error("Unknown export type.")
+        }
+        contentResolver.openOutputStream(uri, "w")?.use { it.write(bytes) }
+            ?: error("Could not open the selected destination.")
+        showNotice("Export saved successfully.")
+    }
+
+    private fun restoreCompleteProfile(raw: String) {
+        val root = JSONObject(raw)
+        require(root.optString("format") == "vigil-complete-profile" && root.optInt("version") == 1) {
+            "Unsupported complete profile backup."
+        }
+        val settings = root.getJSONObject("settings")
+        val study = root.getJSONObject("studyBackup")
+        require(settings.optInt("version", -1) == 1) { "Unsupported settings backup version." }
+        require(study.optString("format") == "vigil-study-backup" && study.optInt("version") == 2) {
+            "Unsupported study backup version."
+        }
+        StudyIntelligenceEngine.importBackup(this, study.toString())
+        VigilSettingsStore.importJson(this, settings.toString())
+        root.optJSONArray("focusSessions")?.let { FocusTimerStore.importSessions(this, it) }
+        root.optJSONArray("aiCoachInbox")?.let { AiChatStore.importJson(this, it) }
+        darkTheme = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
+        settingsRevision++
+        applySystemBars()
+        StudyBacklogStore.reconcileWithCompletedTasks(this)
+        refreshUi()
+        showNotice("Complete profile restored. API keys are not part of backups and must be entered again.")
+    }
+
+    fun pickTestResultPdf(taskId: String) {
+        require(PlannerStore.all(this).any { it.id == taskId }) { "Save the test task before attaching a PDF." }
+        pendingTestPdfTaskId = taskId
+        pendingTestPdfAnalysis = null
+        pendingTestPdfBytes = null
+        pendingTestPdfName = null
+        testPdfAnalysisStatus = "Choose the Quizrr result PDF."
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/pdf"
+        }
+        startActivityForResult(intent, testPdfImportRequest)
+    }
+
+    fun discardTestPdfAnalysis() {
+        pendingTestPdfTaskId = null
+        pendingTestPdfAnalysis = null
+        pendingTestPdfBytes = null
+        pendingTestPdfName = null
+        testPdfAnalysisStatus = null
+        refreshUi()
+    }
+
+    fun analyzePendingTestPdf() {
+        val taskId = pendingTestPdfTaskId ?: return
+        val bytes = pendingTestPdfBytes ?: return
+        testPdfAnalysisStatus = "Sending the selected PDF to Gemini for analysis…"
+        Thread {
+            val result = runCatching {
+                val task = PlannerStore.all(this).firstOrNull { it.id == taskId }
+                    ?: error("The test task no longer exists.")
+                val scopeChapters = StudyPlanningStore.chapters(this).filter { it.id in task.testChapterIds }
+                val scopeTopics = StudyTopicStore.all(this).filter { it.id in task.testTopicIds }
+                val prompt = listOf(
+                    "Extract structured test-result facts from this Quizrr PDF for Vigil. Be concise; do not write a long narrative.",
+                    "Return ONLY valid JSON. No markdown, code fences, commentary, invented values, or extra keys.",
+                    "Schema: vigil.quizrr-result.v2. Extract total marks, maximum marks, rank, percentile, total questions, correct, incorrect, skipped, duration, subject rows and chapter/topic rows when printed.",
+                    """{"schema":"vigil.quizrr-result.v2","score":null,"maximum":null,"rank":null,"percentile":null,"totalQuestions":null,"correct":null,"incorrect":null,"skipped":null,"durationMinutes":null,"subjects":[{"subject":"Physics","score":null,"maximum":null,"rank":null,"percentile":null,"totalQuestions":null,"correct":null,"incorrect":null,"skipped":null,"durationMinutes":null}],"chapters":[{"chapter":"Chapter name","subject":"Physics","score":null,"maximum":null,"correct":null,"incorrect":null,"skipped":null}],"topics":[{"topic":"Topic name","chapter":"Chapter name","subject":"Physics","correct":null,"incorrect":null,"skipped":null}],"analysisNotes":"At most 3 short factual observations; empty if none."}""",
+                    "Use null for every unavailable or illegible value. Never infer rank, percentile, marks, counts, accuracy or duration.",
+                    "Never invent chapter/topic rows. Only include breakdown rows explicitly printed in the PDF; otherwise return empty arrays.",
+                    "Test: " + task.title + ". Scope: " + task.testScope + ". Class: " + task.testClassSelection +
+                        ". Chapters: " + scopeChapters.joinToString { it.subject + " / " + it.chapter } +
+                        ". Topics: " + scopeTopics.joinToString { it.chapter + " / " + it.title } + ".",
+                    """If this is not a Quizrr test-result PDF, return {"schema":"vigil.quizrr-result.v2","error":"Not a supported Quizrr result PDF."}."""
+                ).joinToString("\n")
+                AiRequestExecutor.analyzeTestPdf(this, prompt, bytes)
+            }
+            runOnUiThread {
+                result.onSuccess { output ->
+                    val first = output.indexOf('{')
+                    val last = output.lastIndexOf('}')
+                    pendingTestPdfAnalysis = if (first >= 0 && last > first) output.substring(first, last + 1) else output.trim()
+                    pendingTestPdfBytes = null
+                    testPdfAnalysisStatus = "Analysis ready. Review extracted values before saving."
+                }.onFailure { error ->
+                    pendingTestPdfAnalysis = null
+                    testPdfAnalysisStatus = error.message ?: "PDF analysis failed."
+                }
+                refreshUi()
+            }
+        }.start()
+    }
+
+    fun applyTestPdfAnalysis(taskId: String, raw: String) {
+        val task = PlannerStore.all(this).firstOrNull { it.id == taskId } ?: error("The test task no longer exists.")
+        val first = raw.indexOf('{')
+        val last = raw.lastIndexOf('}')
+        require(first >= 0 && last > first) { "The model did not return a JSON result." }
+        val root = JSONObject(raw.substring(first, last + 1))
+        require(root.optString("schema") == "vigil.quizrr-result.v2") { "Unsupported PDF analysis schema." }
+        require(root.optString("error").isBlank()) { root.optString("error") }
+        var score = root.optDouble("score", Double.NaN)
+        var maximum = root.optDouble("maximum", Double.NaN)
+        val correct = if (root.isNull("correct")) null else root.optInt("correct", -1).takeIf { it >= 0 }
+        val incorrect = if (root.isNull("incorrect")) null else root.optInt("incorrect", -1).takeIf { it >= 0 }
+        val skipped = if (root.isNull("skipped")) null else root.optInt("skipped", -1).takeIf { it >= 0 }
+        val duration = if (root.isNull("durationMinutes")) null else root.optInt("durationMinutes", -1).takeIf { it in 1..1440 }
+        val rank = if (root.isNull("rank")) null else root.optInt("rank", -1).takeIf { it > 0 }
+        val percentile = if (root.isNull("percentile")) null else root.optDouble("percentile", -1.0).takeIf { it in 0.0..100.0 }
+        val totalQuestions = if (root.isNull("totalQuestions")) null else root.optInt("totalQuestions", -1).takeIf { it > 0 }
+        val rows = root.optJSONArray("subjects") ?: JSONArray()
+        require(rows.length() <= 20) { "Too many subject breakdown rows." }
+        val subjectResults = (0 until rows.length()).mapNotNull { index ->
+            val item = rows.optJSONObject(index) ?: return@mapNotNull null
+            val name = item.optString("subject").trim()
+            val marks = item.optDouble("score", Double.NaN)
+            val max = item.optDouble("maximum", Double.NaN)
+            // Partial subject rows stay in raw JSON; only complete marks rows feed weighted analytics.
+            if (name.isBlank() || marks.isNaN() || max.isNaN() || max <= 0.0 || marks < 0.0 || marks > max) return@mapNotNull null
+            SubjectTestResult(name.take(60), marks, max,
+                if (item.isNull("correct")) null else item.optInt("correct").takeIf { it >= 0 },
+                if (item.isNull("incorrect")) null else item.optInt("incorrect").takeIf { it >= 0 },
+                if (item.isNull("skipped")) null else item.optInt("skipped").takeIf { it >= 0 },
+                if (item.isNull("durationMinutes")) null else item.optInt("durationMinutes").takeIf { it in 1..1440 })
+        }
+        if (score.isNaN() && subjectResults.isNotEmpty()) score = subjectResults.sumOf { it.score }
+        if (maximum.isNaN() && subjectResults.isNotEmpty()) maximum = subjectResults.sumOf { it.maximum }
+        require(!score.isNaN() && !maximum.isNaN() && maximum > 0.0 && score >= 0.0 && score <= maximum) {
+            "The PDF does not contain a valid total score or complete subject marks."
+        }
+        updateTask(task.copy(testScore = score, testMaximum = maximum,
+            correctAnswers = correct, incorrectAnswers = incorrect, skippedQuestions = skipped,
+            testDurationMinutes = duration, subjectResults = subjectResults,
+            testNotes = root.optString("analysisNotes").take(500), testPlatform = "Quizrr",
+            testRank = rank, testPercentile = percentile, testTotalQuestions = totalQuestions,
+            testBreakdownJson = JSONObject()
+                .put("subjects", rows)
+                .put("chapters", root.optJSONArray("chapters") ?: JSONArray())
+                .put("topics", root.optJSONArray("topics") ?: JSONArray()).toString().take(12000)))
+        discardTestPdfAnalysis()
+        showNotice("Reviewed Quizrr result saved to the test task.")
+    }
+
     fun openExternal(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             .onFailure { showNotice("Could not open the link.") }
@@ -225,9 +417,38 @@ class MainActivity : SingleWindowActivity() {
     @Deprecated("Deprecated by Android; retained for minSdk 26 compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != plannerImportRequest && requestCode != settingsImportRequest && requestCode != studyBackupImportRequest) return
+        if (requestCode !in setOf(plannerImportRequest, settingsImportRequest, studyBackupImportRequest, testPdfImportRequest, exportCompleteRequest, exportReportPdfRequest, exportReportJsonRequest, exportTasksRequest, importCompleteRequest)) return
         if (resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
+        if (requestCode in setOf(exportCompleteRequest, exportReportPdfRequest, exportReportJsonRequest, exportTasksRequest)) {
+            runCatching { writeExport(uri, requestCode) }.onFailure { showNotice(it.message ?: "Export failed.") }
+            return
+        }
+
+        if (requestCode == importCompleteRequest) {
+            runCatching {
+                val raw = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: error("Could not read the selected backup.")
+                restoreCompleteProfile(raw)
+            }.onFailure { showNotice(it.message ?: "Complete profile import failed.") }
+            return
+        }
+        if (requestCode == testPdfImportRequest) {
+            runCatching {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("Could not read the selected PDF.")
+                require(bytes.isNotEmpty() && bytes.size <= 15 * 1024 * 1024) { "Choose a non-empty PDF smaller than 15 MB." }
+                pendingTestPdfBytes = bytes
+                pendingTestPdfName = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected PDF"
+                pendingTestPdfAnalysis = null
+                testPdfAnalysisStatus = "PDF selected. Confirm before sending it to Gemini."
+            }.onFailure { error ->
+                pendingTestPdfBytes = null
+                testPdfAnalysisStatus = error.message ?: "Could not read the selected PDF."
+            }
+            refreshUi()
+            return
+        }
         runCatching {
             contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                 ?: error("Could not read the selected file.")

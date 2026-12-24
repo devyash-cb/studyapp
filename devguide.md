@@ -1,15 +1,17 @@
 # VIGIL — Developer Guide
 
-> **Source of truth:** this guide was written against the live head of PR #11, not an older PR snapshot.
+> **Source of truth:** updated against the current open PR #12 working branch after the test-task scope, test-result metadata and Quizrr PDF pipeline changes.
 >
 > **Repository:** devyash-cb/studyapp  
-> **Active PR:** #11 — Link planner tasks, focus sessions and historical performance  
-> **Branch:** feature/task-session-linking-reports-syllabus  
-> **Inspected head:** 48bb67d7f1ba7e61372df34f7e9a642bd17d586e  
-> **Parent of inspected head:** ddfbc51b947d2c9b5cb6ed463c4a799e68814813  
-> **Inspected tree:** 9123db3e12ee8dba23b4a4c6f2a5fd410f10c111  
-> **track.json:** version 68  
-> **Last inspected head commit message:** Add files via upload
+> **Active PR:** #12 — Reports, test analytics and study workflow improvements  
+> **Branch:** polish/report  
+> **Base:** main  
+> **Latest inspected branch head before this documentation update:** 93a84d7883463b6c605b6ef41f1a31ebc1245ba2  
+> **track.json:** version 78
+> **Latest CI:** build #158 succeeded for head 93a84d7883463b6c605b6ef41f1a31ebc1245ba2.  
+> **Merge state:** PR #12 remains open; do not merge unless explicitly requested.
+>
+> The guide is maintained against the PR branch, not the default branch. Source code remains authoritative. CI compilation and physical Android-device verification must be recorded separately.
 
 This is an implementation and maintenance guide, not a claim that every Android/device behaviour has been physically verified. Source code is authoritative when this guide and UI copy disagree. Update this file whenever a feature, screen, callback, permission, storage key, schema, service or build workflow changes.
 
@@ -65,7 +67,7 @@ The module uses Android Gradle Plugin, Kotlin Android and Kotlin Compose plugins
 | app.readme | Earlier detailed implementation/feature/permissions/storage reference; check against this guide because some recent manual changes may not yet be described there. |
 | devguide.md | This developer-facing source-of-truth guide. |
 | YOUTUBE_CONTENT_FILTER.md | Policy intent and limitations for YouTube filtering. |
-| track.json | Build-trigger version marker; currently 68. |
+| track.json | Build-trigger version marker; currently 78. |
 | vigil-ui.html | Standalone UI reference/prototype. |
 | html page.zip | Supplied HTML page bundle/reference archive. |
 
@@ -1364,8 +1366,8 @@ These are not claims of completed QA. Verify them on the target physical device 
 - README.md in the inspected branch contains an older line identifying PR #9 as current development PR. That line is stale relative to PR #11.
 - app.readme has PR #11 scope and recent feature sections, but it is not a complete developer call-graph reference. Keep it as user-facing feature documentation; use devguide.md for architecture and implementation details.
 - PR description records Actions build #141 succeeded. The latest inspected head SHA did not return a pull_request workflow run from the workflow-run lookup; verify exact SHA before treating the latest upload commit as built.
-- track.json is version 68. Documentation-only changes do not require a version bump unless an APK build is deliberately requested.
-- Do not merge PR #11, close it, create a replacement PR, or alter branch targeting as part of documentation-only work.
+- track.json is version 78. Documentation-only changes do not require a version bump unless an APK build is deliberately requested.
+- PR #12 on polish/report remains open and unmerged. Do not merge it, close it, create a replacement PR, or alter branch targeting unless explicitly requested.
 
 ---
 
@@ -1390,3 +1392,366 @@ Never document a planned feature as implemented. Distinguish:
 - physically tested on device.
 
 Those are four different levels of confidence.
+
+---
+
+## 24. Current PR #12 implementation addendum — Test tasks, test analytics and Quizrr PDF
+
+This section supersedes older test-task descriptions elsewhere in this guide wherever they conflict. It describes the current implementation on `polish/report`.
+
+### 24.1 Test task creation rules
+
+A test task is created by choosing the task type `test` / `Test / Paper Analysis` in `TaskEditorDialog`.
+
+- Test tasks are always saved with `subject = "General"`. The subject selector is replaced by a fixed General test label; normal study tasks retain their subject selector.
+- Test tasks have a separate coverage scope. The persisted `testScope` values are:
+  - `full_syllabus`: includes all syllabus chapters at the selected class level.
+  - `full_chapter`: exactly one selected chapter.
+  - `multi_chapter`: one or more selected chapters.
+  - `topic_wise`: one or more selected chapters plus at least one selected topic.
+- `testClassSelection` stores `11th`, `12th`, or `11th + 12th` for full-syllabus tests.
+- `testChapterIds` stores the selected chapter IDs; `testTopicIds` stores selected topic IDs. The topic picker is scoped to the selected chapters.
+- Chapter selection uses the local `StudyPlanningStore.chapters()` catalogue; topic selection uses `StudyTopicStore.all()`. No syllabus names are sent to a provider unless the user explicitly starts PDF analysis.
+- The chapter modal supports multi-selection for multi-chapter and topic-wise tests. Full Chapter mode enforces exactly one chapter. Full Syllabus mode selects chapters automatically from class level.
+- Save validation rejects invalid scope, missing chapter selections, a full-chapter selection with anything other than one chapter, topic-wise tests with no topics, and a full-syllabus selection with no matching catalogue chapters.
+- Legacy single-chapter fields `chapterId` and `topicId` remain for compatibility with existing planner/task-session links. The new lists are authoritative for test coverage.
+
+### 24.2 Test task data model and persistence
+
+`StudyTask` in `PlannerStore.kt` now includes:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `testPlatform` | String | Quizrr, MathonGo, PW, Manual or Other |
+| `testScope` | String | One of the four coverage modes above |
+| `testClassSelection` | String | Class selection for Full Syllabus |
+| `testChapterIds` | List<String> | All selected chapter IDs |
+| `testTopicIds` | List<String> | All selected topic IDs |
+| `testRank` | Int? | Optional rank |
+| `testPercentile` | Double? | Optional percentile from 0 to 100 |
+| `testTotalQuestions` | Int? | Optional printed/entered total question count |
+| `testBreakdownJson` | String | Compact JSON for imported chapter/topic performance breakdowns |
+
+Existing result fields remain: score, maximum, correct, incorrect, skipped, duration, subject-wise `SubjectTestResult` rows, test notes and result reminder timestamp.
+
+All new fields are stored in the local planner SharedPreferences JSON. `PlannerStore.toJson()` and `fromStored()` preserve them. Planner JSON export/import also carries these fields; older task records remain readable through defaults. The planner file version is unchanged because fields are additive and backward-compatible.
+
+### 24.3 Task editor flow
+
+Owner: `AtelierUi.kt`, composable `TaskEditorDialog`.
+
+1. User selects Test / Paper Analysis.
+2. Subject is fixed to General.
+3. User selects a coverage mode.
+4. Full Syllabus: choose 11th, 12th or both; chapter IDs are populated from the catalogue.
+5. Full Chapter: open chapter modal and select one chapter.
+6. Multi Chapter: open chapter modal and select multiple chapters.
+7. Topic-wise: select multiple chapters, then open topic modal and select one or more topics across those chapters.
+8. User selects platform and result-notification time.
+9. Save validates scope and persists the metadata with the task.
+10. For non-test tasks, test-specific fields are cleared/defaulted and the normal subject/chapter/topic workflow remains unchanged.
+
+The standard task chapter/topic selector remains in place for non-test task types. Test coverage selection is separate and does not mutate the ordinary syllabus-task selection.
+
+### 24.4 Manual test result capture
+
+Owner: `AtelierUi.kt`, composable `MarksDialog`; persistence: `PlannerStore.kt`.
+
+Manual result entry includes:
+- Total obtained marks and maximum marks.
+- Overall correct, incorrect and skipped counts.
+- Total duration in minutes.
+- Rank.
+- Percentile.
+- Total number of questions.
+- Optional test analysis/mistake notes.
+- Repeatable subject-wise rows with marks, maximum, question counts and duration.
+- A helper to sum subject rows into overall totals.
+- Existing JSON result import/export workflow.
+
+Validation rules:
+- Obtained marks cannot exceed maximum marks.
+- Question counts must be non-negative and supplied together.
+- Duration must be 1–1440 minutes when supplied.
+- Rank must be a positive integer.
+- Percentile must be within 0–100.
+- Total questions must be a positive integer when supplied.
+
+Do not infer a missing value from a blank field. Accuracy can be calculated only when the relevant correct/incorrect counts are present.
+
+### 24.5 Quizrr PDF analysis — structured extraction
+
+The user explicitly selects a PDF through the Android document picker. The file is held in memory for the selected analysis and sent only after the user taps the send action.
+
+Files and call flow:
+
+1. `AtelierUi.kt` — test task editor exposes the Quizrr PDF selection and result-review UI.
+2. `MainActivity.kt` — `pickTestResultPdf()` starts the document picker; `onActivityResult()` reads and size-checks the selected PDF; `analyzePendingTestPdf()` builds the extraction prompt; `applyTestPdfAnalysis()` validates and applies the structured result.
+3. `AiRequestExecutor.kt` — `analyzeTestPdf()` routes to configured high-capability Gemini accounts, with provider fallback. The request uses the PDF as inline application/pdf data. The PDF bytes are not persisted by this method.
+4. `PlannerStore.kt` — stores accepted test fields and JSON breakdown.
+5. `VigilReportExporter.kt` — includes accepted test metadata in Reports JSON data.
+6. `AtelierUi.kt` — shows the extraction review and requires explicit confirmation before applying values.
+
+Current extraction schema: `vigil.quizrr-result.v2`.
+
+Top-level keys:
+- `score`, `maximum`
+- `rank`, `percentile`
+- `totalQuestions`
+- `correct`, `incorrect`, `skipped`
+- `durationMinutes`
+- `subjects[]`: subject marks, maximum, rank, percentile, total questions, correct/incorrect/skipped and duration.
+- `chapters[]`: chapter/subject and marks/question breakdown where printed.
+- `topics[]`: topic/chapter/subject and question breakdown where printed.
+- `analysisNotes`: at most three short factual observations.
+
+Extraction constraints:
+- Return JSON only, without markdown or explanatory prose.
+- Use null for values not printed or not legible.
+- Do not infer rank, percentile, marks, counts, accuracy or duration.
+- Do not invent chapter/topic rows.
+- Unsupported breakdowns are empty arrays.
+- Non-Quizrr documents return a schema-tagged error.
+- The app validates the schema and core total marks before saving.
+- Chapter/topic arrays are preserved in `testBreakdownJson`; the current UI shows their counts in the review panel. They are not yet expanded into an editable per-topic correction grid.
+
+Privacy boundary:
+- Selecting a file does not itself upload it.
+- Upload occurs only after explicit user confirmation.
+- The app displays a notice about provider data handling and advises redacting personal identifiers.
+- Do not claim that provider-side retention or processing is controlled by Vigil.
+
+### 24.6 Test analytics and Reports UI
+
+Owner: `AtelierUi.kt`, `ReportsScreen`.
+
+The Test Analytics tab includes:
+- Weighted average, best and lowest score percentage.
+- Overall question accuracy from complete count records only.
+- Attempted question accuracy, skipped totals and average recorded duration.
+- Latest score change versus the previous recorded test.
+- Latest available rank and percentile.
+- Score trend and subject-wise weighted performance.
+- Per-test cards showing platform, coverage type, chapter count, score and available rank/percentile/question metadata.
+
+`VigilReportExporter.kt` / `VigilReportAnalytics.build()` supplies shared local report JSON. Test entries include platform, score, question counts, duration, rank, percentile, total questions, scope, class selection, selected chapter/topic IDs and the accepted chapter/topic breakdown JSON.
+
+The Reports UI uses the existing Atelier palette, cards, metrics, section headings and buttons. New test controls must continue to use those shared custom Compose components and must render correctly in all five app themes.
+
+### 24.7 Relevant source file responsibilities
+
+| File | Test/report responsibility |
+|---|---|
+| `AtelierUi.kt` | Task editor, scope picker modals, topic picker, MarksDialog, Quizrr review UI and Reports/Test Analytics visuals. |
+| `PlannerStore.kt` | `StudyTask`, `SubjectTestResult`, task creation, local persistence, JSON serialization/import/export and test-result JSON validation. |
+| `StudyPlanningPlus.kt` | `SyllabusChapter`, `StudyPlanningStore.chapters()`, `StudyTopic` and `StudyTopicStore.all()`; source of selectable chapters/topics. |
+| `StudyIntelligenceEngine.kt` | Syllabus/topic intelligence, local study/test analytics and mastery calculations. |
+| `MainActivity.kt` | Document picker, in-memory PDF state, prompt assembly, provider invocation handoff, schema validation, confirmation and task update. |
+| `AiRequestExecutor.kt` | HTTPS Gemini PDF request, high-tier provider selection/fallback, request/response parsing and event logging. |
+| `VigilReportExporter.kt` | Shared report JSON, complete profile and visual report data; includes test result metadata. |
+| `ReportAnalyticsEngine.kt` | Shared deterministic Reports analytics and Weekly Coach summary facts. |
+| `StudyEventLedger.kt` | Local audit events for AI requests and study/syllabus changes. |
+
+### 24.8 Regression checklist for test changes
+
+- Create each of the four test coverage types.
+- Confirm every test task is saved with General subject.
+- Full Syllabus: verify 11th, 12th and combined chapter selection.
+- Full Chapter: verify exactly one chapter is required.
+- Multi Chapter: verify multiple chapters survive save, app restart, edit and JSON export/import.
+- Topic-wise: verify topics are limited to selected chapters and at least one is required.
+- Change coverage mode and ensure stale topic IDs are not accidentally included.
+- Confirm non-test task creation and ordinary subject/chapter/topic selection remain unchanged.
+- Enter manual marks, rank, percentile, total questions and subject rows; close/reopen and confirm persistence.
+- Validate invalid rank, percentile, duration, marks and question counts.
+- Quizrr: choose PDF, cancel before sending, then analyse; verify JSON-only schema v2 response, null handling, review-before-save and persistence.
+- Verify invalid/unsupported PDF response does not alter the task.
+- Verify Reports Test Analytics uses only available data and does not treat missing values as zero.
+- Verify all five themes and narrow phone layouts.
+- Run the Android build before describing the branch as build-verified.
+
+
+
+## 2026-12-23 follow-up — Plan test entry, Study break accounting, and recurring AI reports
+
+### Planner test-task entry
+- The Plan page's Today’s Plan workspace now exposes two distinct creation actions: ordinary task creation and direct Test task creation.
+- The dedicated action opens the existing TaskEditorDialog in test mode, preselecting task type/category `test` and subject `General`.
+- It reuses the same test scope controls, class selection, chapter/topic pickers, platform selector, schedule fields, persistence, task list, timer binding, and marks/PDF analysis workflow. It does not create a second test-task storage model.
+
+### Reports → Study: break and unexpected-time accounting
+- Study/break/unexpected duration totals must use `FocusSessionRecord.rawStudySeconds`, `rawBreakSeconds`, and `rawUnexpectedSeconds` as the source of truth.
+- Phase logs are a detail/timeline source, not the aggregate duration authority. The timer records overtime as a separate phase kind while still counting it as study; pause markers are not study, planned-break, or unexpected-interruption time.
+- The Study report now:
+  - Includes overtime in the authoritative study duration.
+  - Excludes `started` and `paused` marker rows from duration timelines.
+  - Displays actual break and unexpected-interruption totals from session counters, including older sessions whose phase logs are absent/incomplete.
+  - Displays planned break allowance separately from actual break duration.
+  - Shows phase event counts only when phase logs exist and labels missing historical detail as unavailable rather than reporting a false zero.
+
+### Quizrr PDF — observed source depth and next schema
+The user-supplied Quizrr QFT PDF is 21 pages and contains eight major sections:
+1. Overview: total and subject scores, attempted count, accuracy, positive score, marks lost, duration.
+2. Performance analysis: correct, wrong, unattempted and unvisited counts, overall and subject-wise.
+3. Score potential: actual score plus 25/50/75/100% error-reduction scenarios, overall and subject-wise.
+4. Attempt analysis: perfect, wasted, overtime and confused attempts, overall and subject-wise.
+5. Time analysis: subject time, attempts/accuracy and 30-minute question journey buckets.
+6. Quality of time: time on correct, incorrect and unattempted questions, overall and subject-wise.
+7. Difficulty analysis: easy/moderate/tough attempt correctness and non-attempt counts, overall and subject-wise.
+8. Question journey and question-by-question analysis: ordered question visits and per-question subject, chapter, topic, difficulty, time, status, evaluation, attempt overview and question type.
+
+Current PDF schema `vigil.quizrr-result.v2` is a compact marks/subject/chapter/topic summary. It is not yet a faithful representation of the full 21-page analysis. Do not describe v2 as full Quizrr analysis support.
+
+Recommended next schema: `vigil.quizrr-result.v3`, retaining the v2 top-level totals and adding:
+- `scorePotential`: actual and error-reduction scenarios by subject.
+- `attemptAnalysis`: counts for perfect/wasted/overtime/confused by subject.
+- `timeAnalysis`: per-subject time/attempt/accuracy and 30-minute time buckets.
+- `timeQuality`: seconds on correct/incorrect/unattempted by subject and overall.
+- `difficultyAnalysis`: easy/moderate/tough counts and outcomes by subject.
+- `questions[]`: question number, subject, chapter, topic, question type, difficulty, time seconds, status, evaluation, attempt classification, overview, review flag and visit count when explicitly present.
+- `questionJourney[]`: ordered time bucket and question/visit events where the PDF makes them readable.
+- Preserve unknown fields as null; do not infer omitted source values. Keep original extracted JSON and source PDF association for auditability.
+- Extract the PDF in bounded section/page batches if a single model response risks truncating 75 question rows. Validate IDs, ranges, count totals and cross-check subject aggregates locally. Never derive source facts from AI commentary.
+
+### Recurring AI analysis — current implementation boundary
+- Current AI Studio provides manual generation actions and persists generated text in AI report history. The current implementation inspected here does not yet demonstrate a scheduled day-end, weekend, or month-end worker/trigger. Do not tell users that automatic recurring analysis is already active until a scheduler, due-window state, and generation result are implemented and verified.
+- Existing deterministic local analytics should calculate all totals/trends first. AI should interpret the measured data and produce recommendations; AI must not recalculate authoritative totals or treat app-open time as proof of learning.
+- Routing recommendation consistent with the configured two-tier model: Low tier for daily and weekly summaries; High tier for monthly synthesis, repeated-mistake analysis and cross-period strategy. Display actual provider, model and tier used, including fallback.
+- Every generated report should show: report type and covered logical period; trigger (automatic/manual); generated timestamp; provider/model/tier; status (scheduled/running/success/partial/failed/skipped); input coverage and missing data; source-record counts; deterministic facts; AI interpretations with confidence/evidence; recommendations with priority and reason; proposed planner changes as drafts only; error/retry details.
+- Daily report response should cover actual vs planned study, completed/rolled-over/skipped tasks, focus/break/unexpected time, subject split, test/revision activity, blockers and up to three next-day actions.
+- Weekly report should compare this week to the previous week, show consistency and plan adherence, subject balance, backlog/rollover trends, test movement, weak chapters, repeated mistakes and a realistic next-week adjustment proposal.
+- Monthly report should show month-over-month trends, test score/rank/percentile movement, subject/chapter mastery evidence, syllabus/backlog movement, sustainable consistency, recurring bottlenecks and next-month strategy.
+- All reports must separate measured facts, AI interpretation and proposed actions. Task/schedule imports require explicit Approve/Edit/Reject. No automatic mutation of tasks or schedules.
+- Add a Report Run History/Automation Status area so users can see what ran, what data it used, which model responded, whether it succeeded, and what it recommended. A report that did not run or lacked source data must be explicitly marked, never silently omitted.
+
+
+## 2026-12-24 — Scheduled AI intelligence, report archive, offline queue and persistent Coach notes
+
+### Product decisions
+- Daily, weekly and monthly report generation all route through the High capability tier (AiWorkload.WEEKLY_COACH, whose routing type is High). Low tier remains for short interactive AI Coach conversations.
+- The AI Coach page now has a Saved Automation Reports archive with separate Daily, Weekly and Monthly filters. Completed reports and failed run records are stored locally; automation responses are also copied into the shared AI Coach conversation inbox.
+- The scheduler requests a daily report and a separate next-day planning draft at each logical day conclusion; weekly reports run at the end of logical Sunday; monthly reports run at the end of the final logical date of the month.
+- Daily/weekly/monthly reports are separate run types and period keys, so historical runs remain distinguishable.
+- All suggestions remain advisory. Planner changes are never applied automatically.
+
+### Scheduling and logical day boundaries
+- Owner: VigilAiAutomation.kt.
+- VigilSettingsStore.dayConcludeMinute(context) supplies the configured boundary.
+- Daily alarm: every calendar day at the configured boundary. StudyPlanningStore.today(context) supplies the logical date key. This preserves the previous-calendar-day rule for boundaries in 00:00–06:00.
+- Weekly alarm: Sunday at the configured boundary when boundary is after 06:00; Monday at that boundary when the logical Sunday concludes in the 00:00–06:00 window.
+- Monthly alarm: final calendar date at the configured boundary when after 06:00; first calendar date of the next month when the final logical date concludes in the 00:00–06:00 window.
+- Alarms are restored from MainActivity.onCreate/onResume and BootReceiver. Android may defer idle alarms; these are best-effort OS alarms, not a hard real-time guarantee.
+- On each daily trigger, the engine queues both the daily report and next-day planning request. Weekly/monthly triggers queue their respective report types.
+
+### Offline queue, retries and notifications
+- SharedPreferences namespace: vigil_ai_automation.
+- Queue key: queue; each job stores id, period, periodKey, creation time, status, attempt count and error.
+- Duplicate queued/running requests for the same period key are suppressed.
+- Queue statuses used: queued, running, completed, failed.
+- Requests are not attempted without a validated internet connection. Failed/queued work is retried when the app resumes, on boot, or when the connectivity receiver fires.
+- Successful reports are stored in the local archive and copied into AiChatStore; a notification is posted when a report completes.
+- Archive key: history; retained archive is bounded to 200 entries.
+- This implementation uses AlarmManager plus receiver/thread execution and connectivity broadcast retry. It is not WorkManager-backed; force-stop and some OEM background restrictions can delay work until the app is opened again. Do not promise execution while the OS has force-stopped the app.
+
+### Next-day planning prompt context
+- Uses AiContextBuilder.build(context, AiSuiteFeature.PLANNER), which includes planner tasks/status, syllabus and topic progress, exams, weekly availability, backlog rollover history, protected windows, sleep/rest/coaching settings and related study context.
+- Adds compact AI Coach notes and the latest archived report as trend continuity context.
+- Explicitly asks the High-tier model to prioritize exam proximity, full-syllabus tests/mocks, revision and remaining syllabus evidence rather than blindly filling time with backlog theory.
+- Explicitly requests flexible windows, buffers and fallback options.
+- Sleep, rest and coaching windows are constraints. Coaching-time planning remains governed by the existing coachingMayPlanProtectedTime setting; no override is silently enabled.
+- Output is advisory; the existing human approval gate remains mandatory before planner changes.
+
+### Persistent AI Coach notes
+- Stored under vigil_ai_automation/coach_notes, with a maximum of 40,000 characters (roughly 10,000 tokens depending on language/tokenization).
+- AI may return the exact markers:
+  <Ai coach in app notes - update/add - start>
+  followed by new facts and
+  <Ai coach in app notes - update/add - end>.
+- VigilAiAutomation.applyNoteUpdate extracts the block, sends both the complete current notes and new information to the High tier, asks it to return a complete concise replacement, validates the size and replaces the local notes.
+- The full current notes are included in every scheduled report/planning prompt. No server-side memory is assumed.
+- If compaction fails, the original response is retained and the existing notes are not overwritten.
+- Direct Coach replies and automated replies both pass through note-update handling.
+
+### AI Coach archive UI
+- Owner: AtelierUi.kt, AiCoachScreen.
+- Daily, Weekly and Monthly filters show saved report period keys, generated timestamps, status, and report body/error.
+- The existing Automations tab remains available for the manual automation panel and inbox.
+- Archive data is local; complete profile backup integration for the new archive and notes should be verified/added before describing them as included in backups.
+
+### Source file responsibilities added/updated
+| File | Responsibility |
+|---|---|
+| VigilAiAutomation.kt | Logical boundary scheduling, daily/weekly/monthly triggers, daily planning trigger, persistent queue, report archive, online check, high-tier requests, notification delivery, persistent notes and model-managed note compaction. |
+| MainActivity.kt | Initializes schedules and attempts queued work on app creation/resume. |
+| BootReceiver.kt | Restores automation alarms and retries pending work after boot. |
+| AndroidManifest.xml | Registers automation/connectivity receivers and network-state permission. |
+| AtelierUi.kt | Adds period-filtered report history in AI Coach and processes note update blocks from direct Coach responses. |
+| AiChatStore.kt | Shared chronological Coach inbox containing direct and automated messages. |
+| AiSuite.kt | Builds the local study context used by reports and next-day planning. |
+| AiIntegrationShell.kt | Defines High/Low workload routing; WEEKLY_COACH and COMPLEX_REASONING route to High. |
+| VigilSettingsStore.kt | Supplies configured day-conclude minute and provider account settings. |
+| StudyPlanningPlus.kt | Supplies logical study date, rollover records, exams, availability and schedule context. |
+
+### Important verification / known limitations
+- Verify scheduled trigger behavior on a physical device with app process alive, app process killed, reboot, offline-at-trigger, network-restored, and OEM battery optimization enabled.
+- AlarmManager may defer alarms in Doze; force-stopped apps cannot execute until relaunched. Queue retry on app resume is a recovery path.
+- Current scheduler does not yet expose an editable automation enable/disable setting or a dedicated retry-now button.
+- Report archive and notes need explicit complete-profile export/import wiring and schema-version migration review.
+- Current notification uses the existing POST_NOTIFICATIONS permission; verify permission is granted on Android 13+.
+- No live API-key test has been possible in this development pass. Provider response parsing, quota behavior and note-compaction round trips require a configured High-tier key.
+- Build #160 is the first build for this automation implementation; report success/failure must be confirmed from Actions before marking the source as build-verified.
+
+
+## 2026-12-24 — AI Coach experience and Automations control-centre redesign
+
+### Page structure
+- Owner: `AtelierUi.kt`, `AiCoachScreen(activity)` and `AiAutomationPanel(activity)`.
+- The top-level page has two primary tabs: **AI Coach** and **Automations**.
+- AI Coach contains four local sub-sections:
+  - **Chat** — searchable chronological conversation, quick-start prompts, review-before-send flow and local conversation clearing.
+  - **Insights** — automation findings, pending planner drafts and unfinished planner priorities.
+  - **Memory** — view/edit/save/clear the complete local AI Coach notes document and show its character capacity.
+  - **Reports** — filter daily/weekly/monthly automation archives and open/copy individual report details.
+- The landing header summarizes unfinished tasks, pending AI draft approvals, automation findings and Low/High provider readiness.
+- Chat messages are displayed with role/source labels and timestamps. Automation messages are visually distinguished from direct Coach messages.
+- Chat requests include up to the 12 most recent locally saved conversation messages as continuity context. The exact generated prompt is shown for review before network transmission.
+- Confirmed requests use `AiRequestExecutor.generate`; the user's message and response are persisted in `AiChatStore`, generated output is saved in `AiReportHistory`, and explicit note-update blocks are processed through `VigilAiAutomation.applyNoteUpdate`.
+- Clearing the conversation calls `AiChatStore.clear`; it deliberately does not clear persistent notes or automation report history.
+
+### Automations control centre
+- Shows the configured logical day-conclude boundary and the daily, weekly and monthly schedule descriptions.
+- Shows persistent queue counts for queued, running and failed jobs, and archive counts.
+- Lists the queue's period, period key, attempt count, status and error.
+- Retry action calls `VigilAiAutomation.processQueue`; the queue processor itself checks validated connectivity.
+- Manual analysis actions cover daily performance, weekly coaching, monthly strategy, next-day planning and test weakness scan. Each uses the existing prompt builder and opens a review dialog before sending.
+- Completed manual automation results are copied into `AiChatStore` with an `Automation ·` source and into `AiReportHistory`.
+- Provider area shows configured High/Low account labels and local AI request event counts/statuses from `StudyEventLedger`. Token consumption is not measured by the current executor and must not be displayed as measured usage.
+- Automation history supports All, Daily, Weekly, Monthly and Next-day planning filters.
+
+### Existing data and API owners
+| File / API | Responsibility |
+|---|---|
+| `AiChatStore.kt` — `recent`, `add`, `exportJson`, `importJson`, `clear` | Stores up to 200 chronological user/assistant messages locally; imports are validated and merged by message ID. |
+| `VigilAiAutomation.kt` — `notes`, `saveNotes`, `applyNoteUpdate` | Local notes (40,000-character cap), model-assisted complete-note rewrite, and persistent storage. |
+| `VigilAiAutomation.kt` — `queue`, `history`, `enqueue`, `processQueue` | Local scheduled-job queue, report archive, online check, request execution, completion/failure status and notifications. |
+| `AiRequestExecutor.kt` — `generate` | Executes provider requests using workload-based High/Low routing and records request lifecycle events. |
+| `AiProviderRouting` in `AiIntegrationShell.kt` | Routes complex reasoning, planning and coaching to High; routine assistant work to Low. |
+| `AiDraftApproval` | Validates and retains proposed planner changes until explicit approval or rejection. |
+| `AiReportHistory` | Stores up to 30 generated AI outputs locally. |
+| `StudyEventLedger` | Stores local event metadata for AI request starts/successes/failures and other visible mutations. |
+
+### Theme and interaction requirements
+- All new UI uses the existing `AtelierCard`, `AtelierButton`, `AtelierField`, `AtelierStamp`, `MetricCard`, `AtelierNotice`, `AtelierDialog` and `LocalAtelier` palette.
+- Do not introduce fixed colors for surfaces/text; all five themes (Obsidian, Paper, Nordic, Matcha, E-Ink) must remain legible.
+- Keep the top-level AI Coach / Automations navigation visible and compact. Sub-navigation is horizontally scrollable for narrow phones.
+- Keep network requests behind the prompt review/confirmation dialog. No AI suggestion is allowed to mutate planner tasks without the existing approval gate.
+
+### Current limitations to test / future work
+- The chat UI currently includes recent conversation text as prompt context, but does not yet provide per-message editing/deletion, multiple named conversation threads, or a dedicated attachment picker for a test/chapter/report.
+- Automation findings are persisted as text messages. Structured evidence citations and individual accept/edit/dismiss state for non-planner recommendations are not yet represented as separate data objects.
+- Memory management edits the complete notes document and can clear all notes; it does not yet expose individual observation records or per-observation deletion.
+- API usage shows request counts and success/failure events only. Token counts, latency, estimated cost and per-model quota data are not currently collected.
+- The queue retry button requests processing and the UI refreshes when the page is redrawn; a future observer/polling mechanism could provide live queue updates while a job is running.
+- Schedule descriptions are informational; enable/disable controls and editable schedule settings are not part of this page. The configured day boundary remains managed in Settings.
+- Verify notes and automation archive are included in complete-profile export/import before claiming complete backup coverage.
+- Recheck all five themes, small-screen scrolling, empty states, long report content, offline queue recovery and the manual confirmation gate on a physical device.

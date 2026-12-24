@@ -3,6 +3,7 @@
  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
  <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <queries>
   <intent>
@@ -20,5 +21,7 @@
   <activity android:name=".BrowserActivity" android:exported="false" android:supportsPictureInPicture="false" android:resizeableActivity="false"/><activity android:name=".BlockedSiteActivity" android:exported="false" android:supportsPictureInPicture="false" android:resizeableActivity="false"/><activity android:name=".GateActivity" android:exported="false" android:supportsPictureInPicture="false" android:resizeableActivity="false"/><activity android:name=".MainActivity" android:exported="true" android:supportsPictureInPicture="false" android:resizeableActivity="false"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
   <service android:name=".SiteGuardService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/site_guard_config"/></service>
   <receiver android:name=".BootReceiver" android:enabled="true" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter></receiver>
+  <receiver android:name=".VigilAutomationReceiver" android:enabled="true" android:exported="false"/>
+  <receiver android:name=".VigilNetworkReceiver" android:enabled="true" android:exported="false"><intent-filter><action android:name="android.net.conn.CONNECTIVITY_CHANGE"/></intent-filter></receiver>
  </application>
 </manifest>

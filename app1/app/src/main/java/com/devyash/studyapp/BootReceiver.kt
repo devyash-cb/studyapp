@@ -13,6 +13,8 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         UsageTracker.closeAppSession(context)
         UsageTracker.closeSiteSession(context)
+        VigilAiAutomation.scheduleAll(context)
+        VigilAiAutomation.processQueue(context)
         val prefs = context.getSharedPreferences("boot", 0)
         val now = System.currentTimeMillis()
         val last = prefs.getLong("last", 0L)

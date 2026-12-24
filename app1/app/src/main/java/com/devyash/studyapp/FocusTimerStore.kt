@@ -231,7 +231,7 @@ object FocusTimerStore {
             s.extendedShieldLock,reason,score,efficiency,s.phaseLogs,s.sessionAppsUsed,defaultName,"",listOfNotNull(task?.id),s.totalBreakSec,s.totalUnexpectedSec)
         val arr=JSONArray(p(context).getString(SESSIONS,"[]"))
         arr.put(sessionJson(record))
-        val keep=JSONArray();for(i in max(0,arr.length()-119) until arr.length())keep.put(arr.get(i))
+        val keep=JSONArray();for(i in max(0,arr.length()-499) until arr.length())keep.put(arr.get(i))
         p(context).edit().putString(SESSIONS,keep.toString()).apply()
         if(!abandoned&&task!=null){
             val logged=studyMins
@@ -270,6 +270,20 @@ object FocusTimerStore {
         val a=JSONArray(p(context).getString(SESSIONS,"[]"))
         (0 until a.length()).mapNotNull{a.optJSONObject(it)?.let(::parseSession)}.sortedByDescending{it.endedAt}.take(limit)
     }.getOrDefault(emptyList())
+
+    fun importSessions(context:Context, raw:JSONArray):Int {
+        require(raw.length() <= 500) { "A backup may contain at most 500 focus sessions." }
+        val imported = (0 until raw.length()).map { index ->
+            val item = raw.optJSONObject(index) ?: error("Focus session " + (index + 1) + " is invalid.")
+            parseSession(item) ?: error("Focus session " + (index + 1) + " could not be read.")
+        }
+        val merged = (recentSessions(context, 500) + imported).distinctBy { it.id }
+            .sortedBy { it.endedAt }.takeLast(500)
+        val array = JSONArray()
+        merged.forEach { array.put(sessionJson(it)) }
+        p(context).edit().putString(SESSIONS, array.toString()).apply()
+        return imported.size
+    }
     fun updateSessionDetails(context:Context,id:String,name:String,specification:String,subject:String="General",chapter:String="General",topic:String="General"):Boolean {
         val sessions=recentSessions(context,500)
         val target=sessions.firstOrNull{it.id==id} ?: return false
