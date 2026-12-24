@@ -118,6 +118,9 @@ $addition"""
     @Volatile private var queueWorkerRunning=false
     fun processQueue(c:Context){
         if(!online(c)){scheduleQueueStep(c,System.currentTimeMillis()+SPACING_MS);return}
+        val now=System.currentTimeMillis()
+        val gate=prefs(c).getLong("queue_next_allowed_at",0L)
+        if(gate>now){scheduleQueueStep(c,gate);return}
         synchronized(this){if(queueWorkerRunning)return;queueWorkerRunning=true}
         Thread {
             try {
@@ -157,7 +160,10 @@ $addition"""
                 if(pending.isNotEmpty()){
                     val due=pending.filter{it.optLong("nextRunAt",0L)<=now}
                     val next=if(due.isNotEmpty())now+SPACING_MS else pending.map{it.optLong("nextRunAt",now+SPACING_MS)}.minOrNull()?:now+SPACING_MS
+                    prefs(c).edit().putLong("queue_next_allowed_at",next).apply()
                     scheduleQueueStep(c,next)
+                } else {
+                    prefs(c).edit().remove("queue_next_allowed_at").apply()
                 }
             }
         }.start()
