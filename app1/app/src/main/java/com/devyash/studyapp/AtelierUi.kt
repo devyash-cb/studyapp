@@ -6973,7 +6973,7 @@ private fun AiCoachScreen(activity: MainActivity) {
     }
 
     if (existingPlanReminder) AtelierDialog("Today's plan already exists", onDismiss = { existingPlanReminder = false }) {
-        AText("You already have \${existingPlanTasks.size} task(s) scheduled for today. Review the current plan below before asking the Coach to make changes.", size = 10, color = c.muted)
+        AText("You already have ${existingPlanTasks.size} task(s) scheduled for today. Review the current plan below before asking the Coach to make changes.", size = 10, color = c.muted)
         existingPlanTasks.forEach { task ->
             AtelierCard(compact = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
