@@ -6932,7 +6932,11 @@ private fun AiCoachScreen(activity: MainActivity) {
             }
             if (status.isNotBlank()) AtelierNotice("Coach status", status, "Request", "accent") {}
         }
-        else -> AiAutomationPanel(activity)
+        else -> AiAutomationPanel(activity, onOpenCoach = { id ->
+            conversationId = id
+            AiChatStore.selectConversation(activity, id)
+            topTab = "AI Coach"
+        })
     }
 
     if (showPastChats) AtelierDialog("Past conversations", onDismiss = { showPastChats = false }) {
@@ -7003,6 +7007,7 @@ private fun AiCoachScreen(activity: MainActivity) {
                     }
                     AtelierButton("Open", compact = true, onClick = {
                         notebookDraft = VigilAiAutomation.notes(activity, id)
+                        showNotebooks = false
                         editingNotebook = id
                     })
                 }
@@ -7117,7 +7122,7 @@ private fun AiCoachScreen(activity: MainActivity) {
 
 
 @Composable
-private fun AiAutomationPanel(activity: MainActivity) {
+private fun AiAutomationPanel(activity: MainActivity, onOpenCoach: (String) -> Unit) {
     val c = LocalAtelier.current
     var pendingTitle by remember { mutableStateOf("") }
     var pendingPrompt by remember { mutableStateOf("") }
@@ -7128,6 +7133,7 @@ private fun AiAutomationPanel(activity: MainActivity) {
     var configureId by remember { mutableStateOf<String?>(null) }
     var configDraft by remember { mutableStateOf("") }
     var pendingNotebook by remember { mutableStateOf("general_chat") }
+    var selectedRun by remember { mutableStateOf<JSONObject?>(null) }
     val queue = VigilAiAutomation.queue(activity)
     val history = VigilAiAutomation.history(activity, null, 60)
     val events = StudyEventLedger.recent(activity, 500)
@@ -7286,6 +7292,35 @@ private fun AiAutomationPanel(activity: MainActivity) {
                 AtelierStamp(item.optString("status").uppercase(), if (item.optString("status") == "completed") "sage" else "crimson")
             }
             AText(if (item.optString("status") == "completed") item.optString("body").take(360) else item.optString("error"), size = 9, color = c.ink2)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AtelierButton("Run details", compact = true, onClick = { selectedRun = item })
+                if (item.optString("status") == "completed") AtelierButton("Open in Coach", compact = true, accent = true, onClick = {
+                    onOpenCoach("automation:" + item.optString("id"))
+                })
+            }
+        }
+    }
+
+    selectedRun?.let { item ->
+        AtelierDialog("Automation run details", onDismiss = { selectedRun = null }) {
+            AText(item.optString("period").replace('_', ' ').uppercase() + " · " + item.optString("periodKey"), size = 10, color = c.accent, weight = FontWeight.Bold)
+            AText("Status: " + item.optString("status"), size = 9, color = c.ink2)
+            AText("Created: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.optLong("createdAt"))), size = 9, color = c.muted)
+            AText("Model tier: " + item.optString("tier", "High"), size = 9, color = c.muted)
+            AText("Attempts: " + item.optInt("attempts", item.optInt("attemptsInCycle", 0)), size = 9, color = c.muted)
+            if (item.optLong("retryAt", 0L) > 0L) AText("Next retry: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.optLong("retryAt"))), size = 9, color = c.ochre)
+            if (item.optString("error").isNotBlank()) {
+                SectionTitle("TECHNICAL ERROR")
+                PaperSlip(item.optString("error"))
+            } else {
+                SectionTitle("RESULT")
+                PaperSlip(item.optString("body"))
+            }
+            if (item.optString("status") == "completed") AtelierButton("Open result in AI Coach", Modifier.fillMaxWidth(), primary = true, accent = true, onClick = {
+                onOpenCoach("automation:" + item.optString("id"))
+                selectedRun = null
+            })
+            AtelierButton("Close", Modifier.fillMaxWidth(), onClick = { selectedRun = null })
         }
     }
 
