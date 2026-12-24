@@ -151,7 +151,7 @@ $addition"""
                     archive(c,JSONObject().put("id",id).put("period",period).put("periodKey",key).put("createdAt",now)
                         .put("status","failed").put("error",e.message?:e.javaClass.simpleName).put("attemptsInCycle",attempt)
                         .put("retryAt",retryAt).put("tier","High"))
-                    if(exhausted)notify("Automation needs attention",period.replace('_',' ').uppercase()+" failed three times. Vigil will retry in 3 hours.")
+                    if(exhausted)notify(c,"Automation needs attention",period.replace('_',' ').uppercase()+" failed three times. Vigil will retry in 3 hours.")
                 }
             } finally {
                 synchronized(this){queueWorkerRunning=false}
