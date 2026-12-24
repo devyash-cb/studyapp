@@ -34,7 +34,7 @@ object AiRequestExecutor {
         }
     }
 
-    private fun requestGeminiPdf(account: ProviderAccount, prompt: String, pdfBytes: ByteArray): String {
+    private fun requestGeminiPdf(context: Context, account: ProviderAccount, prompt: String, pdfBytes: ByteArray): String {
         require(account.model.isNotBlank() && account.apiKey.isNotBlank()) { "Gemini provider is missing its model or API key." }
         val endpoint = account.endpoint.trim().trimEnd('/')
         require(endpoint.startsWith("https://", true)) { "Provider endpoints must use HTTPS." }
@@ -52,6 +52,7 @@ object AiRequestExecutor {
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
             .put("generationConfig", JSONObject().put("temperature", 0.1).put("maxOutputTokens", 5000))
         val response = post(url, "", payload.toString(), true)
+        AiUsageStore.record(context, account, response.optJSONObject("usageMetadata"), true)
         val candidates = response.optJSONArray("candidates") ?: error("Gemini returned no candidates.")
         val content = candidates.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
             ?: error("Gemini returned no analysis content.")
@@ -70,7 +71,7 @@ object AiRequestExecutor {
         StudyEventLedger.record(context, "ai_request_started", org.json.JSONObject()
             .put("workload", workload.name).put("tier", AiProviderRouting.tierLabel(workload)))
         return try {
-            AiProviderRouting.withProviderFallback(accounts) { account -> request(account, prompt) }
+            AiProviderRouting.withProviderFallback(accounts) { account -> request(context, account, prompt) }
                 .also {
                     StudyEventLedger.record(context, "ai_request_succeeded", org.json.JSONObject()
                         .put("workload", workload.name).put("tier", AiProviderRouting.tierLabel(workload)))
@@ -83,20 +84,20 @@ object AiRequestExecutor {
         }
     }
 
-    private fun request(account: ProviderAccount, prompt: String): String {
+    private fun request(context: Context, account: ProviderAccount, prompt: String): String {
         val endpoint = account.endpoint.trim().trimEnd('/')
         require(endpoint.startsWith("https://", ignoreCase = true)) { "Provider endpoints must use HTTPS." }
         require(account.model.isNotBlank() && account.apiKey.isNotBlank()) {
             "Provider entry is missing its model or API key."
         }
         return if (endpoint.contains("generativelanguage.googleapis.com", ignoreCase = true)) {
-            requestGemini(endpoint, account, prompt)
+            requestGemini(context, endpoint, account, prompt)
         } else {
-            requestOpenAiCompatible(endpoint, account, prompt)
+            requestOpenAiCompatible(context, endpoint, account, prompt)
         }
     }
 
-    private fun requestOpenAiCompatible(endpoint: String, account: ProviderAccount, prompt: String): String {
+    private fun requestOpenAiCompatible(context: Context, endpoint: String, account: ProviderAccount, prompt: String): String {
         val url = if (endpoint.endsWith("/chat/completions", true)) endpoint else "$endpoint/chat/completions"
         val payload = JSONObject()
             .put("model", account.model)
@@ -107,6 +108,7 @@ object AiRequestExecutor {
             .put("temperature", 0.25)
             .put("max_tokens", 2200)
         val response = post(url, account.apiKey, payload.toString(), false)
+        AiUsageStore.record(context, account, response.optJSONObject("usage"), false)
         val choices = response.optJSONArray("choices") ?: error("The provider response did not contain choices.")
         val message = choices.optJSONObject(0)?.optJSONObject("message")
             ?: error("The provider response did not contain a message.")
@@ -121,7 +123,7 @@ object AiRequestExecutor {
         return output.takeIf { it.isNotBlank() } ?: error("The provider returned an empty response.")
     }
 
-    private fun requestGemini(endpoint: String, account: ProviderAccount, prompt: String): String {
+    private fun requestGemini(context: Context, endpoint: String, account: ProviderAccount, prompt: String): String {
         val model = account.model.removePrefix("models/")
         val url = if (endpoint.contains("/models/", true) && endpoint.contains(":generateContent", true)) {
             "$endpoint?key=${URLEncoder.encode(account.apiKey, "UTF-8")}"
@@ -132,6 +134,7 @@ object AiRequestExecutor {
             .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
             .put("generationConfig", JSONObject().put("temperature", 0.25).put("maxOutputTokens", 2200))
         val response = post(url, "", payload.toString(), true)
+        AiUsageStore.record(context, account, response.optJSONObject("usageMetadata"), true)
         val candidates = response.optJSONArray("candidates") ?: error("Gemini returned no candidates.")
         val parts = candidates.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
             ?: error("Gemini returned no text content.")
@@ -165,4 +168,36 @@ object AiRequestExecutor {
             connection.disconnect()
         }
     }
+}
+
+
+data class AiModelUsage(val model: String, val provider: String, val promptTokens: Long?, val outputTokens: Long?, val totalTokens: Long?, val occurredAt: Long)
+
+object AiUsageStore {
+    private const val PREFS = "vigil_ai_usage"
+    private const val KEY = "records"
+    fun record(context: Context, account: ProviderAccount, usage: JSONObject?, gemini: Boolean) {
+        val p = context.getSharedPreferences(PREFS, 0)
+        val array = runCatching { JSONArray(p.getString(KEY, "[]")) }.getOrDefault(JSONArray())
+        val prompt = usage?.let { if (gemini) it.optLong("promptTokenCount", -1L) else it.optLong("prompt_tokens", -1L) } ?: -1L
+        val output = usage?.let { if (gemini) it.optLong("candidatesTokenCount", -1L) else it.optLong("completion_tokens", -1L) } ?: -1L
+        val total = usage?.let { if (gemini) it.optLong("totalTokenCount", -1L) else it.optLong("total_tokens", -1L) } ?: -1L
+        array.put(JSONObject().put("model", account.model).put("provider", account.name)
+            .put("promptTokens", if (prompt >= 0) prompt else JSONObject.NULL)
+            .put("outputTokens", if (output >= 0) output else JSONObject.NULL)
+            .put("totalTokens", if (total >= 0) total else JSONObject.NULL)
+            .put("occurredAt", System.currentTimeMillis()))
+        while (array.length() > 500) array.remove(0)
+        p.edit().putString(KEY, array.toString()).apply()
+    }
+    fun records(context: Context): List<AiModelUsage> = runCatching {
+        val array = JSONArray(context.getSharedPreferences(PREFS, 0).getString(KEY, "[]"))
+        (0 until array.length()).mapNotNull { i ->
+            val o = array.optJSONObject(i) ?: return@mapNotNull null
+            AiModelUsage(o.optString("model"), o.optString("provider"),
+                if (o.isNull("promptTokens")) null else o.optLong("promptTokens"),
+                if (o.isNull("outputTokens")) null else o.optLong("outputTokens"),
+                if (o.isNull("totalTokens")) null else o.optLong("totalTokens"), o.optLong("occurredAt"))
+        }
+    }.getOrDefault(emptyList())
 }
