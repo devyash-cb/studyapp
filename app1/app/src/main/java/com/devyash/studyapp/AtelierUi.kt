@@ -6471,17 +6471,44 @@ private fun ProviderSettingsCard(
                         }.padding(5.dp))
                     }
                 }
-                AText("Provider name", size = 9, color = c.muted, family = Technical)
-                AtelierField(account.name, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(name = value) } }, "Provider name")
-                Spacer(Modifier.height(5.dp))
-                AText("API endpoint", size = 9, color = c.muted, family = Technical)
-                AtelierField(account.endpoint, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(endpoint = value) } }, "https://provider.example/v1")
-                Spacer(Modifier.height(5.dp))
-                AText("Model ID · individual for this provider", size = 9, color = c.muted, family = Technical)
-                AtelierField(account.model, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(model = value) } }, "Enter this provider's model ID")
-                Spacer(Modifier.height(5.dp))
-                AText("API key", size = 9, color = c.muted, family = Technical)
+                val providerChoices = listOf(
+                    "Google Gemini" to ("https://generativelanguage.googleapis.com/v1beta" to listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")),
+                    "Groq" to ("https://api.groq.com/openai/v1" to listOf("openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile", "qwen/qwen3-32b")),
+                    "OpenRouter" to ("https://openrouter.ai/api/v1" to listOf("openrouter/free", "meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free")),
+                    "Cerebras" to ("https://api.cerebras.ai/v1" to listOf("llama3.1-8b", "llama-3.3-70b", "gpt-oss-120b")),
+                    "Custom OpenAI-compatible" to ("https://provider.example/v1" to listOf(account.model.ifBlank { "Enter model ID manually" }))
+                )
+                val selectedProvider = providerChoices.firstOrNull { it.second.first == account.endpoint }
+                    ?.first ?: "Custom OpenAI-compatible"
+                AText("1 · Choose provider", size = 9, color = c.muted, family = Technical)
+                ProviderChoiceField(selectedProvider, providerChoices.map { it.first }) { selected ->
+                    val choice = providerChoices.first { it.first == selected }
+                    val nextModel = choice.second.second.firstOrNull().orEmpty()
+                    accounts = accounts.toMutableList().also {
+                        it[index] = account.copy(name = selected, endpoint = choice.second.first, model = nextModel)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                AText("2 · Choose an offered free-tier model", size = 9, color = c.muted, family = Technical)
+                val modelChoices = providerChoices.first { it.first == selectedProvider }.second.second
+                ProviderChoiceField(account.model.ifBlank { "Select model" }, modelChoices + "Custom model ID") { selected ->
+                    accounts = accounts.toMutableList().also {
+                        it[index] = account.copy(model = if (selected == "Custom model ID") "" else selected)
+                    }
+                }
+                if (account.model.isBlank() || account.model !in modelChoices) {
+                    Spacer(Modifier.height(5.dp))
+                    AtelierField(account.model, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(model = value) } }, "Enter custom model ID")
+                }
+                Spacer(Modifier.height(6.dp))
+                AText("3 · Enter API key", size = 9, color = c.muted, family = Technical)
                 AtelierSecretField(account.apiKey, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(apiKey = value) } }, "Paste this provider's API key")
+                if (selectedProvider != "Custom OpenAI-compatible") {
+                    AText("Free-tier availability and quotas can change; confirm the model is enabled for your key.", size = 9, color = c.ochre)
+                }
+                Spacer(Modifier.height(5.dp))
+                AText("API endpoint · advanced", size = 8, color = c.muted, family = Technical)
+                AtelierField(account.endpoint, { value -> accounts = accounts.toMutableList().also { it[index] = account.copy(endpoint = value) } }, "HTTPS API endpoint")
             }
         }
         Spacer(Modifier.height(9.dp))
@@ -6501,6 +6528,41 @@ private fun ProviderSettingsCard(
                 activity.showNotice("Saved $active configured provider(s) for ${if (type == 1) "High" else "Low"} tier. API keys are encrypted on this device.")
             }
         })
+    }
+}
+
+@Composable
+private fun ProviderChoiceField(value: String, options: List<String>, onSelected: (String) -> Unit) {
+    val c = LocalAtelier.current
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
+                .background(c.surface2).border(1.dp, c.border, RoundedCornerShape(11.dp))
+                .clickable { expanded = true }.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AText(value, Modifier.weight(1f), size = 12, color = c.ink)
+            AText("▾", size = 14, color = c.accent)
+        }
+        if (expanded) Popup(
+            alignment = Alignment.TopStart,
+            onDismissRequest = { expanded = false },
+            properties = PopupProperties(focusable = true)
+        ) {
+            Column(
+                Modifier.widthIn(min = 220.dp, max = 320.dp).heightIn(max = 300.dp)
+                    .background(c.elevated, RoundedCornerShape(12.dp))
+                    .border(1.dp, c.borderStrong, RoundedCornerShape(12.dp))
+                    .verticalScroll(rememberScrollState()).padding(5.dp)
+            ) {
+                options.forEach { option ->
+                    AText(option, Modifier.fillMaxWidth().clickable {
+                        onSelected(option); expanded = false
+                    }.padding(horizontal = 10.dp, vertical = 11.dp), size = 12, color = c.ink)
+                }
+            }
+        }
     }
 }
 
