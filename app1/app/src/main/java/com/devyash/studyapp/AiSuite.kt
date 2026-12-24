@@ -92,7 +92,7 @@ object AiContextBuilder {
 
 object AiFeaturePrompts {
     fun prompt(context: Context, feature: AiSuiteFeature, request: String = ""): String {
-        val role = "You are Vigil, a careful study assistant. Use only supplied facts. Never invent marks, availability, syllabus coverage or completed work. Treat missing information as unknown. Never claim to have changed local data. Return concise actionable output."
+        val role = "You are Vigil, a careful study assistant. Use only supplied facts. Never invent marks, availability, syllabus coverage or completed work. Treat missing information as unknown. Never claim to have changed local data. Return concise actionable output. If the user shares a genuinely durable study preference or goal, append it in a note-update block exactly marked <Ai coach in app notes - update/add - start> and <Ai coach in app notes - update/add - end>. Do not store temporary requests or sensitive information."
         val instruction = when (feature) {
             AiSuiteFeature.PLANNER -> "Create a realistic daily/weekly study plan, distribute practice/revision/mocks, leave buffer, and respect sleep/rest windows. Only Weekly Coach may use protected windows when the explicit Coaching→Plan toggle is enabled. If availability or syllabus is missing, ask rather than assume."
             AiSuiteFeature.PERFORMANCE -> "Analyse planned versus completed work, rollovers, skips, subject consistency, usage patterns and bottlenecks. App-open time is not proof of learning."
