@@ -6767,6 +6767,7 @@ private fun AiCoachScreen(activity: MainActivity) {
     val lowAccounts = VigilSettingsStore.providerAccounts(activity, 2).filter { it.apiKey.isNotBlank() }
     val highAccounts = VigilSettingsStore.providerAccounts(activity, 1).filter { it.apiKey.isNotBlank() }
     val requestEvents = StudyEventLedger.recent(activity, 500).filter { it.type == "ai_request_started" }
+    val usageRecords = AiUsageStore.records(activity)
     val todayStart = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
@@ -6954,23 +6955,29 @@ private fun AiCoachScreen(activity: MainActivity) {
     }
 
     if (showModelUsage) AtelierDialog("Model usage", onDismiss = { showModelUsage = false }) {
-        AText("Live request counts from this device. API token totals and provider quota limits are not currently available in the stored responses.", size = 9, color = c.muted)
+        AText("Token totals are captured when a provider returns usage metadata. Providers do not expose a consistent total quota/allowance through this app's current API connections.", size = 9, color = c.muted)
         SectionTitle("HIGH-CAPABILITY MODELS", highAccounts.size.toString() + " configured")
         if (highAccounts.isEmpty()) EmptyCard("No High-tier model", "Add a High-tier provider account in Settings.")
         highAccounts.forEach { account ->
+            val modelUsage = usageRecords.filter { it.model == account.model && it.occurredAt >= todayStart }
+            val knownTokens = modelUsage.mapNotNull { it.totalTokens }.sum()
             AtelierCard(compact = true) {
                 AText(account.name.ifBlank { account.model }, size = 11, color = c.ink, weight = FontWeight.SemiBold)
                 AText(account.model, size = 9, color = c.muted)
-                AText("Token usage: not reported · Allowance: provider-managed", size = 8, color = c.ochre)
+                AText(if (modelUsage.any { it.totalTokens != null }) knownTokens.toString() + " tokens captured today" else "Token usage not returned by provider", size = 8, color = c.accent)
+                AText(modelUsage.size.toString() + " recorded calls · Allowance provider-managed", size = 8, color = c.muted)
             }
         }
         SectionTitle("LOW-COST MODELS", lowAccounts.size.toString() + " configured")
         if (lowAccounts.isEmpty()) EmptyCard("No Low-tier model", "Add a Low-tier provider account in Settings.")
         lowAccounts.forEach { account ->
+            val modelUsage = usageRecords.filter { it.model == account.model && it.occurredAt >= todayStart }
+            val knownTokens = modelUsage.mapNotNull { it.totalTokens }.sum()
             AtelierCard(compact = true) {
                 AText(account.name.ifBlank { account.model }, size = 11, color = c.ink, weight = FontWeight.SemiBold)
                 AText(account.model, size = 9, color = c.muted)
-                AText("Token usage: not reported · Allowance: provider-managed", size = 8, color = c.ochre)
+                AText(if (modelUsage.any { it.totalTokens != null }) knownTokens.toString() + " tokens captured today" else "Token usage not returned by provider", size = 8, color = c.accent)
+                AText(modelUsage.size.toString() + " recorded calls · Allowance provider-managed", size = 8, color = c.muted)
             }
         }
         MetricCard("Requests today", requestsToday.toString(), "Started provider calls", c.accent, Modifier.fillMaxWidth())
