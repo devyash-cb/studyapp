@@ -7118,6 +7118,9 @@ private fun AiAutomationPanel(activity: MainActivity) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var period by remember { mutableStateOf("all") }
+    var configureId by remember { mutableStateOf<String?>(null) }
+    var configDraft by remember { mutableStateOf("") }
+    var pendingNotebook by remember { mutableStateOf("general_chat") }
     val queue = VigilAiAutomation.queue(activity)
     val history = VigilAiAutomation.history(activity, null, 60)
     val events = StudyEventLedger.recent(activity, 500)
@@ -7149,19 +7152,27 @@ private fun AiAutomationPanel(activity: MainActivity) {
         }
     }
 
-    SectionTitle("SCHEDULED INTELLIGENCE", "Local alarms follow the configured logical day boundary.")
+    SectionTitle("AUTOMATIONS", "Four scheduled workflows. Configure the guidance used by each run.")
     listOf(
-        Triple("Daily analysis + next-day plan", "Every day at " + boundaryText, "daily"),
-        Triple("Weekly coaching", "Logical Sunday end · " + boundaryText, "weekly"),
-        Triple("Monthly strategy", "Logical month-end · " + boundaryText, "monthly")
+        Triple("Daily analysis", "daily", "Daily logical boundary · " + boundaryText),
+        Triple("Next-day planning", "next_day_plan", "Prepared with the daily cycle · " + boundaryText),
+        Triple("Weekly coach", "weekly", "Logical Sunday end · " + boundaryText),
+        Triple("Monthly strategy", "monthly", "Logical month-end · " + boundaryText)
     ).forEach { item ->
         AtelierCard(compact = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     AText(item.first, size = 12, color = c.ink, weight = FontWeight.SemiBold)
-                    AText(item.second, size = 9, color = c.muted)
+                    AText(item.third, size = 9, color = c.muted)
+                    AText(if (VigilAiAutomation.automationConfig(activity, item.second).isBlank()) "Using default instructions" else "Custom instructions saved", size = 8, color = c.sage)
                 }
-                AtelierStamp("HIGH TIER", "accent")
+                Column(horizontalAlignment = Alignment.End) {
+                    AtelierStamp("HIGH TIER", "accent")
+                    AtelierButton("Configure", compact = true, onClick = {
+                        configureId = item.second
+                        configDraft = VigilAiAutomation.automationConfig(activity, item.second)
+                    })
+                }
             }
         }
     }
@@ -7184,6 +7195,13 @@ private fun AiAutomationPanel(activity: MainActivity) {
                 AtelierButton("Prepare", compact = true, onClick = {
                     pendingTitle = option.first
                     pendingWorkload = option.third
+                    pendingNotebook = when (option.first) {
+                        "Daily performance" -> "daily"
+                        "Weekly coaching" -> "weekly"
+                        "Monthly strategy" -> "monthly"
+                        "Next-day planning" -> "next_day_plan"
+                        else -> "general_chat"
+                    }
                     val instruction = when (option.first) {
                         "Daily performance" -> "Review today's timer study, tasks, breaks, unexpected interruptions and subject allocation. Separate evidence from recommendations."
                         "Weekly coaching" -> "Review the last seven logical days, compare with the previous week, and recommend evidence-based adjustments."
@@ -7264,6 +7282,32 @@ private fun AiAutomationPanel(activity: MainActivity) {
         }
     }
 
+    configureId?.let { id ->
+        val label = when (id) {
+            "daily" -> "Daily analysis"
+            "next_day_plan" -> "Next-day planning"
+            "weekly" -> "Weekly coach"
+            else -> "Monthly strategy"
+        }
+        AtelierDialog("Configure " + label, onDismiss = { configureId = null }) {
+            AText("Add instructions that will be included in this automation's reviewed prompt. Scheduling still follows the logical day boundary configured in Settings.", size = 9, color = c.muted)
+            AtelierField(configDraft, { configDraft = it.take(2000) }, "Additional instructions…", singleLine = false)
+            AtelierButton("Save configuration", Modifier.fillMaxWidth(), primary = true, accent = true, onClick = {
+                VigilAiAutomation.saveAutomationConfig(activity, id, configDraft)
+                configureId = null
+                activity.showNotice("Automation instructions saved.")
+                activity.refreshUi()
+            })
+            AtelierButton("Reset to defaults", Modifier.fillMaxWidth(), onClick = {
+                configDraft = ""
+                VigilAiAutomation.saveAutomationConfig(activity, id, "")
+                configureId = null
+                activity.showNotice("Default instructions restored.")
+                activity.refreshUi()
+            })
+        }
+    }
+
     if (status.isNotBlank()) AtelierNotice("Automation status", status, "Queue", "accent") {}
     if (pendingPrompt.isNotBlank()) AtelierDialog("Review automation request", onDismiss = { pendingPrompt = ""; pendingTitle = "" }) {
         AText("This exact request and local study context are sent to the High-tier model only after confirmation.", size = 10, color = c.muted)
@@ -7279,8 +7323,9 @@ private fun AiAutomationPanel(activity: MainActivity) {
                 activity.runOnUiThread {
                     busy = false
                     result.onSuccess { raw ->
-                        val body = runCatching { VigilAiAutomation.applyNoteUpdate(activity, raw) }.getOrDefault(raw)
-                        AiChatStore.add(activity, "assistant", body, "Automation · " + runTitle)
+                        val body = runCatching { VigilAiAutomation.applyNoteUpdate(activity, raw, pendingNotebook) }.getOrDefault(raw)
+                        val autoConversation = "automation:manual:" + System.currentTimeMillis()
+                        AiChatStore.add(activity, "assistant", body, "Automation · " + runTitle, autoConversation)
                         AiReportHistory.save(activity, "Automation · " + runTitle, body)
                         status = "Completed. Findings were saved to the AI Coach inbox."
                         StudyEventLedger.record(activity, "ai_automation_completed", JSONObject().put("title", runTitle))
