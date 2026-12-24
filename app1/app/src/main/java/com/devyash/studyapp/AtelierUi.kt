@@ -6675,10 +6675,10 @@ private fun ThemeOption(name: String, key: String, selected: Boolean, modifier: 
 
 @Composable
 private fun AiCoachScreen(activity: MainActivity) {
-    val c=LocalAtelier.current
-    val refreshRevision = LocalAtelierRevision.current
+    val c = LocalAtelier.current
+    val revision = LocalAtelierRevision.current
     var topTab by remember { mutableStateOf("AI Coach") }
-    var tab by remember { mutableStateOf("Coach") }
+    var section by remember { mutableStateOf("Chat") }
     var request by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
     var response by remember { mutableStateOf("") }
@@ -6687,9 +6687,21 @@ private fun AiCoachScreen(activity: MainActivity) {
     var workload by remember { mutableStateOf<AiWorkload?>(null) }
     var busy by remember { mutableStateOf(false) }
     var reportPeriod by remember { mutableStateOf("daily") }
-    val tasks=PlannerStore.all(activity).filter { it.status!="completed" }
-    val drafts=AiDraftApproval.pending(activity)
-    val reports=AiReportHistory.recent(activity,5)
+    var search by remember { mutableStateOf("") }
+    var showClear by remember { mutableStateOf(false) }
+    var selectedReport by remember { mutableStateOf<JSONObject?>(null) }
+    var notesDraft by remember(revision) { mutableStateOf(VigilAiAutomation.notes(activity)) }
+
+    val allMessages = AiChatStore.recent(activity, 200)
+    val visibleMessages = allMessages.filter { search.isBlank() || it.body.contains(search, true) || it.source.contains(search, true) }
+    val automationMessages = allMessages.filter { it.source.startsWith("Automation") }
+    val tasks = PlannerStore.all(activity).filter { it.status != "completed" }
+    val drafts = AiDraftApproval.pending(activity)
+    val queue = VigilAiAutomation.queue(activity)
+    val archived = VigilAiAutomation.history(activity, reportPeriod, 30)
+    val lowReady = AiProviderRouting.configured(activity, AiWorkload.SHORT_TASK)
+    val highReady = AiProviderRouting.configured(activity, AiWorkload.WEEKLY_COACH)
+
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         AtelierButton("AI Coach", Modifier.weight(1f), accent = topTab == "AI Coach", onClick = { topTab = "AI Coach" })
         AtelierButton("Automations", Modifier.weight(1f), accent = topTab == "Automations", onClick = { topTab = "Automations" })
@@ -6698,235 +6710,407 @@ private fun AiCoachScreen(activity: MainActivity) {
         AiAutomationPanel(activity)
         return
     }
-    val chatMessages = AiChatStore.recent(activity, 40)
-    SectionTitle("SAVED AUTOMATION REPORTS", "Daily, weekly and monthly reports are archived on this device and remain available in AI Coach.")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("daily" to "Daily", "weekly" to "Weekly", "monthly" to "Monthly").forEach { (key, label) ->
-            AtelierButton(label, modifier = Modifier.weight(1f), compact = true, accent = reportPeriod == key, onClick = { reportPeriod = key })
-        }
-    }
-    val archivedReports = VigilAiAutomation.history(activity, reportPeriod, 30)
-    if (archivedReports.isEmpty()) {
-        EmptyCard("No " + reportPeriod + " reports yet", "Reports will appear here after the scheduled automation runs. Offline requests remain queued.")
-    } else archivedReports.forEach { item ->
-        AtelierCard(compact = true) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AText(reportPeriod.uppercase() + " · " + item.optString("periodKey"), size = 9, color = c.accent, weight = FontWeight.Bold)
-                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.optLong("createdAt"))), size = 8, color = c.muted)
-                }
-                AtelierStamp(item.optString("status", "saved").uppercase(), if (item.optString("status") == "completed") "sage" else "ochre")
-            }
-            if (item.optString("status") == "completed") AText(item.optString("body").take(5000), size = 10, color = c.ink2)
-            else AText(item.optString("error", "Waiting for connection or retry."), size = 9, color = c.ochre)
-        }
-    }
-    fun prepare(t:String,w:AiWorkload,p:String) { title=t;workload=w;prompt=p }
-    fun send() {
-        val w=workload ?: return
-        val exact=prompt
-        if (request.isNotBlank()) AiChatStore.add(activity, "user", request.trim(), "Coach")
-        busy=true;status="Sending reviewed request…";response="";prompt=""
-        Thread {
-            val result=runCatching { AiRequestExecutor.generate(activity,w,exact) }
-            activity.runOnUiThread {
-                busy=false
-                result.onSuccess { rawBody ->
-                    val body=runCatching { VigilAiAutomation.applyNoteUpdate(activity,rawBody) }.getOrDefault(rawBody)
-                    response=body
-                    AiChatStore.add(activity, "assistant", body, "Coach")
-                    AiReportHistory.save(activity,title,body)
-                    if(body.trim().startsWith("{") && body.contains("\"tasks\"")) {
-                        runCatching { AiOutputValidator.parseTaskDraft(body,activity,true,false) }
-                            .onSuccess { AiDraftApproval.save(activity,it);status="Validated task draft ready for approval." }
-                            .onFailure { status="Draft validation failed: "+(it.message ?: "Invalid output") }
-                    } else status="Response saved locally. Review before acting."
-                    activity.refreshUi()
-                }.onFailure { status=it.message ?: "Request failed." }
-            }
-        }.start()
-    }
-    SectionTitle("VIGIL INTELLIGENCE","A study workspace with a human approval gate.")
-    if (chatMessages.isNotEmpty()) {
-        SectionTitle("CONVERSATION", "Direct replies and automation findings appear in this shared inbox.")
-        chatMessages.takeLast(12).forEach { message ->
-            AtelierCard(compact = true) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AText(if (message.role == "user") "YOU" else message.source.uppercase(), size = 8,
-                        color = if (message.role == "user") c.accent else c.sage, family = Technical, weight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f))
-                    AText(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.createdAt)), size = 8, color = c.muted)
-                }
-                AText(message.body.take(1400), size = 10, color = c.ink2)
-            }
-        }
-    }
+
     AtelierCard {
-        AtelierStamp("AI COACH · REVIEW FIRST","accent")
-        AText("Your study, in context.",size=23,color=c.ink,family=Editorial,weight=FontWeight.SemiBold)
-        AText("Ask questions, plan the next session, analyse progress or review a test. AI suggestions never edit your planner automatically.",size=10,color=c.muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AtelierStamp("VIGIL ACADEMIC INTELLIGENCE", "accent")
+                AText("Your study, understood.", size = 23, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+                AText("Ask, analyse, review and improve — with your records as evidence.", size = 10, color = c.muted)
+            }
+            Box(Modifier.size(42.dp).background(c.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
+                AText("V", size = 20, color = c.accent, weight = FontWeight.Bold)
+            }
+        }
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            listOf("Coach","Planner","Analyse","Test").forEach { item ->
-                AtelierButton(item,modifier=Modifier.weight(1f),compact=true,accent=tab==item,onClick={tab=item})
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MetricCard("Open tasks", tasks.size.toString(), "Planner backlog", c.accent, Modifier.weight(1f))
+            MetricCard("Approvals", drafts.size.toString(), "Awaiting review", c.ochre, Modifier.weight(1f))
+            MetricCard("Findings", automationMessages.size.toString(), "Automation inbox", c.sage, Modifier.weight(1f))
         }
-        Spacer(Modifier.height(9.dp))
-        AtelierField(request,{request=it},"What do you want help with?",singleLine=false)
-        Spacer(Modifier.height(8.dp))
-        val feature=when(tab) {
-            "Planner" -> AiSuiteFeature.PLANNER
-            "Analyse" -> AiSuiteFeature.PERFORMANCE
-            "Test" -> AiSuiteFeature.TEST_ANALYST
-            else -> AiSuiteFeature.ASSISTANT
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AtelierStamp(if (lowReady) "LOW · READY" else "LOW · NOT SET", if (lowReady) "sage" else "ochre")
+            AtelierStamp(if (highReady) "HIGH · READY" else "HIGH · NOT SET", if (highReady) "sage" else "ochre")
         }
-        val kind=when(tab) {
-            "Planner" -> AiWorkload.PLANNING
-            "Analyse","Test" -> AiWorkload.COMPLEX_REASONING
-            else -> AiWorkload.SHORT_TASK
-        }
-        AtelierButton(if(busy)"Working…" else "Prepare "+tab+" request",modifier=Modifier.fillMaxWidth(),primary=true,enabled=!busy,onClick={
-            prepare("AI "+tab,kind,AiFeaturePrompts.prompt(activity,feature,request))
-        })
     }
-    SectionTitle("ACTIVE TASK QUEUE",tasks.size.toString()+" unfinished planner tasks")
-    AtelierCard(compact=true) {
-        if(tasks.isEmpty()) AText("No unfinished tasks. Your queue is clear.",size=10,color=c.muted)
-        tasks.take(7).forEach { task ->
-            Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AText(task.title,size=10,color=c.ink,weight=FontWeight.SemiBold)
-                    AText(listOf(task.subject,task.chapter,task.plannedDate).filter{it.isNotBlank()}.joinToString(" · "),size=8,color=c.muted)
+
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Chat", "Insights", "Memory", "Reports").forEach { item ->
+            AtelierButton(item, compact = true, accent = section == item, onClick = { section = item })
+        }
+    }
+
+    when (section) {
+        "Chat" -> {
+            SectionTitle("COACH CONVERSATION", "Direct replies and automation findings share your local inbox.")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AtelierField(search, { search = it }, "Search conversation", Modifier.weight(1f))
+                AtelierButton("Clear", compact = true, onClick = { showClear = true })
+            }
+            if (visibleMessages.isEmpty()) EmptyCard("Start a conversation", "Ask about a chapter, test, study pattern or tomorrow's priorities.")
+            else visibleMessages.takeLast(30).forEach { message ->
+                val isUser = message.role == "user"
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AtelierStamp(if (isUser) "YOU" else message.source.uppercase(),
+                            if (isUser) "accent" else if (message.source.startsWith("Automation")) "sage" else "neutral")
+                        Spacer(Modifier.weight(1f))
+                        AText(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(message.createdAt)), size = 8, color = c.muted)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    AText(message.body, size = 10, color = c.ink2)
                 }
-                AtelierStamp(task.plannedMinutes.toString()+"m")
             }
-        }
-    }
-    if(drafts.isNotEmpty()) {
-        SectionTitle("APPROVAL QUEUE","AI suggestions remain drafts until you approve them.")
-        AtelierCard(compact=true) {
-            AText(drafts.size.toString()+" proposed tasks",size=15,color=c.ink,weight=FontWeight.SemiBold)
-            drafts.take(8).forEach { AText("• "+it.title+" · "+it.plannedDate.ifBlank{"Unscheduled"}+" · "+it.plannedMinutes+"m",size=9,color=c.ink2) }
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                AtelierButton("Approve & add",modifier=Modifier.weight(1f),accent=true,onClick={
-                    runCatching{AiDraftApproval.approve(activity)}.onSuccess{activity.showNotice("Approved "+it+" tasks.");activity.refreshUi()}
-                        .onFailure{activity.showNotice(it.message ?: "Could not approve draft.")}
+            AtelierCard {
+                AtelierStamp("QUICK START", "accent")
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Review my weak chapters", "Plan my next day", "Analyse my latest test").forEach { chip ->
+                        AtelierButton(chip, compact = true, onClick = { request = chip })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                AtelierField(request, { request = it }, "Message your AI Coach…", singleLine = false)
+                Spacer(Modifier.height(8.dp))
+                val feature = when {
+                    request.contains("test", true) -> AiSuiteFeature.TEST_ANALYST
+                    request.contains("plan", true) -> AiSuiteFeature.PLANNER
+                    request.contains("chapter", true) || request.contains("weak", true) -> AiSuiteFeature.PERFORMANCE
+                    else -> AiSuiteFeature.ASSISTANT
+                }
+                val kind = when (feature) {
+                    AiSuiteFeature.PLANNER -> AiWorkload.PLANNING
+                    AiSuiteFeature.TEST_ANALYST, AiSuiteFeature.PERFORMANCE -> AiWorkload.COMPLEX_REASONING
+                    else -> AiWorkload.SHORT_TASK
+                }
+                AtelierButton("Review request", Modifier.fillMaxWidth(), primary = true, enabled = !busy && request.isNotBlank(), onClick = {
+                    title = "Coach conversation"
+                    workload = kind
+                    prompt = AiFeaturePrompts.prompt(activity, feature, request.trim())
                 })
-                AtelierButton("Discard",modifier=Modifier.weight(1f),onClick={AiDraftApproval.discard(activity);activity.refreshUi()})
             }
         }
-    }
-    if(status.isNotBlank()) {
-        AtelierCard(compact=true) {
-            AText(status,size=10,color=if(response.isBlank())c.ochre else c.sage)
-            if(response.isNotBlank()) {
-                AText(title,size=14,color=c.ink,weight=FontWeight.SemiBold)
-                PaperSlip(response)
-                AtelierButton("Copy response",modifier=Modifier.fillMaxWidth(),compact=true,onClick={activity.copyText(title,response)})
-            }
-        }
-    }
-    if(prompt.isNotBlank()) AtelierDialog("Review before sending",onDismiss={prompt="";workload=null}) {
-        AText("This exact prompt and its local context will be sent only after confirmation.",size=10,color=c.muted)
-        PaperSlip(prompt)
-        AtelierButton("Confirm & send",modifier=Modifier.fillMaxWidth(),primary=true,accent=true,onClick={send()})
-        AtelierButton("Cancel",modifier=Modifier.fillMaxWidth(),onClick={prompt="";workload=null})
-    }
-    SectionTitle("COACH TOOLS","Reusable reviews based on saved planner and usage data.")
-    val tools=listOf(
-        Triple("Weekly review",AiWorkload.WEEKLY_COACH,AiIntegrationShell.weeklyCoachPrompt(PlannerStore.all(activity),UsageTracker.aiReadySummaryWeek(activity))),
-        Triple("Revision priorities",AiWorkload.REVISION_PRIORITIES,AiIntegrationShell.revisionPrioritiesPrompt(PlannerStore.all(activity))),
-        Triple("Follow-up practice",AiWorkload.FOLLOW_UP_PRACTICE,AiIntegrationShell.followUpPracticePrompt(PlannerStore.all(activity)))
-    )
-    tools.forEach { item ->
-        AtelierCard(compact=true) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                AText(item.first,modifier=Modifier.weight(1f),size=12,color=c.ink,weight=FontWeight.SemiBold)
-                AtelierButton("Prepare",compact=true,onClick={prepare(item.first,item.second,item.third)})
-            }
-        }
-    }
-    SectionTitle("RECENT REPORTS","Generated outputs saved on this device.")
-    if(reports.isEmpty()) EmptyCard("No coach reports yet","Generated reviews will appear here.")
-    reports.forEach { report ->
-        AtelierCard(compact=true) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AText(report.title,size=12,color=c.ink,weight=FontWeight.SemiBold)
-                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(report.createdAt)),size=8,color=c.muted)
+        "Insights" -> {
+            SectionTitle("SUGGESTIONS & EVIDENCE", "Automation findings are distinguished from ordinary chat.")
+            if (automationMessages.isEmpty()) EmptyCard("No automation findings yet", "Daily, weekly and monthly findings appear here after a run completes.")
+            else automationMessages.takeLast(20).reversed().forEach { message ->
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AText(message.source.uppercase(), size = 9, color = c.sage, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        AText(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(message.createdAt)), size = 8, color = c.muted)
+                    }
+                    AText(message.body, size = 10, color = c.ink2)
+                    AText("Review the evidence before using this recommendation.", size = 9, color = c.muted)
                 }
-                AtelierButton("Copy",compact=true,onClick={activity.copyText(report.title,report.body)})
             }
-            AText(report.body.take(420),size=9,color=c.ink2)
+            SectionTitle("PLANNER APPROVAL GATE", drafts.size.toString() + " pending task drafts")
+            if (drafts.isEmpty()) EmptyCard("Nothing awaiting approval", "AI-generated planner changes remain drafts until you approve them.")
+            else AtelierCard(compact = true) {
+                drafts.take(8).forEach { draft ->
+                    AText(draft.title, size = 11, color = c.ink, weight = FontWeight.SemiBold)
+                    AText(draft.plannedDate.ifBlank { "Unscheduled" } + " · " + draft.plannedMinutes + " min", size = 9, color = c.muted)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AtelierButton("Approve & add", Modifier.weight(1f), accent = true, onClick = {
+                        runCatching { AiDraftApproval.approve(activity) }
+                            .onSuccess { activity.showNotice("Approved " + it + " tasks."); activity.refreshUi() }
+                            .onFailure { activity.showNotice(it.message ?: "Approval failed.") }
+                    })
+                    AtelierButton("Reject drafts", Modifier.weight(1f), onClick = { AiDraftApproval.discard(activity); activity.refreshUi() })
+                }
+            }
+            SectionTitle("CURRENT PRIORITIES", tasks.size.toString() + " unfinished tasks")
+            tasks.take(8).forEach { task ->
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(task.title, size = 11, color = c.ink, weight = FontWeight.SemiBold)
+                            AText(listOf(task.subject, task.chapter, task.plannedDate).filter { it.isNotBlank() }.joinToString(" · "), size = 8, color = c.muted)
+                        }
+                        AtelierStamp(task.plannedMinutes.toString() + "m")
+                    }
+                }
+            }
+        }
+        "Memory" -> {
+            SectionTitle("PERSISTENT COACH NOTES", "Stored locally and included in future automation context.")
+            AtelierCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        AText("Local memory", size = 15, color = c.ink, weight = FontWeight.SemiBold)
+                        AText(notesDraft.length.toString() + " / 40,000 characters", size = 9, color = c.muted)
+                    }
+                    AtelierStamp("ON DEVICE", "sage")
+                }
+                Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2)) {
+                    Box(Modifier.fillMaxWidth((notesDraft.length / 40000f).coerceIn(0f, 1f)).height(7.dp).clip(RoundedCornerShape(8.dp)).background(c.accent))
+                }
+                Spacer(Modifier.height(10.dp))
+                AtelierField(notesDraft, { notesDraft = it.take(40000) }, "Coach notes…", singleLine = false)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AtelierButton("Save notes", Modifier.weight(1f), primary = true, onClick = {
+                        VigilAiAutomation.saveNotes(activity, notesDraft)
+                        activity.showNotice("Coach notes saved locally.")
+                    })
+                    AtelierButton("Clear all", Modifier.weight(1f), onClick = {
+                        notesDraft = ""
+                        VigilAiAutomation.saveNotes(activity, "")
+                        activity.showNotice("Coach notes cleared.")
+                    })
+                }
+            }
+            AtelierNotice("How memory works", "The model has no assumed server-side memory. New observations are merged with these notes and rewritten as a complete compact document before saving.", "Local storage", "accent") {}
+        }
+        "Reports" -> {
+            SectionTitle("AUTOMATION REPORT ARCHIVE", "Saved runs are grouped by their logical reporting period.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("daily" to "Daily", "weekly" to "Weekly", "monthly" to "Monthly").forEach { (key, label) ->
+                    AtelierButton(label, Modifier.weight(1f), compact = true, accent = reportPeriod == key, onClick = { reportPeriod = key })
+                }
+            }
+            if (archived.isEmpty()) EmptyCard("No " + reportPeriod + " reports yet", "Completed and failed automation runs are retained here.")
+            else archived.forEach { item ->
+                AtelierCard(compact = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AText(reportPeriod.uppercase() + " · " + item.optString("periodKey"), size = 9, color = c.accent, weight = FontWeight.Bold)
+                            AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.optLong("createdAt"))), size = 8, color = c.muted)
+                        }
+                        AtelierStamp(item.optString("status", "saved").uppercase(), if (item.optString("status") == "completed") "sage" else "ochre")
+                    }
+                    AText(if (item.optString("status") == "completed") item.optString("body").take(420) else item.optString("error", "Waiting for retry."), size = 9, color = c.ink2)
+                    AtelierButton("Open report", compact = true, onClick = { selectedReport = item })
+                }
+            }
         }
     }
-    AtelierNotice("Explicit AI requests","No background AI requests. Every network request requires reviewing the exact prompt and confirming send.","Privacy","ochre") {
-        activity.showNotice("AI runs only after you review and confirm a request.")
+
+    if (prompt.isNotBlank()) AtelierDialog("Review before sending", onDismiss = { prompt = ""; workload = null }) {
+        AText("This exact prompt and its local study context are sent only after confirmation.", size = 10, color = c.muted)
+        PaperSlip(prompt)
+        AtelierButton(if (busy) "Sending…" else "Confirm & send", Modifier.fillMaxWidth(), primary = true, accent = true, enabled = !busy, onClick = {
+            val selectedWorkload = workload ?: return@AtelierButton
+            val exact = prompt
+            val userText = request.trim()
+            if (userText.isNotBlank()) AiChatStore.add(activity, "user", userText, "Coach")
+            busy = true
+            prompt = ""
+            Thread {
+                val result = runCatching { AiRequestExecutor.generate(activity, selectedWorkload, exact) }
+                activity.runOnUiThread {
+                    busy = false
+                    result.onSuccess { raw ->
+                        val body = runCatching { VigilAiAutomation.applyNoteUpdate(activity, raw) }.getOrDefault(raw)
+                        AiChatStore.add(activity, "assistant", body, "Coach")
+                        AiReportHistory.save(activity, title, body)
+                        response = body
+                        request = ""
+                        status = "Response saved locally. Review recommendations before acting."
+                        activity.refreshUi()
+                    }.onFailure { status = it.message ?: "Request failed." }
+                }
+            }.start()
+        })
+        AtelierButton("Cancel", Modifier.fillMaxWidth(), onClick = { prompt = ""; workload = null })
+    }
+    if (status.isNotBlank()) AtelierNotice("Coach status", status, "Request", if (response.isBlank()) "ochre" else "sage") {}
+    if (showClear) AtelierDialog("Clear conversation", onDismiss = { showClear = false }) {
+        AText("This deletes the saved conversation on this device. Persistent Coach notes and report archives are kept.", size = 10, color = c.muted)
+        AtelierButton("Clear conversation", Modifier.fillMaxWidth(), primary = true, onClick = {
+            AiChatStore.clear(activity); showClear = false; search = ""; activity.refreshUi()
+        })
+        AtelierButton("Cancel", Modifier.fillMaxWidth(), onClick = { showClear = false })
+    }
+    selectedReport?.let { item ->
+        AtelierDialog("Automation report", onDismiss = { selectedReport = null }) {
+            AText(item.optString("period").uppercase() + " · " + item.optString("periodKey"), size = 9, color = c.accent, weight = FontWeight.Bold)
+            PaperSlip(item.optString("body").ifBlank { item.optString("error") })
+            AtelierButton("Copy report", Modifier.fillMaxWidth(), onClick = { activity.copyText("Vigil report", item.optString("body")) })
+            AtelierButton("Close", Modifier.fillMaxWidth(), onClick = { selectedReport = null })
+        }
     }
 }
-
-
 
 @Composable
 private fun AiAutomationPanel(activity: MainActivity) {
     val c = LocalAtelier.current
     var pendingTitle by remember { mutableStateOf("") }
     var pendingPrompt by remember { mutableStateOf("") }
+    var pendingWorkload by remember { mutableStateOf(AiWorkload.WEEKLY_COACH) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    val messages = AiChatStore.recent(activity, 80).filter { it.source.startsWith("Automation") }
-    SectionTitle("AUTOMATIONS", "Higher-tier analysis jobs. Review each data request before running it.")
-    AtelierNotice("Human approval stays in control",
-        "Automations run only when you tap Run. Each run sends the reviewed study context to your High-tier provider; nothing is silently uploaded or applied.",
-        "Manual trigger", "ochre") {}
+    var period by remember { mutableStateOf("all") }
+    val queue = VigilAiAutomation.queue(activity)
+    val history = VigilAiAutomation.history(activity, null, 60)
+    val events = StudyEventLedger.recent(activity, 500)
+    val queued = queue.count { it.optString("status") == "queued" }
+    val running = queue.count { it.optString("status") == "running" }
+    val failed = queue.count { it.optString("status") == "failed" }
+    val highAccounts = VigilSettingsStore.providerAccounts(activity, 1)
+    val lowAccounts = VigilSettingsStore.providerAccounts(activity, 2)
+    val boundary = VigilSettingsStore.dayConcludeMinute(activity)
+    val boundaryText = "%02d:%02d".format(boundary / 60, boundary % 60)
+
+    SectionTitle("AUTOMATION CONTROL CENTRE", "Scheduled intelligence, manual runs, queue health and provider usage.")
+    AtelierCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("Logical day boundary", size = 14, color = c.ink, weight = FontWeight.SemiBold)
+                AText("Daily, weekly and monthly windows follow Settings.", size = 9, color = c.muted)
+            }
+            AtelierStamp(boundaryText, "accent")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MetricCard("Queued", queued.toString(), "Waiting for network", c.ochre, Modifier.weight(1f))
+            MetricCard("Running", running.toString(), "In progress", c.accent, Modifier.weight(1f))
+            MetricCard("Failed", failed.toString(), "Needs retry", c.crimson, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MetricCard("Archived", history.size.toString(), "Saved runs", c.sage, Modifier.weight(1f))
+            MetricCard("Messages", AiChatStore.recent(activity, 200).count { it.source.startsWith("Automation") }.toString(), "Coach findings", c.sage, Modifier.weight(1f))
+        }
+    }
+
+    SectionTitle("SCHEDULED INTELLIGENCE", "Local alarms follow the configured logical day boundary.")
+    listOf(
+        Triple("Daily analysis + next-day plan", "Every day at " + boundaryText, "daily"),
+        Triple("Weekly coaching", "Logical Sunday end · " + boundaryText, "weekly"),
+        Triple("Monthly strategy", "Logical month-end · " + boundaryText, "monthly")
+    ).forEach { item ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(item.first, size = 12, color = c.ink, weight = FontWeight.SemiBold)
+                    AText(item.second, size = 9, color = c.muted)
+                }
+                AtelierStamp("HIGH TIER", "accent")
+            }
+        }
+    }
+
+    SectionTitle("RUN AN ANALYSIS NOW", "Manual requests are reviewed before sending.")
     val options = listOf(
-        Triple("Daily performance pulse", AiSuiteFeature.PERFORMANCE, "Review today's recorded focus sessions, task completion and usage. Identify one useful improvement. Separate evidence from hypotheses."),
-        Triple("Weekly coach review", AiSuiteFeature.WEEKLY_COACH, "Review the last seven days. Compare planned versus completed work, focus time, test trends, syllabus progress and backlog. Suggest a realistic next week."),
-        Triple("Test weakness scan", AiSuiteFeature.TEST_ANALYST, "Review all recorded test results and chapter metrics. Identify evidence-backed weaknesses and suggest follow-up practice. Do not infer missing scores.")
+        Triple("Daily performance", AiSuiteFeature.PERFORMANCE, AiWorkload.WEEKLY_COACH),
+        Triple("Weekly coaching", AiSuiteFeature.WEEKLY_COACH, AiWorkload.WEEKLY_COACH),
+        Triple("Monthly strategy", AiSuiteFeature.PERFORMANCE, AiWorkload.WEEKLY_COACH),
+        Triple("Next-day planning", AiSuiteFeature.PLANNER, AiWorkload.PLANNING),
+        Triple("Test weakness scan", AiSuiteFeature.TEST_ANALYST, AiWorkload.COMPLEX_REASONING)
     )
     options.forEach { option ->
         AtelierCard(compact = true) {
-            AText(option.first, size = 13, color = c.ink, weight = FontWeight.SemiBold)
-            AText("Uses High-tier AI · " + option.second.name.replace('_', ' ').lowercase(), size = 9, color = c.muted)
-            AtelierButton("Review & prepare", modifier = Modifier.fillMaxWidth(), compact = true, onClick = {
-                pendingTitle = option.first
-                pendingPrompt = AiFeaturePrompts.prompt(activity, option.second, option.third)
-            })
-        }
-    }
-    if (status.isNotBlank()) AtelierCard(compact = true) { AText(status, size = 10, color = c.muted) }
-    if (pendingPrompt.isNotBlank()) AtelierDialog("Review automation", onDismiss = { pendingPrompt = ""; pendingTitle = "" }) {
-        AText("The following context and instruction will be sent to your High-tier provider only after confirmation.", size = 10, color = c.muted)
-        PaperSlip(pendingPrompt.take(7000))
-        AtelierButton(if (busy) "Running…" else "Confirm & run", modifier = Modifier.fillMaxWidth(), primary = true,
-            enabled = !busy, onClick = {
-                val title = pendingTitle
-                val exact = pendingPrompt
-                busy = true
-                pendingPrompt = ""
-                Thread {
-                    val result = runCatching { AiRequestExecutor.generate(activity, AiWorkload.WEEKLY_COACH, exact) }
-                    activity.runOnUiThread {
-                        busy = false
-                        result.onSuccess { body ->
-                            AiChatStore.add(activity, "assistant", body, "Automation · " + title)
-                            AiReportHistory.save(activity, "Automation · " + title, body)
-                            status = "Automation completed. Its findings were added to the AI Coach conversation."
-                            StudyEventLedger.record(activity, "ai_automation_completed", JSONObject().put("title", title))
-                            activity.refreshUi()
-                        }.onFailure { error -> status = error.message ?: "Automation failed." }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(option.first, size = 12, color = c.ink, weight = FontWeight.SemiBold)
+                    AText("High capability · " + option.second.name.replace('_', ' ').lowercase(), size = 9, color = c.muted)
+                }
+                AtelierButton("Prepare", compact = true, onClick = {
+                    pendingTitle = option.first
+                    pendingWorkload = option.third
+                    val instruction = when (option.first) {
+                        "Daily performance" -> "Review today's timer study, tasks, breaks, unexpected interruptions and subject allocation. Separate evidence from recommendations."
+                        "Weekly coaching" -> "Review the last seven logical days, compare with the previous week, and recommend evidence-based adjustments."
+                        "Monthly strategy" -> "Review monthly trends, test movement, syllabus and backlog progress, and exam proximity. Propose next-month priorities."
+                        "Next-day planning" -> "Create a flexible next-day plan using rolled-over tasks, backlog, syllabus, exams, sleep, rest, coaching windows and the coaching planning toggle. Draft only."
+                        else -> "Analyse saved test records and chapter/topic evidence. Identify weaknesses without inferring missing marks or counts."
                     }
-                }.start()
-            })
-        AtelierButton("Cancel", modifier = Modifier.fillMaxWidth(), onClick = { pendingPrompt = ""; pendingTitle = "" })
-    }
-    SectionTitle("AUTOMATION INBOX", messages.size.toString() + " saved findings")
-    if (messages.isEmpty()) EmptyCard("No automation messages yet", "Run an automation above. Its reviewed result will appear here and in AI Coach.")
-    else messages.takeLast(20).reversed().forEach { message ->
-        AtelierCard(compact = true) {
-            AText(message.source, size = 9, color = c.sage, weight = FontWeight.Bold)
-            AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(message.createdAt)), size = 8, color = c.muted)
-            AText(message.body.take(1600), size = 10, color = c.ink2)
+                    pendingPrompt = AiFeaturePrompts.prompt(activity, option.second, instruction) + "\n\nRUN TYPE: " + option.first
+                })
+            }
         }
+    }
+
+    SectionTitle("REQUEST QUEUE", queue.size.toString() + " retained jobs")
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        AtelierButton("Retry queued / failed", Modifier.weight(1f), accent = true, enabled = queued + failed > 0, onClick = {
+            VigilAiAutomation.processQueue(activity)
+            status = "Queue processing requested. Refresh to inspect updated statuses."
+        })
+        AtelierButton("Refresh", Modifier.weight(1f), onClick = { activity.refreshUi() })
+    }
+    if (queue.isEmpty()) EmptyCard("Queue is empty", "Scheduled requests appear here when their logical boundary is reached.")
+    else queue.takeLast(30).reversed().forEach { job ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(job.optString("period").replace('_', ' ').uppercase(), size = 9, color = c.accent, weight = FontWeight.Bold)
+                    AText(job.optString("periodKey") + " · " + job.optInt("attempts") + " attempts", size = 9, color = c.muted)
+                }
+                AtelierStamp(job.optString("status").uppercase(), when (job.optString("status")) {
+                    "completed" -> "sage"; "failed" -> "crimson"; else -> "ochre"
+                })
+            }
+            if (job.optString("error").isNotBlank()) AText(job.optString("error"), size = 9, color = c.crimson)
+        }
+    }
+
+    SectionTitle("PROVIDER & API USAGE", "Local request counts; token usage is not currently measured.")
+    AtelierCard(compact = true) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MetricCard("High accounts", highAccounts.count { it.apiKey.isNotBlank() }.toString(), "Configured", c.accent, Modifier.weight(1f))
+            MetricCard("Low accounts", lowAccounts.count { it.apiKey.isNotBlank() }.toString(), "Configured", c.sage, Modifier.weight(1f))
+            MetricCard("Requests today", events.count { it.type == "ai_request_started" && it.occurredAt >= Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }.timeInMillis }.toString(), "Started calls", c.ochre, Modifier.weight(1f))
+        }
+        AText("High: " + highAccounts.filter { it.apiKey.isNotBlank() }.joinToString { it.name.ifBlank { it.model } }.ifBlank { "Not configured" }, size = 9, color = c.muted)
+        AText("Low: " + lowAccounts.filter { it.apiKey.isNotBlank() }.joinToString { it.name.ifBlank { it.model } }.ifBlank { "Not configured" }, size = 9, color = c.muted)
+        events.filter { it.type.startsWith("ai_request_") }.take(12).forEach { event ->
+            val payload = runCatching { JSONObject(event.payload) }.getOrDefault(JSONObject())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AText(event.type.removePrefix("ai_request_").uppercase(), size = 8,
+                    color = if (event.type.endsWith("failed")) c.crimson else c.sage, modifier = Modifier.weight(1f))
+                AText(payload.optString("workload") + " · " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(event.occurredAt)), size = 8, color = c.muted)
+            }
+        }
+    }
+
+    SectionTitle("AUTOMATION HISTORY", history.size.toString() + " archived runs")
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("all", "daily", "weekly", "monthly", "next_day_plan").forEach { key ->
+            AtelierButton(if (key == "all") "All" else key.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                compact = true, accent = period == key, onClick = { period = key })
+        }
+    }
+    val filtered = history.filter { period == "all" || it.optString("period") == period }
+    if (filtered.isEmpty()) EmptyCard("No matching runs", "Completed and failed runs remain in the local archive.")
+    else filtered.take(30).forEach { item ->
+        AtelierCard(compact = true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    AText(item.optString("period").replace('_', ' ').uppercase() + " · " + item.optString("periodKey"), size = 9, color = c.accent, weight = FontWeight.Bold)
+                    AText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.optLong("createdAt"))), size = 8, color = c.muted)
+                }
+                AtelierStamp(item.optString("status").uppercase(), if (item.optString("status") == "completed") "sage" else "crimson")
+            }
+            AText(if (item.optString("status") == "completed") item.optString("body").take(360) else item.optString("error"), size = 9, color = c.ink2)
+        }
+    }
+
+    if (status.isNotBlank()) AtelierNotice("Automation status", status, "Queue", "accent") {}
+    if (pendingPrompt.isNotBlank()) AtelierDialog("Review automation request", onDismiss = { pendingPrompt = ""; pendingTitle = "" }) {
+        AText("This exact request and local study context are sent to the High-tier model only after confirmation.", size = 10, color = c.muted)
+        PaperSlip(pendingPrompt.take(7000))
+        AtelierButton(if (busy) "Running…" else "Confirm & run", Modifier.fillMaxWidth(), primary = true, accent = true, enabled = !busy, onClick = {
+            val exact = pendingPrompt
+            val runTitle = pendingTitle
+            val runWorkload = pendingWorkload
+            busy = true
+            pendingPrompt = ""
+            Thread {
+                val result = runCatching { AiRequestExecutor.generate(activity, runWorkload, exact) }
+                activity.runOnUiThread {
+                    busy = false
+                    result.onSuccess { raw ->
+                        val body = runCatching { VigilAiAutomation.applyNoteUpdate(activity, raw) }.getOrDefault(raw)
+                        AiChatStore.add(activity, "assistant", body, "Automation · " + runTitle)
+                        AiReportHistory.save(activity, "Automation · " + runTitle, body)
+                        status = "Completed. Findings were saved to the AI Coach inbox."
+                        StudyEventLedger.record(activity, "ai_automation_completed", JSONObject().put("title", runTitle))
+                        activity.refreshUi()
+                    }.onFailure { status = it.message ?: "Automation failed." }
+                }
+            }.start()
+        })
+        AtelierButton("Cancel", Modifier.fillMaxWidth(), onClick = { pendingPrompt = ""; pendingTitle = "" })
     }
 }
