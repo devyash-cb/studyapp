@@ -7074,6 +7074,10 @@ private fun AiCoachScreen(activity: MainActivity) {
             }
         }
         AText("Vigil will send your original message exactly as written. The Coach can interpret your requested additions, removals or adjustments.", size = 9, color = c.ink2)
+        AtelierButton("Review changes", Modifier.fillMaxWidth(), onClick = {
+            existingPlanReminder = false
+            activity.navigateTo("Planner")
+        })
         AtelierButton("I know what I'm doing", Modifier.fillMaxWidth(), primary = true, accent = true, onClick = {
             val exactUserRequest = existingPlanRequest
             val selectedFeature = existingPlanFeature
