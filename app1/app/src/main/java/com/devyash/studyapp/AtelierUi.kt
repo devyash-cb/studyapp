@@ -7157,7 +7157,7 @@ private fun AiCoachRichContent(body: String) {
                     AText("•", size = 10, color = c.accent)
                     AText(line.drop(2), size = 10, color = c.ink2)
                 }
-                line.matches(Regex("^\\\\d+[.)]\\\\s+.*")) -> AText(line, size = 10, color = c.ink2)
+                line.matches(Regex("^\\d+[.)]\\s+.*")) -> AText(line, size = 10, color = c.ink2)
                 else -> AText(line, size = 10, color = c.ink2)
             }
         }
