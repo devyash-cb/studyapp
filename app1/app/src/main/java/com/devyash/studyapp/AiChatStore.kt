@@ -62,7 +62,7 @@ object AiChatStore {
                 ?: items.lastOrNull()?.source.orEmpty()
             AiConversation(
                 id = id,
-                title = firstUser.replace("\\n", " ").trim().take(52).ifBlank {
+                title = firstUser.replace("\n", " ").replace("\r", " ").trim().take(52).ifBlank {
                     source.removePrefix("Automation · ").ifBlank { "Study conversation" }
                 },
                 updatedAt = items.maxOfOrNull { it.createdAt } ?: 0L,
