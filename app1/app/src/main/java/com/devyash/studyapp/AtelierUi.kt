@@ -6857,10 +6857,15 @@ private fun AiCoachScreen(activity: MainActivity) {
                             AText(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(message.createdAt)), size = 8, color = c.muted)
                         }
                         Spacer(Modifier.height(7.dp))
-                        AText(message.body, size = 10, color = c.ink2)
-                        if (!isUser && (message.body.contains("plan", true) || message.body.contains("task", true) || message.source.startsWith("Automation"))) {
+                        AiCoachRichContent(message.body)
+                        if (!isUser) {
                             Spacer(Modifier.height(7.dp))
-                            AtelierButton("View planned tasks", compact = true, onClick = { showTasks = true })
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AtelierButton("Copy response", compact = true, onClick = { activity.copyText("Vigil AI Coach", message.body) })
+                                if (message.body.contains("plan", true) || message.body.contains("task", true) || message.source.startsWith("Automation")) {
+                                    AtelierButton("View planned tasks", compact = true, onClick = { showTasks = true })
+                                }
+                            }
                         }
                     }
                 }
@@ -7100,7 +7105,12 @@ private fun AiCoachScreen(activity: MainActivity) {
                 activity.runOnUiThread {
                     busy = false
                     result.onSuccess { raw ->
-                        val body = runCatching { VigilAiAutomation.applyNoteUpdate(activity, raw, "general_chat") }.getOrDefault(raw)
+                        val updated = runCatching { VigilAiAutomation.applyNoteUpdate(activity, raw, "general_chat") }.getOrDefault(raw)
+                        val parsedDraft = runCatching { AiOutputValidator.parseTaskDraft(updated, activity) }.getOrNull()
+                        val body = if (parsedDraft != null) {
+                            AiDraftApproval.save(activity, parsedDraft)
+                            "I prepared " + parsedDraft.size + " planner task draft(s). Review the proposed tasks below and approve them before they are added to your planner."
+                        } else updated
                         AiChatStore.add(activity, "assistant", body, "Coach", targetConversation)
                         AiReportHistory.save(activity, title, body)
                         request = ""
@@ -7120,6 +7130,39 @@ private fun AiCoachScreen(activity: MainActivity) {
     if (topTab == "AI Coach" && status.isNotBlank()) AtelierNotice("Coach status", status, "Request", "accent") {}
 }
 
+
+@Composable
+private fun AiCoachRichContent(body: String) {
+    val c = LocalAtelier.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        body.lines().forEach { rawLine ->
+            val line = rawLine.trim()
+            when {
+                line.isBlank() -> Spacer(Modifier.height(3.dp))
+                line.startsWith("|") && line.count { it == '|' } >= 2 -> {
+                    val cells = line.trim('|').split("|").map { it.trim() }
+                    val separator = cells.all { cell -> cell.isNotBlank() && cell.all { it == '-' || it == ':' } }
+                    if (!separator) AtelierCard(compact = true) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            cells.forEach { cell ->
+                                Box(Modifier.weight(1f)) {
+                                    AText(cell, size = 8, color = c.ink2, weight = FontWeight.Medium)
+                                }
+                            }
+                        }
+                    }
+                }
+                line.startsWith("#") -> AText(line.trimStart('#', ' '), size = 12, color = c.ink, weight = FontWeight.SemiBold)
+                line.startsWith("- ") || line.startsWith("• ") -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AText("•", size = 10, color = c.accent)
+                    AText(line.drop(2), size = 10, color = c.ink2)
+                }
+                line.matches(Regex("^\\\\d+[.)]\\\\s+.*")) -> AText(line, size = 10, color = c.ink2)
+                else -> AText(line, size = 10, color = c.ink2)
+            }
+        }
+    }
+}
 
 @Composable
 private fun AiAutomationPanel(activity: MainActivity, onOpenCoach: (String) -> Unit) {
