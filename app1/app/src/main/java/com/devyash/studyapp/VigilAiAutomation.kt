@@ -98,20 +98,66 @@ $addition"""
         scheduleAll(c);processQueue(c)
     }
     private fun online(c:Context):Boolean{val cm=c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager;val n=cm.activeNetwork?:return false;val cap=cm.getNetworkCapabilities(n)?:return false;return cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}
+    const val QUEUE_ACTION="com.devyash.vigil.AI_QUEUE_STEP"
+    private const val SPACING_MS=10L*60L*1000L
+    private const val RETRY_CYCLE_MS=3L*60L*60L*1000L
+    @Synchronized private fun scheduleQueueStep(c:Context,at:Long){
+        val am=c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent=Intent(c,VigilAutomationReceiver::class.java).setAction(QUEUE_ACTION)
+        val pending=PendingIntent.getBroadcast(c,7001,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        if(Build.VERSION.SDK_INT>=23)am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pending) else am.set(AlarmManager.RTC_WAKEUP,at,pending)
+    }
+    @Synchronized private fun updateJob(c:Context,id:String,mutate:(JSONObject)->Unit){
+        val a=read(c,QUEUE)
+        for(i in 0 until a.length()){val o=a.optJSONObject(i)?:continue;if(o.optString("id")==id)mutate(o)}
+        write(c,QUEUE,a)
+    }
+    @Synchronized private fun updateStatus(c:Context,id:String,status:String,error:String="",nextRunAt:Long=0L){
+        updateJob(c,id){o->o.put("status",status).put("error",error).put("nextRunAt",nextRunAt)}
+    }
+    @Volatile private var queueWorkerRunning=false
     fun processQueue(c:Context){
-        if(!online(c))return
+        if(!online(c)){scheduleQueueStep(c,System.currentTimeMillis()+SPACING_MS);return}
+        synchronized(this){if(queueWorkerRunning)return;queueWorkerRunning=true}
         Thread {
-            queue(c).filter{it.optString("status") in listOf("queued","failed")}.take(4).forEach{job->
-                val id=job.optString("id");val period=job.optString("period");val key=job.optString("periodKey");update(c,id,"running")
+            try {
+                val now=System.currentTimeMillis()
+                val due=queue(c).filter{it.optString("status") in listOf("queued","failed") && it.optLong("nextRunAt",0L)<=now}
+                    .minByOrNull{it.optLong("createdAt",0L)}
+                if(due==null){
+                    val next=queue(c).filter{it.optString("status") in listOf("queued","failed")}
+                        .map{it.optLong("nextRunAt",0L)}.filter{it>0L}.minOrNull()
+                    if(next!=null)scheduleQueueStep(c,next)
+                    return@Thread
+                }
+                val id=due.optString("id");val period=due.optString("period");val key=due.optString("periodKey")
+                val attempt=due.optInt("attempts",0)+1
+                updateJob(c,id){it.put("status","running").put("attempts",attempt).put("lastAttemptAt",now)}
                 val result=runCatching{runJob(c,period,key)}
                 result.onSuccess{rawBody->
                     val body=runCatching{applyNoteUpdate(c,rawBody)}.getOrDefault(rawBody)
-                    update(c,id,"completed");archive(c,JSONObject().put("id",id).put("period",period).put("periodKey",key).put("createdAt",System.currentTimeMillis()).put("status","completed").put("body",body).put("tier","High"))
+                    updateStatus(c,id,"completed")
+                    archive(c,JSONObject().put("id",id).put("period",period).put("periodKey",key).put("createdAt",now).put("status","completed").put("body",body).put("tier","High").put("attempts",attempt))
                     AiChatStore.add(c,"assistant",body,"Automation · "+period.replace('_',' ').uppercase())
                     notify(c,period.replace('_',' ').uppercase()+" ready","Your Vigil AI analysis is ready in AI Coach.")
                 }.onFailure{e->
-                    update(c,id,"failed",e.message?:e.javaClass.simpleName)
-                    archive(c,JSONObject().put("id",id).put("period",period).put("periodKey",key).put("createdAt",System.currentTimeMillis()).put("status","failed").put("error",e.message?:e.javaClass.simpleName).put("tier","High"))
+                    val exhausted=attempt>=3
+                    val retryAt=now+(if(exhausted)RETRY_CYCLE_MS else SPACING_MS)
+                    updateJob(c,id){o->o.put("status","failed").put("error",e.message?:e.javaClass.simpleName)
+                        .put("attempts",if(exhausted)0 else attempt).put("nextRunAt",retryAt)}
+                    archive(c,JSONObject().put("id",id).put("period",period).put("periodKey",key).put("createdAt",now)
+                        .put("status","failed").put("error",e.message?:e.javaClass.simpleName).put("attemptsInCycle",attempt)
+                        .put("retryAt",retryAt).put("tier","High"))
+                    if(exhausted)notify("Automation needs attention",period.replace('_',' ').uppercase()+" failed three times. Vigil will retry in 3 hours.")
+                }
+            } finally {
+                synchronized(this){queueWorkerRunning=false}
+                val now=System.currentTimeMillis()
+                val pending=queue(c).filter{it.optString("status") in listOf("queued","failed")}
+                if(pending.isNotEmpty()){
+                    val due=pending.filter{it.optLong("nextRunAt",0L)<=now}
+                    val next=if(due.isNotEmpty())now+SPACING_MS else pending.map{it.optLong("nextRunAt",now+SPACING_MS)}.minOrNull()?:now+SPACING_MS
+                    scheduleQueueStep(c,next)
                 }
             }
         }.start()
@@ -139,5 +185,5 @@ $addition"""
         nm.notify((System.currentTimeMillis()%Int.MAX_VALUE).toInt(),b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(msg).build())
     }
 }
-class VigilAutomationReceiver:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){val kind=i.action?.substringAfterLast('_')?.lowercase()?:return;if(kind=="boot_completed"){VigilAiAutomation.scheduleAll(c);VigilAiAutomation.processQueue(c)}else VigilAiAutomation.trigger(c,kind)}}
+class VigilAutomationReceiver:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){if(i.action==VigilAiAutomation.QUEUE_ACTION){VigilAiAutomation.processQueue(c);return};val kind=i.action?.substringAfterLast('_')?.lowercase()?:return;if(kind=="boot_completed"){VigilAiAutomation.scheduleAll(c);VigilAiAutomation.processQueue(c)}else VigilAiAutomation.trigger(c,kind)}}
 class VigilNetworkReceiver:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){VigilAiAutomation.processQueue(c)}}
