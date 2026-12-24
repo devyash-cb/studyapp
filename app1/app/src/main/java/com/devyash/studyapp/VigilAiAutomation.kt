@@ -20,15 +20,41 @@ object VigilAiAutomation {
     private const val QUEUE="queue"
     private const val HISTORY="history"
     private const val NOTES="coach_notes"
-    private const val MAX_NOTES=40000 // approximately 10k tokens of compact text
+    private const val NOTEBOOKS="coach_notebooks"
+    private const val CHAT_NOTE_LIMIT=70000
+    private const val AUTOMATION_NOTE_LIMIT=40000
     private fun prefs(c:Context)=c.getSharedPreferences(PREFS,0)
     private fun read(c:Context,k:String)=runCatching{JSONArray(prefs(c).getString(k,"[]"))}.getOrDefault(JSONArray())
     private fun write(c:Context,k:String,a:JSONArray){prefs(c).edit().putString(k,a.toString()).apply()}
-    fun notes(c:Context)=prefs(c).getString(NOTES,"").orEmpty().take(MAX_NOTES)
-    fun saveNotes(c:Context,value:String){prefs(c).edit().putString(NOTES,value.take(MAX_NOTES)).apply()}
-    /** Apply the model's explicit note-update block by asking High-tier AI to rewrite the complete bounded notes. */
-    fun applyNoteUpdate(c:Context,response:String):String {
-        val start="<Ai coach in app notes - update/add - start>"
+    private val validNotebookIds=listOf("daily","next_day_plan","weekly","monthly","general_chat")
+    private fun limitFor(id:String)=if(id=="general_chat") CHAT_NOTE_LIMIT else AUTOMATION_NOTE_LIMIT
+    private fun readNotebooks(c:Context):JSONObject {
+        val p=prefs(c)
+        val stored=p.getString(NOTEBOOKS,null)
+        if(stored!=null)return runCatching{JSONObject(stored)}.getOrDefault(JSONObject())
+        val migrated=p.getString(NOTES,"").orEmpty().take(CHAT_NOTE_LIMIT)
+        val initial=JSONObject().put("general_chat",migrated)
+        p.edit().putString(NOTEBOOKS,initial.toString()).apply()
+        return initial
+    }
+    fun notes(c:Context)=notes(c,"general_chat")
+    fun notes(c:Context,notebookId:String)=readNotebooks(c).optString(notebookId).take(limitFor(notebookId))
+    fun saveNotes(c:Context,value:String)=saveNotes(c,"general_chat",value)
+    fun saveNotes(c:Context,notebookId:String,value:String) {
+        require(notebookId in validNotebookIds){"Unknown AI Coach notebook."}
+        val all=readNotebooks(c).put(notebookId,value.take(limitFor(notebookId)))
+        prefs(c).edit().putString(NOTEBOOKS,all.toString()).putString(NOTES,all.optString("general_chat")).apply()
+    }
+    fun notebookIds()=validNotebookIds
+    fun notebookLimit(notebookId:String)=limitFor(notebookId)
+    fun saveAutomationConfig(c:Context,id:String,value:String) {
+        require(id in listOf("daily","next_day_plan","weekly","monthly"))
+        prefs(c).edit().putString("automation_config_"+id,value.take(2000)).apply()
+    }
+    fun automationConfig(c:Context,id:String)=prefs(c).getString("automation_config_"+id,"").orEmpty()
+    /** Apply the model explicit note-update block by asking High-tier AI to rewrite one bounded notebook. */
+    fun applyNoteUpdate(c:Context,response:String,notebookId:String="general_chat"):String {
+                val start="<Ai coach in app notes - update/add - start>"
         val end="<Ai coach in app notes - update/add - end>"
         val a=response.indexOf(start);val b=if(a>=0)response.indexOf(end,a+start.length) else -1
         if(a<0||b<a)return response
