@@ -91,7 +91,8 @@ object AiContextBuilder {
 }
 
 object AiFeaturePrompts {
-    fun prompt(context: Context, feature: AiSuiteFeature, request: String = ""): String {
+    fun prompt(context: Context, feature: AiSuiteFeature, request: String = "",
+        includeStudyContext: Boolean = true, notebookIds: List<String> = listOf("general_chat")): String {
         val role = "You are Vigil, a careful study assistant. Use only supplied facts. Never invent marks, availability, syllabus coverage or completed work. Treat missing information as unknown. Never claim to have changed local data. Return concise actionable output. If the user shares a genuinely durable study preference or goal, append it in a note-update block exactly marked <Ai coach in app notes - update/add - start> and <Ai coach in app notes - update/add - end>. Do not store temporary requests or sensitive information."
         val instruction = when (feature) {
             AiSuiteFeature.PLANNER -> "Create a realistic daily/weekly study plan, distribute practice/revision/mocks, leave buffer, and respect sleep/rest windows. Only Weekly Coach may use protected windows when the explicit Coaching→Plan toggle is enabled. If availability or syllabus is missing, ask rather than assume."
@@ -102,15 +103,27 @@ object AiFeaturePrompts {
             AiSuiteFeature.WEEKLY_COACH -> "Review the last seven days and suggest realistic next-week changes without punitive language."
         }
         val contract = "If proposing tasks, return ONLY raw JSON: {\"version\":1,\"tasks\":[{\"title\":\"...\",\"subject\":\"...\",\"chapter\":\"...\",\"category\":\"question_practice\",\"plannedDate\":\"YYYY-MM-DD\",\"plannedStartMinute\":540,\"plannedMinutes\":45,\"priority\":2,\"status\":\"pending\",\"notes\":\"\"}]}. No markdown fences. Tasks are drafts requiring user approval. When asked to update syllabus position, return a separate raw JSON object using schema vigil.syllabus-progress.v1 with chapters:[{subject,chapter,status}] and topics:[{subject,chapter,topic,progress:{lecture,notes,practice,chapter_test,revision,mastery}}]. Each progress value must be not_started, done or backlog. Never infer completion; unknown items remain not_started. This is a proposed update requiring preview and approval in Vigil."
-        val syllabus = runCatching { context.assets.open("jee-syllabus.md").bufferedReader().use { it.readText() } }.getOrDefault("")
-        return "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nLOCAL AI COACH NOTES:\n${VigilAiAutomation.notes(context).ifBlank { "(none)" }}\nLOCAL CONTEXT:\n${AiContextBuilder.build(context, feature).toString(2)}\n\nCANONICAL SYLLABUS (subject|class|chapter|topics):\n$syllabus"
+        val syllabus = if (includeStudyContext) runCatching {
+            context.assets.open("jee-syllabus.md").bufferedReader().use { it.readText() }
+        }.getOrDefault("") else ""
+        val notes = notebookIds.distinct().mapNotNull { id ->
+            if (id !in VigilAiAutomation.notebookIds()) null
+            else VigilAiAutomation.notes(context, id).takeIf { it.isNotBlank() }?.let { "[$id]\n$it" }
+        }.joinToString("\n\n").ifBlank { "(No notebooks attached.)" }
+        val localContext = if (includeStudyContext) AiContextBuilder.build(context, feature).toString(2)
+            else "(Local study context was not attached for this request.)"
+        return "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nATTACHED AI COACH NOTEBOOKS:\n$notes\nLOCAL CONTEXT:\n$localContext\n\nCANONICAL SYLLABUS (subject|class|chapter|topics):\n$syllabus"
     }
 }
 
 object AiOutputValidator {
     fun parseTaskDraft(raw: String, context: Context? = null, requireSlots: Boolean = false, coachingOverride: Boolean = false): List<StudyTask> {
-        val value = raw.trim()
-        require(value.startsWith("{") && value.endsWith("}")) { "AI output must be raw JSON without markdown fences." }
+        val wrapped = Regex(
+            """<planner\\s+draft(?:\\s+name=["'][^"']*["'])?\\s*>(.*?)</planner\\s+draft>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        ).find(raw)?.groupValues?.get(1)?.trim()
+        val value = wrapped ?: raw.trim()
+        require(value.startsWith("{") && value.endsWith("}")) { "AI output must be raw JSON or a named planner draft block." }
         val root = JSONObject(value)
         require(root.optInt("version", -1) == PlannerStore.FILE_VERSION) { "Unsupported AI draft version." }
         val input = root.optJSONArray("tasks") ?: error("Missing tasks array.")

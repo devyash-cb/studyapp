@@ -34,6 +34,44 @@ object AiRequestExecutor {
         }
     }
 
+    /** User-selected doubt image is sent to High-tier Gemini in memory only. */
+    fun analyzeImage(context: Context, prompt: String, imageBytes: ByteArray, mimeType: String): String {
+        require(prompt.isNotBlank()) { "The analysis instructions are missing." }
+        require(imageBytes.isNotEmpty() && imageBytes.size <= 15 * 1024 * 1024) {
+            "Choose a non-empty image smaller than 15 MB."
+        }
+        require(mimeType.startsWith("image/")) { "The selected attachment is not an image." }
+        val accounts = AiProviderRouting.providerAccountsInFallbackOrder(context, AiWorkload.COMPLEX_REASONING)
+            .filter { it.endpoint.contains("generativelanguage.googleapis.com", true) }
+        require(accounts.isNotEmpty()) { "Image analysis requires a configured Gemini API account in the High-capability provider tier." }
+        return AiProviderRouting.withProviderFallback(accounts) { account ->
+            requestGeminiImage(context, account, prompt, imageBytes, mimeType)
+        }
+    }
+
+    private fun requestGeminiImage(context: Context, account: ProviderAccount, prompt: String, bytes: ByteArray, mimeType: String): String {
+        require(account.model.isNotBlank() && account.apiKey.isNotBlank()) { "Gemini provider is missing its model or API key." }
+        val endpoint = account.endpoint.trim().trimEnd('/')
+        require(endpoint.startsWith("https://", true)) { "Provider endpoints must use HTTPS." }
+        val model = account.model.removePrefix("models/")
+        val url = if (endpoint.contains("/models/", true) && endpoint.contains(":generateContent", true)) {
+            "${endpoint}?key=${URLEncoder.encode(account.apiKey, "UTF-8")}"
+        } else "${endpoint}/models/${model}:generateContent?key=${URLEncoder.encode(account.apiKey, "UTF-8")}"
+        val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+            .put(JSONObject().put("inline_data", JSONObject().put("mime_type", mimeType).put("data", encoded)))
+        val payload = JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", JSONObject().put("temperature", 0.1).put("maxOutputTokens", 5000))
+        val response = post(url, "", payload.toString(), true)
+        AiUsageStore.record(context, account, response.optJSONObject("usageMetadata"), true)
+        val outputParts = response.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+            ?: error("Gemini returned no image analysis content.")
+        val output = (0 until outputParts.length()).mapNotNull { i ->
+            outputParts.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() }
+        }.joinToString("\n").trim()
+        return output.takeIf { it.isNotBlank() } ?: error("Gemini returned an empty image analysis.")
+    }
+
     private fun requestGeminiPdf(context: Context, account: ProviderAccount, prompt: String, pdfBytes: ByteArray): String {
         require(account.model.isNotBlank() && account.apiKey.isNotBlank()) { "Gemini provider is missing its model or API key." }
         val endpoint = account.endpoint.trim().trimEnd('/')
@@ -62,23 +100,29 @@ object AiRequestExecutor {
         return output.takeIf { it.isNotBlank() } ?: error("Gemini returned an empty analysis.")
     }
 
-    fun generate(context: Context, workload: AiWorkload, prompt: String): String {
+    fun generate(context: Context, workload: AiWorkload, prompt: String, tierOverride: Int? = null): String {
         require(prompt.isNotBlank()) { "There is no study data to send." }
-        val accounts = AiProviderRouting.providerAccountsInFallbackOrder(context, workload)
+        require(tierOverride == null || tierOverride in 1..2) { "Unknown AI model tier override." }
+        val accounts = if (tierOverride == null) {
+            AiProviderRouting.providerAccountsInFallbackOrder(context, workload)
+        } else VigilSettingsStore.providerAccounts(context, tierOverride).filter {
+            it.endpoint.isNotBlank() && it.model.isNotBlank() && it.apiKey.isNotBlank()
+        }
+        val selectedTier = tierOverride ?: AiProviderRouting.providerTypeFor(workload)
         require(accounts.isNotEmpty()) {
             "No complete ${AiProviderRouting.tierLabel(workload)}-tier provider is configured. Add an HTTPS endpoint, model and API key in Settings."
         }
         StudyEventLedger.record(context, "ai_request_started", org.json.JSONObject()
-            .put("workload", workload.name).put("tier", AiProviderRouting.tierLabel(workload)))
+            .put("workload", workload.name).put("tier", if (selectedTier == 1) "High" else "Low"))
         return try {
             AiProviderRouting.withProviderFallback(accounts) { account -> request(context, account, prompt) }
                 .also {
                     StudyEventLedger.record(context, "ai_request_succeeded", org.json.JSONObject()
-                        .put("workload", workload.name).put("tier", AiProviderRouting.tierLabel(workload)))
+                        .put("workload", workload.name).put("tier", if (selectedTier == 1) "High" else "Low"))
                 }
         } catch (error: Exception) {
             StudyEventLedger.record(context, "ai_request_failed", org.json.JSONObject()
-                .put("workload", workload.name).put("tier", AiProviderRouting.tierLabel(workload))
+                .put("workload", workload.name).put("tier", if (selectedTier == 1) "High" else "Low")
                 .put("errorType", error.javaClass.simpleName))
             throw error
         }

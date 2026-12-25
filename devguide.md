@@ -2067,3 +2067,20 @@ Known limitations:
 - The current PR changes do not establish that all new conversation/notebook/usage/automation data is part of complete-profile backup/restore.
 - A successful compile does not prove live provider requests, alarm delivery or notification permission behavior on a physical device.
 
+
+
+## AI Coach prototype integration
+
+The uploaded `vigil-ai-coach-ui.html` is a design/interaction reference; the Android implementation remains native Jetpack Compose.
+
+- Overview exposes **Send & context** and the notebook editor. The chat composer has an attachment action and a visible selected-file chip.
+- PDF and image selection use Android's document picker. Bytes are read only for an explicit send and are not copied into app storage or chat history. Both are limited to 15 MB and analyzed through a configured High-tier Gemini account.
+- **Attach local study record** adds a bounded local study snapshot to the request.
+- Long-press **Send now** opens **Send & Context Options**: attach/detach the five notebooks, open a notebook, choose Auto/Low/High routing, include/exclude study context, toggle the test-file guard and enable prompt review.
+- Tier override changes the actual provider account pool. Media analysis remains High-tier Gemini-only.
+- The test-analysis guard preserves the exact request and pauses likely test/mock/result-analysis requests without an attachment. The user can attach a PDF, send with the selected file or explicitly bypass the check.
+- Prompt review shows the assembled request and requires **Confirm & send** before the provider call.
+- Notebook updates accept the legacy marker pair and the prototype's `<ai note update notebook="...">` syntax. Notebook IDs are validated.
+- Planner parsing accepts the prototype's named `<planner draft name="...">` wrapper while retaining schema validation and the existing approval gate.
+
+The prototype's per-message memory diff viewer and partial planner approval/rejected-task follow-up are not included; the existing whole-draft approve/reject flow remains unchanged.

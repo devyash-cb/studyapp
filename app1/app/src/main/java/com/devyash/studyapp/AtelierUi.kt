@@ -1,6 +1,7 @@
 package com.devyash.studyapp
 
 import android.content.Intent
+import android.net.Uri
 import org.json.JSONObject
 
 import androidx.compose.foundation.Canvas
@@ -10,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +21,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -6757,6 +6761,22 @@ private fun AiCoachScreen(activity: MainActivity) {
     var showModelUsage by remember { mutableStateOf(false) }
     var showNotebooks by remember { mutableStateOf(false) }
     var showTasks by remember { mutableStateOf(false) }
+    var showSendOptions by remember { mutableStateOf(false) }
+    var showAttachMenu by remember { mutableStateOf(false) }
+    var attachedUri by remember { mutableStateOf<Uri?>(null) }
+    var attachedName by remember { mutableStateOf("") }
+    var attachedMime by remember { mutableStateOf("") }
+    var attachLocalRecord by remember { mutableStateOf(false) }
+    var includeStudyContext by remember { mutableStateOf(true) }
+    var preSendPdfGuard by remember { mutableStateOf(true) }
+    var reviewPromptBeforeSend by remember { mutableStateOf(false) }
+    var attachedNotebooks by remember { mutableStateOf(setOf("general_chat")) }
+    var tierOverride by remember { mutableStateOf("auto") }
+    var guardedPrompt by remember { mutableStateOf("") }
+    var reviewPromptText by remember { mutableStateOf("") }
+    var reviewRequestText by remember { mutableStateOf("") }
+    var reviewFeature by remember { mutableStateOf(AiSuiteFeature.ASSISTANT) }
+    var reviewWorkload by remember { mutableStateOf(AiWorkload.SHORT_TASK) }
     var editingNotebook by remember { mutableStateOf<String?>(null) }
     var notebookDraft by remember { mutableStateOf("") }
     var existingPlanReminder by remember { mutableStateOf(false) }
@@ -6785,6 +6805,14 @@ private fun AiCoachScreen(activity: MainActivity) {
     }.timeInMillis
     val requestsToday = requestEvents.count { it.occurredAt >= todayStart }
     val chatScroll = rememberScrollState()
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            attachedUri = uri
+            attachedName = uri.lastPathSegment?.substringAfterLast('/')?.take(90) ?: "Selected attachment"
+            attachedMime = activity.contentResolver.getType(uri).orEmpty()
+            showAttachMenu = false
+        }
+    }
 
     LaunchedEffect(messages.size, conversationId, topTab, busy) {
         if (topTab == "AI Coach") {
@@ -6795,35 +6823,76 @@ private fun AiCoachScreen(activity: MainActivity) {
     fun dispatchChat(
         exactUserRequest: String,
         feature: AiSuiteFeature,
-        selectedWorkload: AiWorkload
+        selectedWorkload: AiWorkload,
+        skipPromptReview: Boolean = false
     ) {
         val targetConversation = conversationId
-        val basePrompt = AiFeaturePrompts.prompt(activity, feature, exactUserRequest)
+        val selectedNotebooks = attachedNotebooks.toList()
+        var basePrompt = AiFeaturePrompts.prompt(activity, feature, exactUserRequest, includeStudyContext, selectedNotebooks)
+        if (attachLocalRecord && !includeStudyContext) {
+            basePrompt += "\n\nUSER-ATTACHED LOCAL STUDY RECORD:\n" +
+                AiContextBuilder.build(activity, feature).toString(2).take(18000)
+        }
+        if (reviewPromptBeforeSend && !skipPromptReview) {
+            reviewRequestText = exactUserRequest
+            reviewFeature = feature
+            reviewWorkload = selectedWorkload
+            reviewPromptText = basePrompt
+            return
+        }
+        val outgoingUri = attachedUri
+        val outgoingMime = attachedMime
+        val outgoingName = attachedName
+        val outgoingRecord = attachLocalRecord
         val recentContext = messages.takeLast(12).joinToString("\n") { item ->
             (if (item.role == "user") "USER: " else "COACH: ") + item.body.take(1800)
         }
         val exactPrompt = if (recentContext.isBlank()) basePrompt else
             basePrompt + "\n\nRECENT COACH CONVERSATION (continuity context):\n" + recentContext
 
-        AiChatStore.add(activity, "user", exactUserRequest, "Coach", targetConversation)
+        val displayedRequest = if (outgoingName.isNotBlank()) exactUserRequest + "\n\n[Attachment: " + outgoingName + "]"
+            else if (outgoingRecord) exactUserRequest + "\n\n[Attached: Local study record]" else exactUserRequest
+        AiChatStore.add(activity, "user", displayedRequest, "Coach", targetConversation)
         request = ""
+        attachedUri = null
+        attachedName = ""
+        attachedMime = ""
+        attachLocalRecord = false
         status = ""
         busy = true
         title = "Coach conversation"
         activity.refreshUi()
 
         Thread {
-            val result = runCatching { AiRequestExecutor.generate(activity, selectedWorkload, exactPrompt) }
+            val result = runCatching {
+                when {
+                    outgoingUri != null && outgoingMime.equals("application/pdf", true) -> {
+                        val bytes = activity.contentResolver.openInputStream(outgoingUri)?.use { it.readBytes() }
+                            ?: error("Vigil couldn't read the selected PDF.")
+                        AiRequestExecutor.analyzeTestPdf(activity, exactPrompt, bytes)
+                    }
+                    outgoingUri != null && outgoingMime.startsWith("image/", true) -> {
+                        val bytes = activity.contentResolver.openInputStream(outgoingUri)?.use { it.readBytes() }
+                            ?: error("Vigil couldn't read the selected image.")
+                        AiRequestExecutor.analyzeImage(activity, exactPrompt, bytes, outgoingMime)
+                    }
+                    else -> AiRequestExecutor.generate(activity, selectedWorkload, exactPrompt,
+                        when (tierOverride) { "high" -> 1; "low" -> 2; else -> null })
+                }
+            }
             activity.runOnUiThread {
                 busy = false
                 result.onSuccess { raw ->
+                    val hasMemoryUpdate = raw.contains("<Ai coach in app notes - update/add - start>", true) ||
+                        raw.contains("<ai note update", true)
                     val updated = runCatching { VigilAiAutomation.applyNoteUpdate(activity, raw, "general_chat") }.getOrDefault(raw)
                     val parsedDraft = runCatching { AiOutputValidator.parseTaskDraft(updated, activity) }.getOrNull()
                     val body = if (parsedDraft != null) {
                         AiDraftApproval.save(activity, parsedDraft)
                         "I prepared " + parsedDraft.size + " planner task draft(s). Review the proposed tasks below and approve them before they are added to your planner."
                     } else updated
-                    AiChatStore.add(activity, "assistant", body, "Coach", targetConversation)
+                    val visibleBody = if (hasMemoryUpdate) "✦ Memory updated\n\n" + body else body
+                    AiChatStore.add(activity, "assistant", visibleBody, "Coach", targetConversation)
                     AiReportHistory.save(activity, title, body)
                     activity.refreshUi()
                 }.onFailure { error ->
@@ -6836,9 +6905,25 @@ private fun AiCoachScreen(activity: MainActivity) {
         }.start()
     }
 
-    fun handleSend(rawInput: String) {
-        val exactUserRequest = rawInput.trim()
-        if (busy || exactUserRequest.isBlank()) return
+    fun handleSend(rawInput: String, bypassGuard: Boolean = false) {
+        val exactUserRequest = rawInput.trim().ifBlank {
+            when {
+                attachedMime.equals("application/pdf", true) -> "Analyse the attached PDF and identify its key findings."
+                attachedMime.startsWith("image/", true) -> "Inspect the attached question image and help me solve it."
+                attachLocalRecord -> "Review my attached local study record and suggest priorities."
+                else -> ""
+            }
+        }
+        if (busy || (exactUserRequest.isBlank() && attachedUri == null && !attachLocalRecord)) return
+        val testAnalysisIntent = Regex(
+            """\b(analy[sz]e|review|check|evaluate|breakdown|diagnose|analysis)\b.{0,70}\b(test|mock|qft|paper|exam|score|result|marks)\b|\b(test|mock|qft|paper|result|marks)\b.{0,70}\b(analy[sz]e|analysis|review|report|mistakes|weak)\b""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(exactUserRequest)
+        if (!bypassGuard && preSendPdfGuard && testAnalysisIntent && attachedUri == null) {
+            guardedPrompt = exactUserRequest
+            request = ""
+            return
+        }
         val feature = when {
             exactUserRequest.contains("test", true) -> AiSuiteFeature.TEST_ANALYST
             exactUserRequest.contains("plan", true) -> AiSuiteFeature.PLANNER
@@ -6856,7 +6941,7 @@ private fun AiCoachScreen(activity: MainActivity) {
             exactUserRequest.contains("todays plan", true)
         val today = StudyPlanningStore.today(activity)
         val todayPlan = PlannerStore.all(activity).filter { it.plannedDate == today }
-        if (isPlanMyDay && todayPlan.isNotEmpty()) {
+        if (isPlanMyDay && todayPlan.isNotEmpty() && !bypassGuard) {
             existingPlanRequest = exactUserRequest
             existingPlanFeature = feature
             existingPlanWorkload = kind
@@ -6903,7 +6988,7 @@ private fun AiCoachScreen(activity: MainActivity) {
                             AText("Your Coach uses your saved planner, syllabus, test records and focus summaries to guide study decisions. Proposed planner changes always wait for your approval.", size = 10, color = c.muted)
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                AtelierButton("Model usage", Modifier.weight(1f), compact = true, onClick = { showModelUsage = true })
+                                AtelierButton("Send & context", Modifier.weight(1f), compact = true, onClick = { showSendOptions = true })
                                 AtelierButton("AI notebooks", Modifier.weight(1f), compact = true, primary = true, accent = true, onClick = { showNotebooks = true })
                             }
                         }
@@ -7161,6 +7246,31 @@ private fun AiCoachScreen(activity: MainActivity) {
                                 }
                             }
 
+                            if (guardedPrompt.isNotBlank()) {
+                                AtelierCard(compact = true) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        AText("!  ATTACHMENT CHECK", size = 9, color = c.ochre, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                        AText("×", size = 18, color = c.muted, modifier = Modifier.clickable { guardedPrompt = "" })
+                                    }
+                                    AText("Please check if your request needs a PDF or another attachment before sending.", size = 11, color = c.ink)
+                                    AText("Request: " + guardedPrompt.take(150), size = 9, color = c.muted)
+                                    Spacer(Modifier.height(7.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        AtelierButton("+ Attach PDF", Modifier.weight(1f), compact = true, accent = true, onClick = {
+                                            documentPicker.launch(arrayOf("application/pdf"))
+                                        })
+                                        AtelierButton("I know what I'm doing", Modifier.weight(1f), compact = true, onClick = {
+                                            val pending = guardedPrompt; guardedPrompt = ""; handleSend(pending, true)
+                                        })
+                                    }
+                                    if (attachedUri != null) {
+                                        Spacer(Modifier.height(5.dp))
+                                        AtelierButton("Send with attachment", Modifier.fillMaxWidth(), compact = true, accent = true, onClick = {
+                                            val pending = guardedPrompt; guardedPrompt = ""; handleSend(pending, true)
+                                        })
+                                    }
+                                }
+                            }
                             if (drafts.isNotEmpty()) {
                                 AtelierCard(compact = true) {
                                     SectionTitle("PLANNER APPROVAL", drafts.size.toString() + " proposed tasks")
@@ -7201,6 +7311,16 @@ private fun AiCoachScreen(activity: MainActivity) {
                             }
                         }
 
+                        if (attachedName.isNotBlank() || attachLocalRecord) {
+                            Row(Modifier.fillMaxWidth().background(c.elevated).padding(horizontal = 12.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                AText((if (attachedName.isNotBlank()) "📎 " + attachedName else "▦ Local study record"),
+                                    size = 9, color = c.ink2, modifier = Modifier.weight(1f), maxLines = 1)
+                                AText("×", size = 16, color = c.muted, modifier = Modifier.clickable {
+                                    attachedUri = null; attachedName = ""; attachedMime = ""; attachLocalRecord = false
+                                }.padding(horizontal = 6.dp))
+                            }
+                        }
                         // Fixed bottom composer bar (clears the floating center TODAY dock orb)
                         Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
                         Row(
@@ -7209,8 +7329,14 @@ private fun AiCoachScreen(activity: MainActivity) {
                                 .background(c.elevated)
                                 .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp),
                             verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
+                            Box(Modifier.size(38.dp).clip(CircleShape)
+                                .background(if (showAttachMenu) c.accentSoft else c.surface)
+                                .border(1.dp, c.borderStrong, CircleShape)
+                                .clickable { showAttachMenu = true },
+                                contentAlignment = Alignment.Center
+                            ) { AText("+", size = 21, color = c.accent, weight = FontWeight.Medium) }
                             Box(
                                 Modifier
                                     .weight(1f)
@@ -7242,7 +7368,12 @@ private fun AiCoachScreen(activity: MainActivity) {
                                     .clip(RoundedCornerShape(20.dp))
                                     .background(if (canSend) c.accent else c.surface2)
                                     .border(1.dp, if (canSend) c.accent else c.border, RoundedCornerShape(20.dp))
-                                    .clickable(enabled = canSend) { handleSend(request) }
+                                    .pointerInput(canSend) {
+                                        detectTapGestures(
+                                            onTap = { if (canSend || attachedUri != null || attachLocalRecord) handleSend(request) },
+                                            onLongPress = { if (!busy) showSendOptions = true }
+                                        )
+                                    }
                                     .padding(horizontal = 14.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -7363,6 +7494,97 @@ private fun AiCoachScreen(activity: MainActivity) {
             }
         }
     }
+
+        if (showAttachMenu) AtelierDialog("Attach to AI Coach", onDismiss = { showAttachMenu = false }) {
+            AText("Files are read only when you send the request; they are not saved in chat history.", size = 10, color = c.muted)
+            Spacer(Modifier.height(8.dp))
+            AtelierButton("📄  Attach PDF", Modifier.fillMaxWidth(), accent = true, onClick = {
+                documentPicker.launch(arrayOf("application/pdf"))
+            })
+            Spacer(Modifier.height(6.dp))
+            AtelierButton("🖼  Attach image / doubt photo", Modifier.fillMaxWidth(), onClick = {
+                documentPicker.launch(arrayOf("image/*"))
+            })
+            Spacer(Modifier.height(6.dp))
+            AtelierButton(if (attachLocalRecord) "✓ Local study record attached" else "▦  Attach local study record",
+                Modifier.fillMaxWidth(), onClick = { attachLocalRecord = !attachLocalRecord; showAttachMenu = false })
+            if (attachedName.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                AText("Selected: " + attachedName, size = 9, color = c.sage)
+            }
+        }
+
+        if (showSendOptions) AtelierDialog("Send & Context Options", onDismiss = { showSendOptions = false }) {
+            AText("Choose which local notebooks accompany this request.", size = 10, color = c.muted)
+            val notebookLabels = listOf("general_chat" to "General chat", "daily" to "Daily analysis",
+                "next_day_plan" to "Next-day planning", "weekly" to "Weekly coach", "monthly" to "Monthly strategy")
+            notebookLabels.forEach { (id, label) ->
+                val selected = id in attachedNotebooks
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) c.accentSoft else c.surface)
+                    .border(1.dp, if (selected) c.accent.copy(alpha = .45f) else c.border, RoundedCornerShape(10.dp))
+                    .clickable { attachedNotebooks = if (selected) attachedNotebooks - id else attachedNotebooks + id }
+                    .padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AText(if (selected) "☑" else "□", size = 15, color = c.accent)
+                    AText(label, size = 10, color = c.ink, modifier = Modifier.weight(1f))
+                    AtelierButton("View", compact = true, onClick = {
+                        notebookDraft = VigilAiAutomation.notes(activity, id)
+                        showSendOptions = false
+                        editingNotebook = id
+                    })
+                }
+                Spacer(Modifier.height(5.dp))
+            }
+            SectionTitle("MODEL TIER")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("auto" to "Auto", "low" to "Low", "high" to "High").forEach { (id, label) ->
+                    AtelierButton(label, Modifier.weight(1f), compact = true, accent = tierOverride == id,
+                        onClick = { tierOverride = id })
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+            val toggles = listOf(
+                "Include local study context" to includeStudyContext,
+                "Warn before test analysis without a file" to preSendPdfGuard,
+                "Review assembled prompt before sending" to reviewPromptBeforeSend
+            )
+            toggles.forEachIndexed { index, pair ->
+                Row(Modifier.fillMaxWidth().clickable {
+                    when (index) {
+                        0 -> includeStudyContext = !includeStudyContext
+                        1 -> preSendPdfGuard = !preSendPdfGuard
+                        else -> reviewPromptBeforeSend = !reviewPromptBeforeSend
+                    }
+                }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AText(pair.first, size = 10, color = c.ink, modifier = Modifier.weight(1f))
+                    AtelierStamp(if (pair.second) "ON" else "OFF", if (pair.second) "sage" else "neutral")
+                }
+            }
+            AText("PDF/image analysis uses the configured High-tier Gemini provider.", size = 9, color = c.muted)
+            Spacer(Modifier.height(8.dp))
+            AtelierButton("Send now", Modifier.fillMaxWidth(), primary = true, accent = true,
+                enabled = !busy && (request.isNotBlank() || attachedUri != null || attachLocalRecord),
+                onClick = { showSendOptions = false; handleSend(request) })
+        }
+
+        if (reviewPromptText.isNotBlank()) AtelierDialog("Review AI request", onDismiss = { reviewPromptText = "" }) {
+            AText("Nothing is sent until you confirm. Review the assembled request and local context below.", size = 9, color = c.muted)
+            Spacer(Modifier.height(6.dp))
+            Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())
+                .background(c.surface2, RoundedCornerShape(10.dp)).padding(10.dp)) {
+                AText(reviewPromptText.take(14000), size = 9, color = c.ink2)
+            }
+            Spacer(Modifier.height(8.dp))
+            AtelierButton("Confirm & send", Modifier.fillMaxWidth(), primary = true, accent = true, onClick = {
+                val pending = reviewRequestText
+                val feature = reviewFeature
+                val workload = reviewWorkload
+                reviewPromptText = ""
+                dispatchChat(pending, feature, workload, true)
+            })
+            Spacer(Modifier.height(5.dp))
+            AtelierButton("Cancel", Modifier.fillMaxWidth(), onClick = { reviewPromptText = "" })
+        }
 
     if (showModelUsage) AtelierDialog("Model usage", onDismiss = { showModelUsage = false }) {
         AText("Token totals are captured when a provider returns usage metadata. Providers do not expose a consistent total quota/allowance through this app's current API connections.", size = 9, color = c.muted)

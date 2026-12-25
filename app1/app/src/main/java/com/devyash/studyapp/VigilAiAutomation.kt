@@ -54,14 +54,24 @@ object VigilAiAutomation {
     fun automationConfig(c:Context,id:String)=prefs(c).getString("automation_config_"+id,"").orEmpty()
     /** Apply the model explicit note-update block by asking High-tier AI to rewrite one bounded notebook. */
     fun applyNoteUpdate(c:Context,response:String,notebookId:String="general_chat"):String {
+        val modern = Regex(
+            """<ai\\s+note\\s+update(?:\\s+notebook=["']([^"']+)["'])?\\s*>(.*?)</ai\\s+note\\s+update>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        ).find(response)
         val start="<Ai coach in app notes - update/add - start>"
         val end="<Ai coach in app notes - update/add - end>"
-        val a=response.indexOf(start);val b=if(a>=0)response.indexOf(end,a+start.length) else -1
-        if(a<0||b<a)return response
-        val addition=response.substring(a+start.length,b).trim()
+        val legacyStart=response.indexOf(start)
+        val legacyEnd=if(legacyStart>=0) response.indexOf(end,legacyStart+start.length) else -1
+        val targetId=modern?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() } ?: notebookId
+        require(targetId in validNotebookIds) { "AI note update referenced an unknown notebook." }
+        val a=modern?.range?.first ?: legacyStart
+        val b=modern?.range?.last?.plus(1) ?: if(legacyEnd>=0) legacyEnd+end.length else -1
+        if(a<0 || b<=a) return response
+        val addition=modern?.groupValues?.getOrNull(2)?.trim()
+            ?: response.substring(legacyStart+start.length,legacyEnd).trim()
         require(addition.isNotBlank()){"AI note update block was empty."}
-        val limit=limitFor(notebookId)
-        val old=notes(c,notebookId).ifBlank{"(No existing notes.)"}
+        val limit=limitFor(targetId)
+        val old=notes(c,targetId).ifBlank{"(No existing notes.)"}
         val prompt="""Rewrite the complete local AI Coach notes. Incorporate the new information, preserve useful current facts, merge duplicates, remove stale/conflicting notes where appropriate, and keep the result concise. Do not add assumptions. Return ONLY the replacement notes, no markdown fences or explanation. Hard limit: $limit characters.
 CURRENT NOTES:
 $old
@@ -69,8 +79,8 @@ NEW INFORMATION:
 $addition"""
         val compacted=AiRequestExecutor.generate(c,AiWorkload.COMPLEX_REASONING,prompt).trim()
         require(compacted.isNotBlank()&&compacted.length<=limit){"The rewritten notes were empty or exceeded the storage limit."}
-        saveNotes(c,notebookId,compacted)
-        return (response.substring(0,a)+response.substring(b+end.length)).trim()
+        saveNotes(c,targetId,compacted)
+        return (response.substring(0,a)+response.substring(b)).trim()
     }
     fun queue(c:Context)= (0 until read(c,QUEUE).length()).mapNotNull{read(c,QUEUE).optJSONObject(it)}
     fun history(c:Context,period:String?=null,limit:Int=100)= (0 until read(c,HISTORY).length()).mapNotNull{read(c,HISTORY).optJSONObject(it)}
