@@ -6833,22 +6833,23 @@ private fun AiCoachScreen(activity: MainActivity) {
             basePrompt += "\n\nUSER-ATTACHED LOCAL STUDY RECORD:\n" +
                 AiContextBuilder.build(activity, feature).toString(2).take(18000)
         }
-        if (reviewPromptBeforeSend && !skipPromptReview) {
-            reviewRequestText = exactUserRequest
-            reviewFeature = feature
-            reviewWorkload = selectedWorkload
-            reviewPromptText = basePrompt
-            return
-        }
         val outgoingUri = attachedUri
         val outgoingMime = attachedMime
         val outgoingName = attachedName
         val outgoingRecord = attachLocalRecord
+        val outgoingTier = when (tierOverride) { "high" -> 1; "low" -> 2; else -> null }
         val recentContext = messages.takeLast(12).joinToString("\n") { item ->
             (if (item.role == "user") "USER: " else "COACH: ") + item.body.take(1800)
         }
         val exactPrompt = if (recentContext.isBlank()) basePrompt else
             basePrompt + "\n\nRECENT COACH CONVERSATION (continuity context):\n" + recentContext
+        if (reviewPromptBeforeSend && !skipPromptReview) {
+            reviewRequestText = exactUserRequest
+            reviewFeature = feature
+            reviewWorkload = selectedWorkload
+            reviewPromptText = exactPrompt
+            return
+        }
 
         val displayedRequest = if (outgoingName.isNotBlank()) exactUserRequest + "\n\n[Attachment: " + outgoingName + "]"
             else if (outgoingRecord) exactUserRequest + "\n\n[Attached: Local study record]" else exactUserRequest
@@ -6876,8 +6877,7 @@ private fun AiCoachScreen(activity: MainActivity) {
                             ?: error("Vigil couldn't read the selected image.")
                         AiRequestExecutor.analyzeImage(activity, exactPrompt, bytes, outgoingMime)
                     }
-                    else -> AiRequestExecutor.generate(activity, selectedWorkload, exactPrompt,
-                        when (tierOverride) { "high" -> 1; "low" -> 2; else -> null })
+                    else -> AiRequestExecutor.generate(activity, selectedWorkload, exactPrompt, outgoingTier)
                 }
             }
             activity.runOnUiThread {
@@ -6991,6 +6991,8 @@ private fun AiCoachScreen(activity: MainActivity) {
                                 AtelierButton("Send & context", Modifier.weight(1f), compact = true, onClick = { showSendOptions = true })
                                 AtelierButton("AI notebooks", Modifier.weight(1f), compact = true, primary = true, accent = true, onClick = { showNotebooks = true })
                             }
+                            Spacer(Modifier.height(6.dp))
+                            AtelierButton("Model usage", Modifier.fillMaxWidth(), compact = true, onClick = { showModelUsage = true })
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             MetricCard("Open tasks", tasks.size.toString(), "Planner backlog", c.accent, Modifier.weight(1f))

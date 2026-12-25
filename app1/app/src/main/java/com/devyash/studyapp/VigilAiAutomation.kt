@@ -55,7 +55,7 @@ object VigilAiAutomation {
     /** Apply the model explicit note-update block by asking High-tier AI to rewrite one bounded notebook. */
     fun applyNoteUpdate(c:Context,response:String,notebookId:String="general_chat"):String {
         val modern = Regex(
-            """<ai\\s+note\\s+update(?:\\s+notebook=["']([^"']+)["'])?\\s*>(.*?)</ai\\s+note\\s+update>""",
+            """<ai\s+note\s+update(?:\s+notebook=["']([^"']+)["'])?\s*>(.*?)</ai\s+note\s+update>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
         ).find(response)
         val start="<Ai coach in app notes - update/add - start>"

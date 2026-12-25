@@ -110,7 +110,7 @@ object AiRequestExecutor {
         }
         val selectedTier = tierOverride ?: AiProviderRouting.providerTypeFor(workload)
         require(accounts.isNotEmpty()) {
-            "No complete ${AiProviderRouting.tierLabel(workload)}-tier provider is configured. Add an HTTPS endpoint, model and API key in Settings."
+            "No complete ${if (selectedTier == 1) "High" else "Low"}-tier provider is configured. Add an HTTPS endpoint, model and API key in Settings."
         }
         StudyEventLedger.record(context, "ai_request_started", org.json.JSONObject()
             .put("workload", workload.name).put("tier", if (selectedTier == 1) "High" else "Low"))

@@ -119,7 +119,7 @@ object AiFeaturePrompts {
 object AiOutputValidator {
     fun parseTaskDraft(raw: String, context: Context? = null, requireSlots: Boolean = false, coachingOverride: Boolean = false): List<StudyTask> {
         val wrapped = Regex(
-            """<planner\\s+draft(?:\\s+name=["'][^"']*["'])?\\s*>(.*?)</planner\\s+draft>""",
+            """<planner\s+draft(?:\s+name=["'][^"']*["'])?\s*>(.*?)</planner\s+draft>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
         ).find(raw)?.groupValues?.get(1)?.trim()
         val value = wrapped ?: raw.trim()
