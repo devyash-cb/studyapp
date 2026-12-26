@@ -11,6 +11,7 @@ Allowed IDs and purposes:
 - test_analysis_reference — test marks, question counts, accuracy and chapter metrics.
 - scheduling_rules — availability, logical-day, sleep/rest/coaching constraints.
 - backlog_mastery_reference — backlog components and mastery meanings.
+- study_structure_change_schema — reviewed add, edit, rename and delete operations for chapters, topics and backlog items.
 - report_metrics_reference — report aggregation and interpretation rules.
 Request only the smallest necessary set. Do not request all files by default.
 Only request one to three files per response. Never invent IDs or URLs.
