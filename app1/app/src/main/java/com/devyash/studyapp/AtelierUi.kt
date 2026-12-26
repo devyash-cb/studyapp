@@ -6822,6 +6822,7 @@ private fun AiCoachScreen(activity: MainActivity) {
     val tasks = PlannerStore.all(activity).filter { it.status != "completed" }
     val todayTasks = PlannerStore.all(activity).filter { it.plannedDate == StudyPlanningStore.today(activity) }
     val drafts = AiDraftApproval.pending(activity)
+    var selectedDraftIds by remember(drafts) { mutableStateOf(drafts.map { it.id }.toSet()) }
     val structureDrafts = remember(refreshRevision) { AiStudyStructureDraftStore.pendingSummary(activity) }
     val automationMessages = AiChatStore.recent(activity, 200).filter { it.source.startsWith("Automation") }
     val lowAccounts = VigilSettingsStore.providerAccounts(activity, 2).filter { it.apiKey.isNotBlank() }
@@ -7292,22 +7293,46 @@ private fun AiCoachScreen(activity: MainActivity) {
                             if (drafts.isNotEmpty()) {
                                 AtelierCard(compact = true) {
                                     SectionTitle("PLANNER APPROVAL", drafts.size.toString() + " proposed tasks")
-                                    drafts.take(8).forEach { draft ->
-                                        Column(Modifier.padding(bottom = 4.dp)) {
-                                            AText(draft.title, size = 10, color = c.ink, weight = FontWeight.SemiBold)
-                                            AText(draft.plannedDate.ifBlank { "Unscheduled" } + " · " + draft.plannedMinutes + " min", size = 8, color = c.muted)
+                                    AText("Select only the tasks you want to add. Unselected tasks will not enter your planner.", size = 9, color = c.muted)
+                                    drafts.forEach { draft ->
+                                        val selected = draft.id in selectedDraftIds
+                                        Row(
+                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
+                                                .background(if (selected) c.accentSoft else c.surface2)
+                                                .border(1.dp, if (selected) c.accent.copy(alpha = 0.45f) else c.border, RoundedCornerShape(9.dp))
+                                                .clickable {
+                                                    selectedDraftIds = if (selected) selectedDraftIds - draft.id else selectedDraftIds + draft.id
+                                                }.padding(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))
+                                                .background(if (selected) c.accent else c.surface)
+                                                .border(1.dp, if (selected) c.accent else c.borderStrong, RoundedCornerShape(5.dp)),
+                                                contentAlignment = Alignment.Center) {
+                                                if (selected) AText("✓", size = 12, color = Color.White, weight = FontWeight.Bold)
+                                            }
+                                            Column(Modifier.weight(1f)) {
+                                                AText(draft.title, size = 10, color = c.ink, weight = FontWeight.SemiBold)
+                                                AText(listOf(draft.subject, draft.chapter).filter { it.isNotBlank() }.joinToString(" · ")
+                                                    .ifBlank { "General" }, size = 8, color = c.muted)
+                                                AText(draft.plannedDate.ifBlank { "Unscheduled" } + " · " + draft.plannedMinutes + " min · Priority " + draft.priority,
+                                                    size = 8, color = c.muted)
+                                                if (draft.notes.isNotBlank()) AText(draft.notes, size = 8, color = c.ink2, maxLines = 2)
+                                            }
                                         }
                                     }
-                                    Spacer(Modifier.height(6.dp))
+                                    Spacer(Modifier.height(7.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                        AtelierButton("Approve & add", Modifier.weight(1f), compact = true, accent = true, onClick = {
-                                            runCatching { AiDraftApproval.approve(activity) }
-                                                .onSuccess { activity.showNotice("Approved " + it + " tasks."); activity.refreshUi() }
-                                                .onFailure { activity.showNotice(it.message ?: "Approval failed.") }
+                                        AtelierButton("Reject all", Modifier.weight(1f), compact = true, onClick = {
+                                            AiDraftApproval.discard(activity); selectedDraftIds = emptySet(); activity.refreshUi()
                                         })
-                                        AtelierButton("Reject", Modifier.weight(1f), compact = true, onClick = {
-                                            AiDraftApproval.discard(activity); activity.refreshUi()
-                                        })
+                                        AtelierButton("Approve selected · ${selectedDraftIds.size}", Modifier.weight(1f), compact = true,
+                                            accent = true, enabled = selectedDraftIds.isNotEmpty(), onClick = {
+                                                runCatching { AiDraftApproval.approveSelected(activity, selectedDraftIds) }
+                                                    .onSuccess { activity.showNotice("Added " + it + " selected tasks."); selectedDraftIds = emptySet(); activity.refreshUi() }
+                                                    .onFailure { activity.showNotice(it.message ?: "Approval failed.") }
+                                            })
                                     }
                                 }
                             }
