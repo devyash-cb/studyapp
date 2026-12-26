@@ -7761,7 +7761,7 @@ private fun AiCoachScreen(activity: MainActivity) {
 
 private fun aiInlineMarkdown(value: String, palette: AtelierPalette): androidx.compose.ui.text.AnnotatedString =
     androidx.compose.ui.text.buildAnnotatedString {
-        val token = Regex("""(\\*\\*.+?\\*\\*|~~.+?~~|\\*[^*]+\\*|`[^`]+`|\\[[^]]+\\]\\(https?://[^)]+\\))""")
+        val token = Regex("""(\*\*.+?\*\*|~~.+?~~|\*[^*]+\*|`[^`]+`|\[[^]]+\]\(https?://[^)]+\))""")
         var cursor = 0
         token.findAll(value).forEach { match ->
             append(value.substring(cursor, match.range.first))
@@ -7809,7 +7809,7 @@ private fun AiCoachRichContent(body: String) {
                     ))
                     index++
                 }
-                line.matches(Regex("^(-{3,}|\\*{3,}|_{3,})$")) -> { Box(Modifier.fillMaxWidth().height(1.dp).background(c.border)); index++ }
+                line.matches(Regex("^(-{3,}|\*{3,}|_{3,})$")) -> { Box(Modifier.fillMaxWidth().height(1.dp).background(c.border)); index++ }
                 line.startsWith(">") -> {
                     val quote = mutableListOf<String>()
                     while (index < lines.size && lines[index].trim().startsWith(">")) { quote.add(lines[index].trim().removePrefix(">").trim()); index++ }
@@ -7817,7 +7817,7 @@ private fun AiCoachRichContent(body: String) {
                         BasicText(aiInlineMarkdown(quote.joinToString(" "), c), style = TextStyle(color = c.ink2, fontSize = 10.sp, lineHeight = 14.sp))
                     }
                 }
-                line.startsWith("|") && index + 1 < lines.size && lines[index + 1].trim().matches(Regex("""[|\\s:-]+""")) -> {
+                line.startsWith("|") && index + 1 < lines.size && lines[index + 1].trim().matches(Regex("""[|\s:-]+""")) -> {
                     fun cells(row: String) = row.trim().trim('|').split("|").map { it.trim() }
                     val header = cells(line)
                     index += 2
@@ -7836,14 +7836,14 @@ private fun AiCoachRichContent(body: String) {
                     }
                 }
                 line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ") || line.startsWith("[ ] ") || line.startsWith("[x] ", true) -> {
-                    val text = line.replaceFirst(Regex("""^[-*•]\\s+|^\\[[ xX]\\]\\s+"""), "")
+                    val text = line.replaceFirst(Regex("""^[-*•]\s+|^\[[ xX]\]\s+"""), "")
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         AText(if (line.startsWith("[x]", true)) "✓" else "•", size = 11, color = c.accent, weight = FontWeight.Bold)
                         BasicText(aiInlineMarkdown(text, c), modifier = Modifier.weight(1f), style = TextStyle(color = c.ink2, fontSize = 11.sp, lineHeight = 15.sp))
                     }
                     index++
                 }
-                line.matches(Regex("""^\\d+[.)]\\s+.*""")) -> {
+                line.matches(Regex("""^\d+[.)]\s+.*""")) -> {
                     BasicText(aiInlineMarkdown(line, c), style = TextStyle(color = c.ink2, fontSize = 11.sp, lineHeight = 15.sp)); index++
                 }
                 else -> {
@@ -7852,7 +7852,7 @@ private fun AiCoachRichContent(body: String) {
                         val next = lines[index].trim()
                         if (next.isBlank() || next.startsWith("#") || next.startsWith("```") || next.startsWith(">") ||
                             next.startsWith("|") || next.startsWith("- ") || next.startsWith("* ") || next.startsWith("• ") ||
-                            next.matches(Regex("""^\\d+[.)]\\s+.*""")) || next.matches(Regex("^(-{3,}|\\*{3,}|_{3,})$"))) break
+                            next.matches(Regex("""^\d+[.)]\s+.*""")) || next.matches(Regex("^(-{3,}|\*{3,}|_{3,})$"))) break
                         paragraph.add(next); index++
                     }
                     if (paragraph.isEmpty()) index++ else BasicText(aiInlineMarkdown(paragraph.joinToString(" "), c),
