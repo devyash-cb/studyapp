@@ -9,3 +9,5 @@ Use these IDs with the retrieval tag from 01_RETRIEVAL_PROTOCOL.md.
 - backlog_mastery_reference: backlog categories, topic component states and mastery.
 - report_metrics_reference: weekly report and usage metric definitions.
 Request a file only when its detail materially improves the current answer or proposal.
+
+- study_structure_change_schema — structured local syllabus, topic and backlog changes with an approval preview.
