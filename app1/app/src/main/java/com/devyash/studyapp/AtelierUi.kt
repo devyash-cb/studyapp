@@ -6440,22 +6440,16 @@ fun CooldownScreen(targetPackage: String, tier: Int, onReturn: () -> Unit) {
 @Composable
 private fun AiKnowledgeSettingsCard(activity: MainActivity) {
     val c = LocalAtelier.current
-    var repository by remember(activity.settingsRevision) { mutableStateOf(AiKnowledgeBase.repositoryUrl(activity)) }
     AtelierCard(compact = true) {
-        SectionTitle("TIER 2 AI KNOWLEDGE", "Large reference files download only when the model requests them.")
-        AText("HUGGING FACE DATASET REPOSITORY", size = 8, color = c.muted, family = Technical)
-        AtelierField(repository, { repository = it }, "https://huggingface.co/datasets/username/repository")
-        Spacer(Modifier.height(7.dp))
-        AText("Upload the ai_knowledge/tier2 folder to the same path in a public Hugging Face dataset. Tier 1 remains bundled. Downloads are allowlisted, limited to 180 KB per file and cached for 24 hours.", size = 9, color = c.muted)
-        Spacer(Modifier.height(8.dp))
-        AtelierButton("Save knowledge repository", accent = true, onClick = {
-            runCatching { AiKnowledgeBase.setRepositoryUrl(activity, repository) }
-                .onSuccess { activity.refreshUi(); activity.showNotice(if (repository.isBlank()) "Tier 2 remote knowledge disabled." else "Hugging Face repository saved.") }
-                .onFailure { activity.showNotice(it.message ?: "Invalid Hugging Face repository URL.") }
-        })
+        SectionTitle("TIER 2 AI KNOWLEDGE", "The public Vigil reference library is built into the app.")
+        AText("HUGGING FACE · PUBLIC STATIC DOCUMENTATION", size = 8, color = c.muted, family = Technical)
+        AText("https://huggingface.co/datasets/devyash-cb/vigil", size = 10, color = c.accent)
+        Spacer(Modifier.height(6.dp))
+        AText("No setup is required. Vigil downloads only allowlisted Markdown reference files when the model asks for them. The repository contains app-wide schemas, syllabus reference material and architecture rules—not a user's activity, backlog, API keys or study records. User-specific data remains on the device unless the user sends a request to an AI provider.", size = 9, color = c.muted)
+        Spacer(Modifier.height(6.dp))
+        AText("Downloads are HTTPS-only, limited to 180 KB per file and cached for 24 hours.", size = 9, color = c.muted)
     }
 }
-
 @Composable
 private fun ProviderSettingsCard(
     activity: MainActivity,
