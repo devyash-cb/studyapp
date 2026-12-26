@@ -6515,9 +6515,9 @@ private fun ProviderSettingsCard(
                 val selectedProvider = providerChoices.firstOrNull { it.second.first == account.endpoint }
                     ?.first ?: "Custom OpenAI-compatible"
                 val providerQuotaNote = when (selectedProvider) {
-                    "Google AI Studio" -> "Gemini Helium · AA 55/50 · BenchLM 85.0; Gemini 4 Hydrogen · AA 51/47 · BenchLM 78.8; Gemini 3.8/3.6 Flash, Gemma 4 · BenchLM 67.8. Project-based limits · no card."
-                    "OpenRouter" -> "DeepSeek V4.1 Flash · AA 40/38 · BenchLM 78.8; Nemotron 3 Ultra / 3.5 Super VL. Shared 20 RPM / 50 RPD (up to 1,000 RPD after $10 credit) · no card."
-                    "NVIDIA NIM" -> "DeepSeek V4, Kimi K3.1 Pro · AA 43 · BenchLM 70.1, Nemotron. Trial credits: about 40 RPM across 82 models · phone verification."
+                    "Google AI Studio" -> "Gemini Helium · AA Index v5.1 55 xhigh / 50 high · BenchLM 85.0; Gemini 4 Hydrogen · AA Index 51 xhigh / 47 high · BenchLM 78.8; Gemini 3.8/3.6 Flash, Gemma 4 · BenchLM 67.8. Project-based limits · no card."
+                    "OpenRouter" -> "DeepSeek V4.1 Flash · AA Index 40 max / 38 · BenchLM 78.8; Nemotron 3 Ultra / 3.5 Super VL. Shared 20 RPM / 50 RPD (up to 1,000 RPD after $10 credit) · no card."
+                    "NVIDIA NIM" -> "DeepSeek V4, Kimi K3.1 Pro · AA Index 43 · BenchLM 70.1, Nemotron. Trial credits: about 40 RPM across 82 models · phone verification."
                     "Groq" -> "Qwen 3.8 27B · BenchLM 53.5; GPT-OSS 120B/20B · BenchLM 37.4. 30 RPM, 1,000 RPD, 8K TPM, 200K TPD · no card."
                     "SambaNova" -> "DeepSeek V3.12, Gemma 4 31B, Llama 3.3 70B. 20 RPD per model · 1M context · no card."
                     "Cloudflare Workers AI" -> "Llama 4 Scout, Qwen, Gemma. 10,000 Neurons/day (about 100–500 requests) · account ID required · no card."
