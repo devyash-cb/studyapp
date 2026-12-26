@@ -190,6 +190,8 @@ object StudyBacklogStore {
         StudyEventLedger.record(context, "backlog_item_deleted", JSONObject().put("type", item.type))
     }
 
+    fun replaceAll(context: Context, items: List<StudyBacklogItem>) = save(context, items)
+
     fun exportJson(context: Context): String = JSONArray().also { a ->
         all(context).forEach { item ->
             a.put(JSONObject().put("id", item.id).put("title", item.title).put("type", item.type)
