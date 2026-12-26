@@ -116,7 +116,7 @@ object AiFeaturePrompts {
             AiSuiteFeature.TEST_ANALYST -> "Analyse manually entered marks, accuracy trends and weak chapters. Use chapter weightage only if supplied. Propose practice tasks."
             AiSuiteFeature.WEEKLY_COACH -> "Review the last seven days and suggest realistic next-week changes without punitive language."
         }
-        val contract = "For planner task proposals, retrieve planner_task_schema with <vigil_fetch id=\"planner_task_schema\" /> before producing JSON. For simple syllabus progress imports, retrieve syllabus_progress_schema with <vigil_fetch id=\"syllabus_progress_schema\" />. For any add, edit, rename or delete of chapters, topics or backlog items, retrieve study_structure_change_schema with <vigil_fetch id=\"study_structure_change_schema\" /> and return the exact <vigil_structure_update> JSON wrapper. Keep planner and study-structure changes separate. Never infer completion; every proposed change requires the app's preview and explicit user approval."
+        val contract = """For planner task proposals, retrieve planner_task_schema with <vigil_fetch id="planner_task_schema" /> before producing JSON. For simple syllabus progress imports, retrieve syllabus_progress_schema with <vigil_fetch id="syllabus_progress_schema" />. For any add, edit, rename or delete of chapters, topics or backlog items, retrieve study_structure_change_schema with <vigil_fetch id="study_structure_change_schema" /> and return the exact <vigil_structure_update> JSON wrapper. Keep planner and study-structure changes separate. Never infer completion; every proposed change requires the app's preview and explicit user approval."""
         val notes = notebookIds.distinct().mapNotNull { id ->
             if (id !in VigilAiAutomation.notebookIds()) null
             else VigilAiAutomation.notes(context, id).takeIf { it.isNotBlank() }?.let { "[$id]\n$it" }
@@ -124,7 +124,7 @@ object AiFeaturePrompts {
         val localContext = if (includeStudyContext) AiContextBuilder.build(context, feature).toString(2)
             else "(Local study context was not attached for this request.)"
         val wantsStructure = Regex("(?i)\\b(syllabus|chapter|chapters|topic|topics|backlog|backlogs|lecture|dpp|pyq|notes)\\b").containsMatchIn(request)
-        val structureContext = if (wantsStructure) "\nCURRENT LOCAL SYLLABUS, TOPICS AND BACKLOG (only for this relevant request):\n" + AiStructureContextBuilder.build(context) else ""
+        val structureContext = if (wantsStructure && includeStudyContext) "\nCURRENT LOCAL SYLLABUS, TOPICS AND BACKLOG (only for this relevant request):\n" + AiStructureContextBuilder.build(context) else ""
         return AiKnowledgeBase.addTierOne(context, "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nATTACHED AI COACH NOTEBOOKS:\n$notes\nLOCAL CONTEXT:\n$localContext$structureContext")
     }
 }
