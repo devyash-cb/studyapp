@@ -6822,6 +6822,7 @@ private fun AiCoachScreen(activity: MainActivity) {
     val tasks = PlannerStore.all(activity).filter { it.status != "completed" }
     val todayTasks = PlannerStore.all(activity).filter { it.plannedDate == StudyPlanningStore.today(activity) }
     val drafts = AiDraftApproval.pending(activity)
+    val structureDrafts = remember(refreshRevision) { AiStudyStructureDraftStore.pendingSummary(activity) }
     val automationMessages = AiChatStore.recent(activity, 200).filter { it.source.startsWith("Automation") }
     val lowAccounts = VigilSettingsStore.providerAccounts(activity, 2).filter { it.apiKey.isNotBlank() }
     val highAccounts = VigilSettingsStore.providerAccounts(activity, 1).filter { it.apiKey.isNotBlank() }
@@ -7308,6 +7309,30 @@ private fun AiCoachScreen(activity: MainActivity) {
                                             AiDraftApproval.discard(activity); activity.refreshUi()
                                         })
                                     }
+                                }
+                            }
+                        }
+
+                        if (structureDrafts.isNotEmpty()) {
+                            AtelierCard(compact = true) {
+                                SectionTitle("SYLLABUS & BACKLOG APPROVAL", "${structureDrafts.size} proposed changes")
+                                AText("Review these local chapter, topic and backlog changes. Nothing is applied until you approve.", size = 9, color = c.muted)
+                                structureDrafts.take(18).forEach { item ->
+                                    AText("• $item", size = 9, color = c.ink2)
+                                }
+                                if (structureDrafts.size > 18) AText("+ ${structureDrafts.size - 18} more changes", size = 9, color = c.muted)
+                                Spacer(Modifier.height(7.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    AtelierButton("Approve & apply", Modifier.weight(1f), compact = true, accent = true, onClick = {
+                                        runCatching { AiStudyStructureDraftStore.apply(activity) }
+                                            .onSuccess { status = "Applied $it syllabus, topic and backlog changes."; activity.refreshUi() }
+                                            .onFailure { status = "Study update failed: ${it.message ?: "unknown error"}"; activity.refreshUi() }
+                                    })
+                                    AtelierButton("Reject", Modifier.weight(1f), compact = true, onClick = {
+                                        AiStudyStructureDraftStore.reject(activity)
+                                        status = "The proposed study-structure changes were rejected. Your saved data is unchanged."
+                                        activity.refreshUi()
+                                    })
                                 }
                             }
                         }
