@@ -2135,7 +2135,7 @@ The Tier 2 fetcher and text protocol are source-implemented, but must be tested 
 ## 16. AI Coach message rendering, study changes and background execution
 
 - Every assistant response is rendered in a bordered message card. Markdown supports headings, bold/italic/strikethrough, inline code, fenced code, lists, quotes, tables and links; raw HTML is not executed.
-- Planner proposals are parsed into the existing pending planner draft and require explicit approval. They are not silently imported.
+- Planner proposals are parsed into the pending planner draft. Each proposed task has its own selection control; only selected tasks are imported after explicit approval. Reject all clears the pending draft.
 - AI can propose chapter, topic and six-lane backlog add/edit/rename/delete operations using `<vigil_structure_update>` and the Tier 2 `study_structure_change_schema.md`. Relevant requests receive a local snapshot of current chapters, topics, progress components and backlog items; this snapshot is sent only to the configured AI provider as part of that user request, never to Hugging Face.
 - Structure proposals are validated and staged locally. The AI Coach shows a change preview; only Approve & apply mutates local syllabus/topic/backlog stores. Reject discards the proposal. Chapter deletion also removes its topics and is called out in the preview.
 - The public Hugging Face repository is fixed in the app at `https://huggingface.co/datasets/devyash-cb/vigil`; users no longer configure it. Tier 2 files are downloaded from `ai_knowledge/tier2/` via the Hugging Face resolve endpoint. This repository must remain static app-wide documentation only.
