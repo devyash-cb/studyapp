@@ -64,7 +64,7 @@ object AiKnowledgeBase {
             }
             val previous = requestPattern.replace(response, "").trim()
             if (docs.isEmpty()) {
-                return previous + "\n\n[The requested Tier 2 reference could not be retrieved. Configure a public Hugging Face repository in Settings → AI & Content.]"
+                return previous + "\n\n[The requested Tier 2 reference could not be retrieved from the built-in Vigil knowledge repository. Check that the file exists under ai_knowledge/tier2/ and that the dataset is public.]"
             }
             val references = docs.joinToString("\n\n") { (id, body) ->
                 "BEGIN TIER 2 FILE: $id\n$body\nEND TIER 2 FILE: $id"
