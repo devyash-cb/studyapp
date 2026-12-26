@@ -7834,7 +7834,7 @@ private fun AiCoachRichContent(body: String) {
                     ))
                     index++
                 }
-                line.matches(Regex("^(-{3,}|\*{3,}|_{3,})$")) -> { Box(Modifier.fillMaxWidth().height(1.dp).background(c.border)); index++ }
+                line.matches(Regex("""^(-{3,}|\\*{3,}|_{3,})$""")) -> { Box(Modifier.fillMaxWidth().height(1.dp).background(c.border)); index++ }
                 line.startsWith(">") -> {
                     val quote = mutableListOf<String>()
                     while (index < lines.size && lines[index].trim().startsWith(">")) { quote.add(lines[index].trim().removePrefix(">").trim()); index++ }
@@ -7877,7 +7877,7 @@ private fun AiCoachRichContent(body: String) {
                         val next = lines[index].trim()
                         if (next.isBlank() || next.startsWith("#") || next.startsWith("```") || next.startsWith(">") ||
                             next.startsWith("|") || next.startsWith("- ") || next.startsWith("* ") || next.startsWith("• ") ||
-                            next.matches(Regex("""^\d+[.)]\s+.*""")) || next.matches(Regex("^(-{3,}|\*{3,}|_{3,})$"))) break
+                            next.matches(Regex("""^\d+[.)]\s+.*""")) || next.matches(Regex("""^(-{3,}|\\*{3,}|_{3,})$"""))) break
                         paragraph.add(next); index++
                     }
                     if (paragraph.isEmpty()) index++ else BasicText(aiInlineMarkdown(paragraph.joinToString(" "), c),
