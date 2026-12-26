@@ -27,17 +27,16 @@ object AiStudyStructureDraftStore {
 
     fun capture(context: Context, response: String): String {
         val match = Regex(
-            """<vigil_structure_update\\s*>([\\s\\S]*?)</vigil_structure_update>""",
+            """<vigil_structure_update\s*>([\s\S]*?)</vigil_structure_update>""",
             RegexOption.IGNORE_CASE
         ).find(response) ?: return response
         val raw = match.groupValues[1].trim()
         val plan = buildPlan(context, raw)
         prefs(context).edit().putString(KEY, raw).apply()
-        val preview = plan.summary.take(20).joinToString("\\n") { "- $it" }
         val hidden = response.replaceRange(match.range, "").trim()
-        return (hidden + "\\n\\n## Study structure changes ready for review\\n\\n" +
-            plan.summary.take(20).joinToString("\\n") { "- $it" } +
-            "\\n\\n**Nothing has changed yet.** Review and approve the change set below to apply it.")
+        return (hidden + "\n\n## Study structure changes ready for review\n\n" +
+            plan.summary.take(20).joinToString("\n") { "- $it" } +
+            "\n\n**Nothing has changed yet.** Review and approve the change set below to apply it.")
     }
 
     fun pendingSummary(context: Context): List<String> {
