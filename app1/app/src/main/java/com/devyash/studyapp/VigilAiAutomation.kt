@@ -20,30 +20,67 @@ object VigilAiAutomation {
     private const val QUEUE="queue"
     private const val HISTORY="history"
     private const val NOTES="coach_notes"
-    private const val MAX_NOTES=40000 // approximately 10k tokens of compact text
+    private const val NOTEBOOKS="coach_notebooks"
+    private const val CHAT_NOTE_LIMIT=70000
+    private const val AUTOMATION_NOTE_LIMIT=40000
     private fun prefs(c:Context)=c.getSharedPreferences(PREFS,0)
     private fun read(c:Context,k:String)=runCatching{JSONArray(prefs(c).getString(k,"[]"))}.getOrDefault(JSONArray())
     private fun write(c:Context,k:String,a:JSONArray){prefs(c).edit().putString(k,a.toString()).apply()}
-    fun notes(c:Context)=prefs(c).getString(NOTES,"").orEmpty().take(MAX_NOTES)
-    fun saveNotes(c:Context,value:String){prefs(c).edit().putString(NOTES,value.take(MAX_NOTES)).apply()}
-    /** Apply the model's explicit note-update block by asking High-tier AI to rewrite the complete bounded notes. */
-    fun applyNoteUpdate(c:Context,response:String):String {
+    private val validNotebookIds=listOf("daily","next_day_plan","weekly","monthly","general_chat")
+    private fun limitFor(id:String)=if(id=="general_chat") CHAT_NOTE_LIMIT else AUTOMATION_NOTE_LIMIT
+    private fun readNotebooks(c:Context):JSONObject {
+        val p=prefs(c)
+        val stored=p.getString(NOTEBOOKS,null)
+        if(stored!=null)return runCatching{JSONObject(stored)}.getOrDefault(JSONObject())
+        val migrated=p.getString(NOTES,"").orEmpty().take(CHAT_NOTE_LIMIT)
+        val initial=JSONObject().put("general_chat",migrated)
+        p.edit().putString(NOTEBOOKS,initial.toString()).apply()
+        return initial
+    }
+    fun notes(c:Context)=notes(c,"general_chat")
+    fun notes(c:Context,notebookId:String)=readNotebooks(c).optString(notebookId).take(limitFor(notebookId))
+    fun saveNotes(c:Context,value:String)=saveNotes(c,"general_chat",value)
+    fun saveNotes(c:Context,notebookId:String,value:String) {
+        require(notebookId in validNotebookIds){"Unknown AI Coach notebook."}
+        val all=readNotebooks(c).put(notebookId,value.take(limitFor(notebookId)))
+        prefs(c).edit().putString(NOTEBOOKS,all.toString()).putString(NOTES,all.optString("general_chat")).apply()
+    }
+    fun notebookIds()=validNotebookIds
+    fun notebookLimit(notebookId:String)=limitFor(notebookId)
+    fun saveAutomationConfig(c:Context,id:String,value:String) {
+        require(id in listOf("daily","next_day_plan","weekly","monthly"))
+        prefs(c).edit().putString("automation_config_"+id,value.take(2000)).apply()
+    }
+    fun automationConfig(c:Context,id:String)=prefs(c).getString("automation_config_"+id,"").orEmpty()
+    /** Apply the model explicit note-update block by asking High-tier AI to rewrite one bounded notebook. */
+    fun applyNoteUpdate(c:Context,response:String,notebookId:String="general_chat"):String {
+        val modern = Regex(
+            """<ai\s+note\s+update(?:\s+notebook=["']([^"']+)["'])?\s*>(.*?)</ai\s+note\s+update>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        ).find(response)
         val start="<Ai coach in app notes - update/add - start>"
         val end="<Ai coach in app notes - update/add - end>"
-        val a=response.indexOf(start);val b=if(a>=0)response.indexOf(end,a+start.length) else -1
-        if(a<0||b<a)return response
-        val addition=response.substring(a+start.length,b).trim()
+        val legacyStart=response.indexOf(start)
+        val legacyEnd=if(legacyStart>=0) response.indexOf(end,legacyStart+start.length) else -1
+        val targetId=modern?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() } ?: notebookId
+        require(targetId in validNotebookIds) { "AI note update referenced an unknown notebook." }
+        val a=modern?.range?.first ?: legacyStart
+        val b=modern?.range?.last?.plus(1) ?: if(legacyEnd>=0) legacyEnd+end.length else -1
+        if(a<0 || b<=a) return response
+        val addition=modern?.groupValues?.getOrNull(2)?.trim()
+            ?: response.substring(legacyStart+start.length,legacyEnd).trim()
         require(addition.isNotBlank()){"AI note update block was empty."}
-        val old=notes(c).ifBlank{"(No existing notes.)"}
-        val prompt="""Rewrite the complete local AI Coach notes. Incorporate the new information, preserve useful current facts, merge duplicates, remove stale/conflicting notes where appropriate, and keep the result concise. Do not add assumptions. Return ONLY the replacement notes, no markdown fences or explanation. Hard limit: $MAX_NOTES characters.
+        val limit=limitFor(targetId)
+        val old=notes(c,targetId).ifBlank{"(No existing notes.)"}
+        val prompt="""Rewrite the complete local AI Coach notes. Incorporate the new information, preserve useful current facts, merge duplicates, remove stale/conflicting notes where appropriate, and keep the result concise. Do not add assumptions. Return ONLY the replacement notes, no markdown fences or explanation. Hard limit: $limit characters.
 CURRENT NOTES:
 $old
 NEW INFORMATION:
 $addition"""
         val compacted=AiRequestExecutor.generate(c,AiWorkload.COMPLEX_REASONING,prompt).trim()
-        require(compacted.isNotBlank()&&compacted.length<=MAX_NOTES){"The rewritten notes were empty or exceeded the storage limit."}
-        saveNotes(c,compacted)
-        return (response.substring(0,a)+response.substring(b+end.length)).trim()
+        require(compacted.isNotBlank()&&compacted.length<=limit){"The rewritten notes were empty or exceeded the storage limit."}
+        saveNotes(c,targetId,compacted)
+        return (response.substring(0,a)+response.substring(b)).trim()
     }
     fun queue(c:Context)= (0 until read(c,QUEUE).length()).mapNotNull{read(c,QUEUE).optJSONObject(it)}
     fun history(c:Context,period:String?=null,limit:Int=100)= (0 until read(c,HISTORY).length()).mapNotNull{read(c,HISTORY).optJSONObject(it)}
@@ -138,10 +175,10 @@ $addition"""
                 updateJob(c,id){it.put("status","running").put("attempts",attempt).put("lastAttemptAt",now)}
                 val result=runCatching{runJob(c,period,key)}
                 result.onSuccess{rawBody->
-                    val body=runCatching{applyNoteUpdate(c,rawBody)}.getOrDefault(rawBody)
+                    val body=runCatching{applyNoteUpdate(c,rawBody,period)}.getOrDefault(rawBody)
                     updateStatus(c,id,"completed")
                     archive(c,JSONObject().put("id",id).put("period",period).put("periodKey",key).put("createdAt",now).put("status","completed").put("body",body).put("tier","High").put("attempts",attempt))
-                    AiChatStore.add(c,"assistant",body,"Automation · "+period.replace('_',' ').uppercase())
+                    AiChatStore.add(c,"assistant",body,"Automation · "+period.replace('_',' ').uppercase(),"automation:"+id)
                     notify(c,period.replace('_',' ').uppercase()+" ready","Your Vigil AI analysis is ready in AI Coach.")
                 }.onFailure{e->
                     val exhausted=attempt>=3
@@ -151,7 +188,7 @@ $addition"""
                     archive(c,JSONObject().put("id",id).put("period",period).put("periodKey",key).put("createdAt",now)
                         .put("status","failed").put("error",e.message?:e.javaClass.simpleName).put("attemptsInCycle",attempt)
                         .put("retryAt",retryAt).put("tier","High"))
-                    if(exhausted)notify("Automation needs attention",period.replace('_',' ').uppercase()+" failed three times. Vigil will retry in 3 hours.")
+                    if(exhausted)notify(c,"Automation needs attention",period.replace('_',' ').uppercase()+" failed three times. Vigil will retry in 3 hours.")
                 }
             } finally {
                 synchronized(this){queueWorkerRunning=false}
@@ -172,17 +209,17 @@ $addition"""
         val feature=if(period=="next_day_plan")AiSuiteFeature.PLANNER else if(period=="weekly")AiSuiteFeature.WEEKLY_COACH else AiSuiteFeature.PERFORMANCE
         val data=AiContextBuilder.build(c,feature)
         val latest=history(c,null,10).firstOrNull()?.optString("body").orEmpty()
-        val instruction=when(period){
-            "daily"->"Write the DAILY report for logical day "+key+". Cover planned vs actual tasks, timer study, breaks, unexpected interruptions, subject allocation, tests and next-day actions."
-            "weekly"->"Write the WEEKLY report ending "+key+". Compare the latest 7 logical days with the prior 7 days. Cover study trends, plan adherence, rollovers, syllabus, tests, repeated weaknesses and next-week strategy."
-            "monthly"->"Write the MONTHLY report for "+key+". Compare with previous month. Consider exam dates, test trends, syllabus completion and backlogs. Transition toward full-syllabus mocks as exams approach."
-            else->"Create the NEXT-DAY PLAN for the logical day after "+key+". Use rolled-over tasks, backlog, syllabus completion, upcoming exam dates, recent report trends and local AI Coach notes. Prioritise full-syllabus tests/mocks as exams approach; do not schedule isolated theory by habit when exam timing makes mocks/revision more urgent. Respect sleep, rest slots, coaching hours and the setting allowing AI to plan during coaching. Provide flexible windows, buffers and fallback slots. Return drafts only; never modify planner data."
-        }
+        val instruction = AiKnowledgeBase.automationPrompt(c, period).replace("{{PERIOD_KEY}}", key)
         val prompt="You are Vigil's High-tier academic intelligence. Use only the supplied records. Never invent marks, mastery or availability. Separate measured facts, interpretations and recommendations. State missing data. "+instruction+
-            "\nLOCAL AI COACH NOTES (compact persistent context):\n"+notes(c).ifBlank{"(none)"}+
+            "\nLOCAL AI COACH NOTES (compact persistent context):\n"+notes(c,period).ifBlank{"(none)"}+
             "\nPREVIOUS REPORT FOR TREND CONTINUITY:\n"+latest.take(5000)+
             "\nLOCAL SOURCE DATA JSON:\n"+data.toString()
-        return AiRequestExecutor.generate(c,AiWorkload.WEEKLY_COACH,prompt)
+        val configured=automationConfig(c,period)
+        val completePrompt = prompt +
+            "\n\nAUTOMATION-SPECIFIC USER CONFIGURATION:\n" +
+            configured.ifBlank { "(default instructions)" } +
+            "\nIf useful, append an update block exactly as <Ai coach in app notes - update/add - start> ... <Ai coach in app notes - update/add - end>. Only include genuinely new durable facts."
+        return AiRequestExecutor.generate(c, AiWorkload.WEEKLY_COACH, completePrompt)
     }
     private fun notify(c:Context,title:String,msg:String){
         val nm=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

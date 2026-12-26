@@ -17,19 +17,6 @@ object AiContextBuilder {
             AiSuiteFeature.PERFORMANCE, AiSuiteFeature.WEEKLY_COACH -> all
             else -> all.filter { it.status != "completed" }
         }.take(150)
-        val syllabus = JSONArray()
-        StudyPlanningStore.chapters(context).forEach { item ->
-            syllabus.put(JSONObject().put("subject", item.subject).put("chapter", item.chapter)
-                .put("status", item.status).put("weightagePercent", item.weightage ?: JSONObject.NULL))
-        }
-        val topicProgress = JSONArray()
-        StudyTopicStore.all(context).forEach { topic ->
-            topicProgress.put(JSONObject().put("subject",topic.subject).put("chapter",topic.chapter).put("topic",topic.title)
-                .put("overallStatus",topic.status).put("progress",JSONObject()
-                    .put("lecture",topic.lectureStatus).put("notes",topic.notesStatus).put("practice",topic.practiceStatus)
-                    .put("chapter_test",topic.chapterTestStatus).put("revision",topic.revisionStatus).put("mastery",topic.masteryStatus))
-                .put("backlogParts",JSONArray(topic.backlogParts.toList())))
-        }
         val exams = JSONArray()
         StudyPlanningStore.exams(context).forEach { item ->
             exams.put(JSONObject().put("title", item.title).put("date", item.date).put("note", item.note))
@@ -57,8 +44,9 @@ object AiContextBuilder {
         }
         return JSONObject().put("feature", feature.name)
             .put("today", SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()))
-            .put("tasks", tasks).put("recordedSessions", recordedSessions).put("syllabus", syllabus)
-            .put("topicProgress",topicProgress).put("exams", exams)
+            .put("tasks", tasks).put("recordedSessions", recordedSessions)
+            .put("syllabusCounts", JSONObject().put("chapters", StudyPlanningStore.chapters(context).size)
+                .put("topics", StudyTopicStore.all(context).size)).put("exams", exams)
             .put("weeklyAvailability", availability).put("backlogRolloverHistory", JSONArray().also { history ->
                 StudyPlanningStore.rollovers(context).take(30).forEach { move -> history.put(JSONObject()
                     .put("title", move.title).put("fromDate", move.fromDate).put("toDate", move.toDate)) }
@@ -82,17 +70,44 @@ object AiContextBuilder {
                     }
                 }
             } else JSONArray())
-            .put("subtopics", if (feature == AiSuiteFeature.PLANNER || feature == AiSuiteFeature.TEST_ANALYST || feature == AiSuiteFeature.WEEKLY_COACH) {
-                JSONArray().also { items -> StudyIntelligenceEngine.subtopics(context).take(150).forEach { items.put(it) } }
-            } else JSONArray())
             .put("weeklyUsageSummary", if (feature == AiSuiteFeature.PERFORMANCE || feature == AiSuiteFeature.WEEKLY_COACH)
                 UsageTracker.aiReadySummaryWeek(context) else "")
     }
 }
 
+object AiStructureContextBuilder {
+    fun build(context: Context): String {
+        val chapters = JSONArray()
+        StudyPlanningStore.chapters(context).take(500).forEach { chapter ->
+            chapters.put(JSONObject().put("id", chapter.id).put("subject", chapter.subject)
+                .put("chapter", chapter.chapter).put("status", chapter.status)
+                .put("classLevel", chapter.classLevel).put("weightage", chapter.weightage ?: JSONObject.NULL))
+        }
+        val topics = JSONArray()
+        StudyTopicStore.all(context).take(3000).forEach { topic ->
+            topics.put(JSONObject().put("id", topic.id).put("subject", topic.subject)
+                .put("chapter", topic.chapter).put("topic", topic.title)
+                .put("progress", JSONObject().put("lecture", topic.lectureStatus)
+                    .put("notes", topic.notesStatus).put("practice", topic.practiceStatus)
+                    .put("chapter_test", topic.chapterTestStatus).put("revision", topic.revisionStatus)
+                    .put("mastery", topic.masteryStatus))
+                .put("backlogParts", JSONArray(topic.backlogParts.toList())))
+        }
+        val backlogs = JSONArray()
+        StudyBacklogStore.all(context).take(1000).forEach { item ->
+            backlogs.put(JSONObject().put("id", item.id).put("type", item.type)
+                .put("title", item.title).put("subject", item.subject).put("chapter", item.chapter)
+                .put("note", item.note).put("done", item.done))
+        }
+        return JSONObject().put("chapters", chapters).put("topics", topics).put("backlogs", backlogs).toString(2).take(26000)
+    }
+}
+
+
 object AiFeaturePrompts {
-    fun prompt(context: Context, feature: AiSuiteFeature, request: String = ""): String {
-        val role = "You are Vigil, a careful study assistant. Use only supplied facts. Never invent marks, availability, syllabus coverage or completed work. Treat missing information as unknown. Never claim to have changed local data. Return concise actionable output."
+    fun prompt(context: Context, feature: AiSuiteFeature, request: String = "",
+        includeStudyContext: Boolean = true, notebookIds: List<String> = listOf("general_chat")): String {
+        val role = "You are Vigil, a careful study assistant. Use only supplied facts. Never invent marks, availability, syllabus coverage or completed work. Treat missing information as unknown. Never claim to have changed local data. Return concise actionable output. If the user shares a genuinely durable study preference or goal, append it in a note-update block exactly marked <Ai coach in app notes - update/add - start> and <Ai coach in app notes - update/add - end>. Do not store temporary requests or sensitive information. For syllabus, topic or backlog modifications, prepare a structured change set only; never say it has been applied before the user approves it."
         val instruction = when (feature) {
             AiSuiteFeature.PLANNER -> "Create a realistic daily/weekly study plan, distribute practice/revision/mocks, leave buffer, and respect sleep/rest windows. Only Weekly Coach may use protected windows when the explicit Coaching→Plan toggle is enabled. If availability or syllabus is missing, ask rather than assume."
             AiSuiteFeature.PERFORMANCE -> "Analyse planned versus completed work, rollovers, skips, subject consistency, usage patterns and bottlenecks. App-open time is not proof of learning."
@@ -101,16 +116,27 @@ object AiFeaturePrompts {
             AiSuiteFeature.TEST_ANALYST -> "Analyse manually entered marks, accuracy trends and weak chapters. Use chapter weightage only if supplied. Propose practice tasks."
             AiSuiteFeature.WEEKLY_COACH -> "Review the last seven days and suggest realistic next-week changes without punitive language."
         }
-        val contract = "If proposing tasks, return ONLY raw JSON: {\"version\":1,\"tasks\":[{\"title\":\"...\",\"subject\":\"...\",\"chapter\":\"...\",\"category\":\"question_practice\",\"plannedDate\":\"YYYY-MM-DD\",\"plannedStartMinute\":540,\"plannedMinutes\":45,\"priority\":2,\"status\":\"pending\",\"notes\":\"\"}]}. No markdown fences. Tasks are drafts requiring user approval. When asked to update syllabus position, return a separate raw JSON object using schema vigil.syllabus-progress.v1 with chapters:[{subject,chapter,status}] and topics:[{subject,chapter,topic,progress:{lecture,notes,practice,chapter_test,revision,mastery}}]. Each progress value must be not_started, done or backlog. Never infer completion; unknown items remain not_started. This is a proposed update requiring preview and approval in Vigil."
-        val syllabus = runCatching { context.assets.open("jee-syllabus.md").bufferedReader().use { it.readText() } }.getOrDefault("")
-        return "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nLOCAL CONTEXT:\n${AiContextBuilder.build(context, feature).toString(2)}\n\nCANONICAL SYLLABUS (subject|class|chapter|topics):\n$syllabus"
+        val contract = """For planner task proposals, retrieve planner_task_schema with <vigil_fetch id="planner_task_schema" /> before producing JSON. For simple syllabus progress imports, retrieve syllabus_progress_schema with <vigil_fetch id="syllabus_progress_schema" />. For any add, edit, rename or delete of chapters, topics or backlog items, retrieve study_structure_change_schema with <vigil_fetch id="study_structure_change_schema" /> and return the exact <vigil_structure_update> JSON wrapper. Keep planner and study-structure changes separate. Never infer completion; every proposed change requires the app's preview and explicit user approval."""
+        val notes = notebookIds.distinct().mapNotNull { id ->
+            if (id !in VigilAiAutomation.notebookIds()) null
+            else VigilAiAutomation.notes(context, id).takeIf { it.isNotBlank() }?.let { "[$id]\n$it" }
+        }.joinToString("\n\n").ifBlank { "(No notebooks attached.)" }
+        val localContext = if (includeStudyContext) AiContextBuilder.build(context, feature).toString(2)
+            else "(Local study context was not attached for this request.)"
+        val wantsStructure = Regex("(?i)\\b(syllabus|chapter|chapters|topic|topics|backlog|backlogs|lecture|dpp|pyq|notes)\\b").containsMatchIn(request)
+        val structureContext = if (wantsStructure && includeStudyContext) "\nCURRENT LOCAL SYLLABUS, TOPICS AND BACKLOG (only for this relevant request):\n" + AiStructureContextBuilder.build(context) else ""
+        return AiKnowledgeBase.addTierOne(context, "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nATTACHED AI COACH NOTEBOOKS:\n$notes\nLOCAL CONTEXT:\n$localContext$structureContext")
     }
 }
 
 object AiOutputValidator {
     fun parseTaskDraft(raw: String, context: Context? = null, requireSlots: Boolean = false, coachingOverride: Boolean = false): List<StudyTask> {
-        val value = raw.trim()
-        require(value.startsWith("{") && value.endsWith("}")) { "AI output must be raw JSON without markdown fences." }
+        val wrapped = Regex(
+            """<planner\s+draft(?:\s+name=["'][^"']*["'])?\s*>(.*?)</planner\s+draft>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        ).find(raw)?.groupValues?.get(1)?.trim()
+        val value = wrapped ?: raw.trim()
+        require(value.startsWith("{") && value.endsWith("}")) { "AI output must be raw JSON or a named planner draft block." }
         val root = JSONObject(value)
         require(root.optInt("version", -1) == PlannerStore.FILE_VERSION) { "Unsupported AI draft version." }
         val input = root.optJSONArray("tasks") ?: error("Missing tasks array.")
@@ -166,6 +192,18 @@ object AiDraftApproval {
                 plannedStartMinute = if (o.isNull("plannedStartMinute")) null else o.optInt("plannedStartMinute"))
         } }.getOrDefault(emptyList())
     }
+    fun approveSelected(context: Context, selectedIds: Set<String>): Int {
+        val allDrafts = pending(context)
+        val selected = allDrafts.filter { it.id in selectedIds }
+        require(selected.isNotEmpty()) { "Select at least one task to approve." }
+        val existing = PlannerStore.all(context).map { it.id }.toSet()
+        require(selected.none { it.id in existing }) { "This draft was already imported." }
+        PlannerStore.save(context, PlannerStore.all(context) + selected)
+        StudyEventLedger.record(context, "ai_draft_approved", JSONObject().put("taskCount", selected.size))
+        discard(context)
+        return selected.size
+    }
+
     fun approve(context: Context): Int {
         val tasks = pending(context); require(tasks.isNotEmpty()) { "No pending AI draft." }
         val existing = PlannerStore.all(context).map { it.id }.toSet()

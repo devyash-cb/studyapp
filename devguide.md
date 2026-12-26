@@ -1,17 +1,18 @@
 # VIGIL — Developer Guide
 
-> **Source of truth:** updated against the current open PR #12 working branch after the test-task scope, test-result metadata and Quizrr PDF pipeline changes.
+> **Source of truth:** updated against the complete current open PR #13, including all 22 commits on its head branch.
 >
 > **Repository:** devyash-cb/studyapp  
-> **Active PR:** #12 — Reports, test analytics and study workflow improvements  
-> **Branch:** polish/report  
-> **Base:** main  
-> **Latest inspected branch head before this documentation update:** 93a84d7883463b6c605b6ef41f1a31ebc1245ba2  
-> **track.json:** version 78
-> **Latest CI:** build #158 succeeded for head 93a84d7883463b6c605b6ef41f1a31ebc1245ba2.  
-> **Merge state:** PR #12 remains open; do not merge unless explicitly requested.
+> **Active PR:** [#13 — Rebuild AI Coach UI and separate automation memory](https://github.com/devyash-cb/studyapp/pull/13)  
+> **Branch:** `polish/ai-coach`  
+> **Base:** `main`  
+> **Inspected PR head:** `fa4593818cef48b942bb9f4a00eaa4fac111e760`  
+> **track.json:** version 85  
+> **Changed files in PR #13:** 7  
+> **Commits in PR #13:** 22  
+> **Merge state:** PR #13 is open and has not been merged. Keep documentation and follow-up work on this existing PR branch unless explicitly instructed otherwise.
 >
-> The guide is maintained against the PR branch, not the default branch. Source code remains authoritative. CI compilation and physical Android-device verification must be recorded separately.
+> The guide is maintained against the PR branch, not the default branch. Source code is authoritative. CI compilation, live provider/API behavior and physical Android-device verification must be recorded separately.
 
 This is an implementation and maintenance guide, not a claim that every Android/device behaviour has been physically verified. Source code is authoritative when this guide and UI copy disagree. Update this file whenever a feature, screen, callback, permission, storage key, schema, service or build workflow changes.
 
@@ -1755,3 +1756,380 @@ Recommended next schema: `vigil.quizrr-result.v3`, retaining the v2 top-level to
 - Schedule descriptions are informational; enable/disable controls and editable schedule settings are not part of this page. The configured day boundary remains managed in Settings.
 - Verify notes and automation archive are included in complete-profile export/import before claiming complete backup coverage.
 - Recheck all five themes, small-screen scrolling, empty states, long report content, offline queue recovery and the manual confirmation gate on a physical device.
+
+---
+
+## 2026-12-24 — Current open PR #13: AI Coach rebuild, conversations, notebooks and automation control centre
+
+This section describes the actual code currently present at PR #13 head `fa4593818cef48b942bb9f4a00eaa4fac111e760`. It supersedes older AI Coach descriptions above wherever the older page layout, conversation model, notes model, usage reporting or automation UI differs. The source files and current PR diff remain authoritative.
+
+### PR scope and changed-file inventory
+
+PR #13 is titled **Rebuild AI Coach UI and separate automation memory** and targets `main` from `polish/ai-coach`. It currently contains 22 commits and changes exactly these seven paths:
+
+| Changed path | What this PR changes |
+|---|---|
+| `HTML pages/AI Coach.html` | Standalone dark AI Coach UI/UX prototype showing Overview, AI Coach and Automations tabs, responsive chat, drawers, dialogs, notebook and usage views. It is a reference page, not the Android runtime screen. |
+| `app1/app/src/main/java/com/devyash/studyapp/AiChatStore.kt` | Local multi-conversation message store, conversation metadata, active conversation selection, import/export and clear operations. |
+| `app1/app/src/main/java/com/devyash/studyapp/AiRequestExecutor.kt` | Captures provider-reported token usage for supported text and Gemini PDF requests; stores model/provider usage records. |
+| `app1/app/src/main/java/com/devyash/studyapp/AiSuite.kt` | Keeps the study-context and output-validation/approval contracts used by Coach and planner drafts; the current prompt path includes durable-note instructions and separate task/syllabus proposal contracts. |
+| `app1/app/src/main/java/com/devyash/studyapp/AtelierUi.kt` | Implements the Android Overview / AI Coach / Automations experience, rich response rendering, conversation history, notebook editor, model usage, existing-plan confirmation, automation configuration and run details. |
+| `app1/app/src/main/java/com/devyash/studyapp/VigilAiAutomation.kt` | Adds five local notebooks, migration of legacy notes, per-automation prompt configuration and notebook routing, and preserves the scheduled queue/retry/report archive. |
+| `track.json` | Build marker is currently version 85. This value is already part of the PR head; do not increment it merely for this documentation-only commit. |
+
+No source files outside this list are changed by the current PR diff. Existing planner, reports, timer, syllabus and schedule stores are consumed as context but are not rewritten by this PR.
+
+### 1. Android page structure
+
+The native page is `AiCoachScreen(activity)` in `AtelierUi.kt`. It uses the existing Vigil Atelier Compose design system and has three top-level tabs:
+
+1. **Overview**
+   - Explains the study-context and human-approval model.
+   - Shows counts for open planner tasks, pending AI planner drafts and automation findings.
+   - Shows High- and Low-tier configured provider counts and today's started request count.
+   - Shows the latest automation findings with a route into their corresponding conversation.
+   - Provides Model usage and AI notebooks entry points.
+   - Shows a reminder when planner drafts are waiting for approval.
+
+2. **AI Coach**
+   - Displays the currently selected conversation and its messages.
+   - Opens past conversations through the history control.
+   - Creates a new independent conversation.
+   - Provides quick-start prompts for weak chapters, daily planning and test analysis.
+   - Lets the user write a free-form request and review the exact prompt before sending.
+   - Displays user and assistant messages with source labels and timestamps.
+   - Renders headings, ordinary text, numbered lines, bullet lines and pipe-delimited table rows using `AiCoachRichContent`.
+   - Provides Copy response and, where relevant, View planned tasks actions.
+   - Displays proposed planner tasks in a dedicated approval section with Approve & add and Reject actions.
+   - Provides the existing-plan confirmation dialog before a request to plan today is sent when today's planner already contains tasks.
+
+3. **Automations**
+   - Opens `AiAutomationPanel(activity, onOpenCoach)`.
+   - Shows logical day boundary, queue counts, archive count and automation-message count.
+   - Lists four scheduled workflows and their per-workflow configuration controls.
+   - Provides five manual analysis actions, each with a prompt-review step.
+   - Shows queued/running/failed jobs, retry action and refresh action.
+   - Shows High/Low configured account counts, today's request count and recent request lifecycle events.
+   - Filters archived runs and opens a run-details dialog.
+   - Can open a completed automation result directly in its dedicated AI Coach conversation.
+
+The standalone HTML prototype is useful for design review. It must not be described as a WebView implementation: the actual Android screen is native Compose.
+
+### 2. Conversation data model and lifecycle
+
+Owner: `AiChatStore.kt`.
+
+- `AiChatMessage` stores `id`, `role`, `body`, `source`, `createdAt` and `conversationId`.
+- `AiConversation` is derived from stored messages and contains ID, display title, latest timestamp, message count and source.
+- The active conversation ID is stored separately. Older records without a conversation ID are read as the legacy `main` conversation.
+- `startConversation` creates a UUID and makes it active. `selectConversation` changes the active ID.
+- `messages(context, conversationId)` returns only that conversation's messages.
+- Conversation titles are derived from the first user message (up to 52 characters), falling back to an automation/source label.
+- Conversation history is sorted by most recent activity.
+- The local message collection is capped at 200 messages. Each stored body is capped at 12,000 characters and source at 40 characters.
+- User and assistant messages are saved locally. Automation messages are saved with an Automation source and a distinct conversation ID, rather than being mixed into the current user chat.
+- `clearConversation` removes one conversation and returns the active selection to `main` if that thread was active. `clear` removes all messages and resets the active ID; it does not clear the separate automation notebooks or archive.
+- JSON export includes IDs, role, body, source, timestamp and conversation ID. Import accepts at most 200 messages, validates role/body/length, merges by message ID, sorts by timestamp and retains the newest 200.
+- The AI Coach request path includes up to the last 12 messages from the current conversation as continuity context, with each included message truncated to 1,800 characters.
+
+### 3. Prompt review, existing-plan reminder and planner approval
+
+The direct Coach request flow remains explicitly user-controlled:
+
+1. The user writes or selects a request.
+2. The screen classifies it into a feature/workload path: planner, test analyst, performance/weak-chapter analysis or general assistant.
+3. Vigil builds the prompt from the selected feature, local study context, canonical syllabus and general-chat notes.
+4. The last 12 conversation messages may be appended for continuity.
+5. The exact generated prompt is shown in **Review before sending**.
+6. Only **Confirm & send** starts the provider request. Cancel closes the review without sending.
+7. The user's message and assistant response are saved in the selected conversation. A generated result is also added to AI report history.
+8. An explicit note-update block is processed into the General chat notebook.
+9. If the response is a valid task-draft JSON object, it is stored as a pending draft instead of being applied to Planner.
+
+**Existing-plan guard:** when the request asks to plan today and today's plan already has one or more tasks, the UI first shows the current tasks and offers:
+- **Review changes** — routes the user to Planner.
+- **I know what I'm doing** — proceeds with the exact original user request retained in state; it does not replace the request with generic wording.
+- **Cancel** — closes the reminder.
+
+**Planner draft gate:** task drafts are parsed and validated before storage. The UI shows proposed task titles, dates and durations. Only **Approve & add** calls the approval store and writes tasks to Planner. **Reject** discards the pending draft. No model response directly edits existing planner tasks.
+
+The task parser enforces the current planner file version, 1–100 tasks, valid non-empty titles up to 120 characters, known task categories, valid dates, durations of 1–1,440 minutes, priorities 1–3, pending-only status and valid optional start minutes. When context is supplied it also rejects protected sleep/rest/coaching intervals according to the applicable override and checks saved weekly availability. Syllabus-progress proposals remain a separate schema and approval path; they are not automatically applied by this Coach conversation flow.
+
+### 4. Rich response rendering
+
+Owner: `AiCoachRichContent` in `AtelierUi.kt`.
+
+- Lines beginning with Markdown heading markers render as emphasized headings.
+- Lines beginning with `- ` or `• ` render as bullet rows.
+- Numbered lines render as numbered text.
+- Pipe-delimited lines render as compact table-like rows; separator rows made from dashes/colons are omitted.
+- Other lines render as ordinary response text.
+- This is a lightweight line-oriented renderer, not a complete Markdown parser. Nested Markdown, code highlighting, links and complex table semantics are not guaranteed.
+- Assistant messages provide a copy action. The planned-task viewer is a view of existing today's tasks, not an approval shortcut.
+
+### 5. Five separate AI notebooks
+
+Owner: `VigilAiAutomation.kt`, displayed and edited from `AtelierUi.kt`.
+
+The old single notes string is replaced by a JSON object of separate notebook values:
+
+| Notebook ID | UI label | Maximum size | Intended content |
+|---|---|---:|---|
+| `daily` | Daily analysis | 40,000 characters | Durable context for daily performance automation. |
+| `next_day_plan` | Next-day planning | 40,000 characters | Context relevant to next-day planning. |
+| `weekly` | Weekly coach | 40,000 characters | Durable context for weekly coaching. |
+| `monthly` | Monthly strategy | 40,000 characters | Context relevant to monthly strategy. |
+| `general_chat` | General chat | 70,000 characters | Persistent context for direct Coach chat and manual analyses routed to general chat. |
+
+Notebook behavior:
+- The notebook list shows each notebook's used/maximum character count and a usage bar.
+- The user can open and edit a notebook, save it locally or close the editor.
+- The data is stored on the device in the `vigil_ai_automation` SharedPreferences JSON value `coach_notebooks`.
+- On first read, if the new notebook object does not exist, the previous `coach_notes` value is migrated into `general_chat`; other notebooks start empty.
+- Existing `notes(context)` and `saveNotes(context, value)` compatibility methods now target General chat.
+- The four scheduled workflows read the notebook matching their period ID. Manual analysis actions select a matching notebook (daily, weekly, monthly or next-day); the test weakness scan uses General chat.
+- Note updates use the exact markers `<Ai coach in app notes - update/add - start>` and `<Ai coach in app notes - update/add - end>`. When a valid non-empty block is present, Vigil asks the High/complex-reasoning route to rewrite the complete selected notebook, preserving useful facts, merging duplicates and avoiding assumptions. The replacement must be non-empty and within that notebook's character limit. The marker block is removed from the displayed response after successful processing.
+- A note update is not a direct append: it is a model-assisted rewrite of the bounded notebook. If processing fails, the caller retains the original response via its failure fallback.
+
+### 6. Per-automation configuration
+
+Four configuration keys are supported: `daily`, `next_day_plan`, `weekly` and `monthly`.
+
+- Each automation has a Configure action.
+- The editor allows up to 2,000 characters of additional instructions.
+- Save stores the text locally as `automation_config_<id>`.
+- Reset to defaults saves an empty configuration.
+- The configured text is appended to that automation's generated prompt under an automation-specific user-configuration heading.
+- Configuration changes the prompt guidance, not the scheduler's logical boundary or tier selection.
+- All four scheduled workflows are marked High tier in the UI and use the High-capability coaching workload route.
+
+### 7. Scheduled automations, queue and retry behavior
+
+Owner: `VigilAiAutomation.kt`. This PR retains the scheduler/queue foundation and updates how results are attached to conversations and notebooks.
+
+The four workflow IDs are:
+- `daily` — daily performance report.
+- `next_day_plan` — next-day plan draft, enqueued with the daily trigger.
+- `weekly` — weekly coaching report.
+- `monthly` — monthly strategy report.
+
+Scheduling and execution:
+- The daily, weekly and monthly triggers use the configured logical day-conclude minute from Settings.
+- The weekly trigger handles a logical Sunday ending before 06:00 by concluding on calendar Monday.
+- The monthly trigger handles a logical month end before 06:00 by concluding on the first calendar day of the following month.
+- A daily trigger enqueues both daily analysis and next-day planning.
+- Jobs are persisted locally in the `vigil_ai_automation` SharedPreferences queue and deduplicated while the same job is queued/running.
+- Before execution, the scheduler checks for a validated active internet connection. If offline, it schedules another queue check after 10 minutes.
+- Only one queue worker runs at a time. The oldest due queued/failed job is selected.
+- A shared queue gate spaces successive attempts/jobs by 10 minutes.
+- A failed job gets up to three attempts in its retry cycle. After the third failed attempt, the app records the failure, notifies the user and schedules the next retry cycle three hours later.
+- A successful job is marked completed, archived, saved as an Automation message in its own conversation and surfaced through a notification.
+- The UI exposes queue counts, job status, attempt count and technical error, plus a Retry queued / failed action and Refresh.
+- Queue retry is a request to process eligible work; it does not bypass connectivity checks, the queue spacing gate or retry timing.
+
+The scheduler uses AlarmManager and a BroadcastReceiver. Android Doze can defer alarms, and force-stopping the app prevents background execution until the app is launched again. App-resume/network-restoration retry paths remain important recovery behavior and must be tested on target devices.
+
+### 8. Manual automation actions and run history
+
+The Automations tab exposes five manual **Prepare** actions:
+- Daily performance.
+- Weekly coaching.
+- Monthly strategy.
+- Next-day planning.
+- Test weakness scan.
+
+Each action builds a prompt using the selected AI feature, local study context and the selected notebook, then shows a **Review automation request** dialog before sending. A successful manual run:
+- Processes its note-update block against the selected notebook.
+- Creates a separate `automation:manual:<timestamp>` conversation.
+- Saves the response in AI Coach with an Automation source label.
+- Adds the result to `AiReportHistory`.
+- Records an `ai_automation_completed` event.
+
+Archived run history is stored locally and capped at 200 records. The UI currently displays up to 60 recent records and supports All, Daily, Weekly, Monthly and Next-day planning filters. Each row can open run details. The details dialog shows period/key, status, creation time, model tier, attempts, retry time when present, and either the technical error or result body. Completed results have an Open result in AI Coach action. This deep link selects the automation's conversation ID.
+
+### 9. Provider-reported token usage
+
+Owner: `AiRequestExecutor.kt` and `AiUsageStore`, surfaced by the Model usage dialog in `AtelierUi.kt`.
+
+- OpenAI-compatible chat-completions responses are inspected for `usage.prompt_tokens`, `usage.completion_tokens` and `usage.total_tokens`.
+- Gemini text and Gemini PDF responses are inspected for `usageMetadata.promptTokenCount`, `usageMetadata.candidatesTokenCount` and `usageMetadata.totalTokenCount`.
+- Each stored record includes model ID, configured provider/account name, nullable prompt/output/total token counts and occurrence time.
+- The local usage history is capped at 500 records.
+- Missing provider metadata is stored as unknown/null, not as zero.
+- The Model usage dialog groups records by configured model and shows captured tokens for the current calendar day, recorded call count and the provider-managed allowance note.
+- Provider APIs do not expose one consistent quota allowance through these integrations. The UI must not invent a daily quota, remaining quota, cost or percentage.
+- The request executor still records request-started/succeeded/failed lifecycle events in StudyEventLedger. The Overview and Automations provider summaries use real local request counts; token totals are shown only where the provider actually returned usage metadata.
+- Gemini PDF analysis is High-tier/Gemini-only, requires a non-empty PDF no larger than 15 MB, sends the bytes in the request, and records token metadata when returned. The implementation states that the selected PDF is processed in memory and does not retain a local copy or extracted PDF content.
+
+Provider transport remains HTTPS-only, with response parsing for OpenAI-compatible and Gemini-style endpoints. A provider's rate/quota HTTP 429 is surfaced as a provider limit error. A request failure is recorded and provider fallback is attempted according to the existing provider-routing helper.
+
+### 10. AI study context and output contracts used by this page
+
+Owner: `AiSuite.kt`.
+
+The context builder composes local records for the requested AI feature, including:
+- Relevant planner tasks (up to 150), with test score/maximum/platform where present.
+- Recent recorded focus sessions (up to 25), including subject/chapter/topic, study minutes, mode, focus score and efficiency.
+- Chapter catalogue and topic progress across lecture, notes, practice, chapter test, revision and mastery.
+- Topic backlog parts.
+- Exams and weekly availability.
+- Recent backlog rollover history (up to 30).
+- Protected sleep/rest/coaching windows and whether coaching may be included in plans.
+- Weekly execution report for performance/weekly-coach workloads.
+- Chapter/test performance for the applicable analytical workloads.
+- Aggregated weekly usage summary for performance and weekly coaching.
+
+Feature prompts instruct the model to use only supplied evidence, avoid inventing marks/availability/mastery/completion, distinguish unknown data and never claim to have changed local data. The six feature types remain Planner, Performance, Notifications, Assistant, Test Analyst and Weekly Coach. Task proposals use the planner JSON version/schema and remain drafts. Syllabus proposals use the separate `vigil.syllabus-progress.v1` contract and require explicit preview/approval in the owning flow.
+
+### 11. Existing-plan reminder fix retained in this PR
+
+The reminder now has a dedicated **Review changes** action that routes directly to Planner. The **I know what I'm doing** action preserves and sends the exact original user request. This avoids replacing a specific request with generic text after the reminder. The reminder is shown only for recognized requests to plan today when today's plan already contains tasks.
+
+The earlier compile fix for the retry-exhaustion notification is also retained: the notification helper receives the Context required to construct and post the notification.
+
+### 12. Commit-by-commit scope in PR #13
+
+The 22 commits currently on the PR branch, in chronological order:
+
+1. `8ce4c60a08` — Fix missing Context in automation retry notification.
+2. `d70a524e80` — Trigger APK build for automation notification fix.
+3. `f346ed4e35` — Add exact-request confirmation for existing daily plans.
+4. `cb9528d581` — Correct existing-plan reminder count interpolation.
+5. `8de95324ad` — Trigger APK build for existing-plan prompt flow.
+6. `98926d5105` — Add standalone AI Coach UI/UX preview.
+7. `eac414dfa3` — Add separate AI Coach conversation history.
+8. `a1540eb640` — Add separate AI Coach notebooks and automation settings.
+9. `6dd253c9e4` — Wire automation-specific AI notebooks.
+10. `68e95e820e` — Include general AI Coach notes in chat context.
+11. `f3f7e2fdd0` — Rebuild AI Coach into Overview, chat and automation tabs.
+12. `40456a0e78` — Add per-automation configuration controls.
+13. `6e22ca7c5d` — Capture provider-reported AI token usage.
+14. `d684dc2f98` — Pass context into PDF token usage capture.
+15. `92b9d4c49a` — Show provider-reported token usage by model.
+16. `c037925e3c` — Add automation run details and Coach deep links.
+17. `19565e87b5` — Define durable note update contract for AI Coach.
+18. `2d9d2e6bc0` — Render rich AI Coach replies and capture task drafts.
+19. `91508bf559` — Correct rich message list formatting pattern.
+20. `b7dd975f10` — Add planner review action to existing-plan reminder.
+21. `cc2c288e2a` — Fix Kotlin prompt concatenation compile error.
+22. `fa4593818c` — Trigger APK build after Kotlin compile fix.
+
+The build-trigger commits update the existing root `track.json` marker. At the inspected PR head it is version 85. Documentation-only commits should not bump it unless an APK build is explicitly required.
+
+### 13. Source ownership and important call paths
+
+| Source | Current PR #13 responsibility |
+|---|---|
+| `AtelierUi.kt — AiCoachScreen` | Top-level tabs, overview metrics, chat rendering, past-chat selection, new conversations, prompt review, existing-plan reminder, notebook and usage dialogs, planner approval and navigation into automation results. |
+| `AtelierUi.kt — AiCoachRichContent` | Lightweight rich-text/table/bullet/numbered response rendering. |
+| `AtelierUi.kt — AiAutomationPanel` | Four automation cards/configuration dialogs, five manual runs, queue controls, provider/request summaries, archive filters and run details. |
+| `AiChatStore.kt` | Local conversation and message persistence, IDs, active thread, history derivation, JSON import/export and clearing. |
+| `AiSuite.kt — AiContextBuilder` | Builds bounded local study context for each AI feature. |
+| `AiSuite.kt — AiFeaturePrompts` | Evidence rules, feature instructions, task/syllabus output contracts and note-update contract. |
+| `AiSuite.kt — AiOutputValidator` | Validates task JSON, dates, durations, categories, priority, status, slots and protected-time/availability constraints. |
+| `AiSuite.kt — AiDraftApproval` | Persists pending task drafts and applies them only after explicit approval. |
+| `AiRequestExecutor.kt — generate` | HTTPS provider requests, fallback, response parsing and request lifecycle events. |
+| `AiRequestExecutor.kt — analyzeTestPdf` | Gemini PDF upload/analysis path and usage metadata capture. |
+| `AiRequestExecutor.kt — AiUsageStore` | Stores and reads up to 500 provider-reported usage records. |
+| `VigilAiAutomation.kt — notebooks` | Notebook migration, read/write limits, notebook IDs and automation-specific user instructions. |
+| `VigilAiAutomation.kt — applyNoteUpdate` | Marker parsing and High-tier full-notebook rewrite. |
+| `VigilAiAutomation.kt — queue/scheduler` | Alarm scheduling, validated-network check, persistent queue, spacing, three-attempt retry cycles, three-hour retry delay, archive and notifications. |
+
+### 14. Current implementation boundaries and verification checklist
+
+The following are source-level facts, not claims of completed device/API verification:
+
+- [ ] Build the exact PR head and inspect the Actions result. The latest commit message requests an APK build; the build outcome must be checked separately before claiming it succeeded.
+- [ ] Test the three tabs and all dialogs on a narrow Android screen and each supported Atelier theme.
+- [ ] Test creating, switching, reopening and clearing multiple conversations; verify legacy messages appear under `main`.
+- [ ] Test message import/export validation and the 200-message cap.
+- [ ] Test a direct Coach request with prompt review, Cancel, Confirm & send and a provider failure.
+- [ ] Test the existing-plan reminder with a non-empty plan and verify the exact original request survives the **I know what I'm doing** path.
+- [ ] Test task-draft parsing, rejection and approval; verify no task is written before approval.
+- [ ] Test all five notebooks, character limits, legacy-note migration and each automation's notebook routing.
+- [ ] Test explicit note-update blocks, including empty, malformed, over-limit and provider-failure cases.
+- [ ] Test per-automation configuration save/reset and verify that it changes prompt guidance without changing schedule.
+- [ ] Test daily, weekly and monthly boundary calculations, daily next-day-plan enqueue, queue de-duplication, offline recovery, 10-minute spacing, three failures, notification and three-hour retry.
+- [ ] Test opening a completed automation result from Overview and from run details; verify it selects the correct dedicated conversation.
+- [ ] Test provider usage metadata for Gemini and OpenAI-compatible responses, missing usage metadata, multiple model IDs and the 500-record cap. Confirm no quota/allowance is fabricated.
+- [ ] Test Gemini PDF request limits and verify no PDF bytes or extracted content are persisted locally.
+- [ ] Verify notes, conversation messages, automation archive and usage records are included or intentionally excluded in profile backup/restore. Do not claim backup coverage until the backup schema and import/export path are inspected and tested.
+- [ ] Verify runtime behavior under Doze, force-stop, reboot, offline-at-trigger and network restoration on the target OEM device.
+
+Known limitations:
+- Rich response rendering is intentionally lightweight, not full Markdown.
+- Conversation history is capped at 200 messages; individual messages are capped at 12,000 characters.
+- The notebook UI edits a complete notebook document. It does not expose individual memory observations with per-item deletion.
+- The model-assisted note compaction path requires a working High-tier provider and has not been proven merely by compiling.
+- Token counts are only as complete as the metadata returned by each provider. Missing fields remain unknown. Provider quota allowances and costs are not calculated.
+- The automation UI exposes retry/refresh but does not provide a dedicated immediate retry-now bypass; queue gates and retry schedule remain enforced.
+- Automation scheduling still depends on Android alarm/background execution constraints.
+- The current PR changes do not establish that all new conversation/notebook/usage/automation data is part of complete-profile backup/restore.
+- A successful compile does not prove live provider requests, alarm delivery or notification permission behavior on a physical device.
+
+
+
+## AI Coach prototype integration
+
+The uploaded `vigil-ai-coach-ui.html` is a design/interaction reference; the Android implementation remains native Jetpack Compose.
+
+- Overview exposes **Send & context** and the notebook editor. The chat composer has an attachment action and a visible selected-file chip.
+- PDF and image selection use Android's document picker. Bytes are read only for an explicit send and are not copied into app storage or chat history. Both are limited to 15 MB and analyzed through a configured High-tier Gemini account.
+- **Attach local study record** adds a bounded local study snapshot to the request.
+- Long-press **Send now** opens **Send & Context Options**: attach/detach the five notebooks, open a notebook, choose Auto/Low/High routing, include/exclude study context, toggle the test-file guard and enable prompt review.
+- Tier override changes the actual provider account pool. Media analysis remains High-tier Gemini-only.
+- The test-analysis guard preserves the exact request and pauses likely test/mock/result-analysis requests without an attachment. The user can attach a PDF, send with the selected file or explicitly bypass the check.
+- Prompt review shows the assembled request and requires **Confirm & send** before the provider call.
+- Notebook updates accept the legacy marker pair and the prototype's `<ai note update notebook="...">` syntax. Notebook IDs are validated.
+- Planner parsing accepts the prototype's named `<planner draft name="...">` wrapper while retaining schema validation and the existing approval gate.
+
+The prototype's per-message memory diff viewer and partial planner approval/rejected-task follow-up are not included; the existing whole-draft approve/reject flow remains unchanged.
+
+
+## 15. Bundled, tiered AI knowledge
+
+Owner: AiKnowledgeBase.kt, AiSuite.kt, AiRequestExecutor.kt and app1/app/src/main/assets/ai_knowledge/.
+
+### Tier 1 — always attached
+Five Markdown files are bundled in app1/app/src/main/assets/ai_knowledge/tier1/: 00_CORE.md, 01_RETRIEVAL_PROTOCOL.md, 02_DATA_POLICY.md, 03_OUTPUT_AND_APPROVAL.md and 04_FILE_CATALOGUE.md. They define the assistant's evidence rules, data policy, retrieval protocol and approval requirements.
+
+Tier 1 is appended to text generation requests and included in AI Suite prompt previews. PDF and image analysis also pass through the same knowledge executor.
+
+### Tier 2 — on-demand local Markdown
+All Tier 2 references are compiled into the APK under app1/app/src/main/assets/ai_knowledge/tier2/: chapter_catalogue.md, planner_task_schema.md, syllabus_progress_schema.md, study_data_dictionary.md, test_analysis_reference.md, scheduling_rules.md, backlog_mastery_reference.md, study_structure_change_schema.md and report_metrics_reference.md.
+
+### Retrieval protocol
+- Models emit a plain-text marker such as <vigil_fetch id="chapter_catalogue" />; provider-specific tool calling is not required.
+- AiKnowledgeBase.execute validates IDs against a hard-coded allowlist and reads matching files with Android AssetManager.
+- The app sends a follow-up completion containing the original request, previous response and retrieved reference text. It permits at most two retrieval rounds and three distinct files per round.
+- No HTTP request, Hugging Face URL, user-entered repository setting, token, remote cache or network dependency is involved. Tier 2 works offline because files ship in the APK.
+- Unknown IDs never become paths. Missing/corrupt bundled files produce an explicit retrieval error. Each file is limited to 180 KB and checked as non-empty text.
+
+### Context and privacy
+AiContextBuilder supplies feature-relevant local study records. Full chapter/topic schemas are retrieved only when needed. Personal study records remain local until the user explicitly sends a request that includes relevant context to their configured AI provider. No user data is uploaded to a knowledge repository.
+
+### Provider compatibility
+The retrieval protocol uses ordinary text markers, so it does not depend on provider-specific function calling. Configured providers can follow it as long as they return the marker in their text response.
+
+## 15A. Automation-specific prompt library
+
+Four standalone Markdown prompt files are bundled under app1/app/src/main/assets/ai_knowledge/automations/:
+- daily_report.md — logical-day report and next-day observations.
+- next_day_plan.md — next logical day planner proposal.
+- weekly_report.md — seven-day trends and prior-period comparison.
+- monthly_report.md — month-level progress, exam readiness and transition strategy.
+
+VigilAiAutomation.runJob selects the matching file through AiKnowledgeBase.automationPrompt(context, period), then appends local report JSON, the relevant automation notebook, previous report context and automation-specific user instructions. Static Markdown contains instructions only; dynamic user data is never stored in these assets. All four prompts are compiled into the APK and readable offline.
+
+## 16. AI Coach message rendering, study changes and background execution
+
+- Every assistant response is rendered in a bordered message card. Markdown supports headings, bold/italic/strikethrough, inline code, fenced code, lists, quotes, tables and links; raw HTML is not executed.
+- Planner proposals are parsed into the pending planner draft. Each proposed task has its own selection control; only selected tasks are imported after explicit approval. Reject all clears the pending draft.
+- AI can propose chapter, topic and six-lane backlog add/edit/rename/delete operations using `<vigil_structure_update>` and the bundled Tier 2 `study_structure_change_schema.md`. Relevant requests receive a local snapshot of current chapters, topics, progress components and backlog items; this snapshot is sent only to the configured AI provider as part of that user request, never to a knowledge repository.
+- Structure proposals are validated and staged locally. The AI Coach shows a change preview; only Approve & apply mutates local syllabus/topic/backlog stores. Reject discards the proposal. Chapter deletion also removes its topics and is called out in the preview.
+- Tier 2 files are bundled in `app1/app/src/main/assets/ai_knowledge/tier2/` and loaded locally from Android assets. The app has no Hugging Face integration or external knowledge-repository dependency.
+- User-specific study records, request prompts, API keys and usage history are not stored in bundled knowledge assets. The app reads only allowlisted static Markdown files from its APK. User study context is included in provider requests only when relevant to the user's prompt.
+- User-triggered chat requests are queued through WorkManager. Request payload and selected attachment URI are stored locally; a connected-network constraint allows the request to continue after the Activity is closed or the user leaves the app. Results and formatted failures are written to the local conversation store and a completion notification is attempted.
+- Provider and attachment failures are shown as Markdown error cards. PDF analysis currently requires a Gemini High-tier multimodal account; if unavailable, the response suggests attaching page screenshots instead. Image attachments use the same Gemini multimodal path. Local study record attachments remain local until explicitly included in a provider request.
+- Background queue implementation: `AiChatWorker.kt`; request staging: `AiChatBackgroundJobs`; study change review: `AiStudyStructureDraftStore.kt`; knowledge fetch: `AiKnowledgeBase.kt`.
+- Verification boundary: a GitHub build confirms compilation only. Local asset retrieval, each provider/model, PDF/image support and device background behavior require runtime testing on a device.
