@@ -106,17 +106,24 @@ class AiChatWorker(context: Context, parameters: WorkerParameters) : Worker(cont
             val updated = runCatching {
                 VigilAiAutomation.applyNoteUpdate(applicationContext, raw, "general_chat")
             }.getOrDefault(raw)
-            val parsedDraft = runCatching { AiOutputValidator.parseTaskDraft(updated, applicationContext) }.getOrNull()
-            val visibleBody = when {
-                parsedDraft != null -> {
-                    AiDraftApproval.save(applicationContext, parsedDraft)
-                    "## Proposed planner changes\n\n" +
-                        parsedDraft.joinToString("\n") { "- **${it.title}** · ${it.subject} · ${it.chapter} · ${it.plannedMinutes} min" } +
-                        "\n\n**Review required:** open the planner approval card below and approve or reject these tasks."
-                }
-                else -> updated
+            val structured = runCatching {
+                AiStudyStructureDraftStore.capture(applicationContext, updated)
+            }.getOrElse { failure ->
+                updated + "\\n\\n## Study update needs correction\\n\\nThe proposed syllabus/backlog change set was not staged: ${failure.message ?: failure.javaClass.simpleName}. No changes were applied."
             }
-            val body = (if (hasMemoryUpdate) "✦ Memory updated\n\n" else "") + visibleBody
+            val parsedDraft = runCatching { AiOutputValidator.parseTaskDraft(structured, applicationContext) }.getOrNull()
+            val plannerBlock = Regex(
+                """<planner\\s+draft(?:\\s+name=["'][^"']*["'])?\\s*>[\\s\\S]*?</planner\\s+draft>""",
+                RegexOption.IGNORE_CASE
+            )
+            val visibleBase = plannerBlock.replace(structured, "").trim()
+            val visibleBody = if (parsedDraft != null) {
+                AiDraftApproval.save(applicationContext, parsedDraft)
+                visibleBase + "\\n\\n## Proposed planner tasks\\n\\n" +
+                    parsedDraft.joinToString("\\n") { "- **${it.title}** · ${it.subject} · ${it.chapter} · ${it.plannedMinutes} min" } +
+                    "\\n\\n**Review required:** approve or reject these tasks in the planner approval card."
+            } else visibleBase
+            val body = (if (hasMemoryUpdate) "✦ Memory updated\\n\\n" else "") + visibleBody
             AiChatStore.add(applicationContext, "assistant", body, "Coach", conversationId)
             AiReportHistory.save(applicationContext, "Coach conversation", body)
             AiChatBackgroundJobs.finish(applicationContext, id, conversationId, "completed")
