@@ -82,32 +82,39 @@ object AiKnowledgeBase {
         val cachedAt = prefs.getLong("cache_time_$id", 0L)
         val cached = prefs.getString("cache_$id", "")
         if (cachedRepo == repo && cachedAt > 0L && System.currentTimeMillis() - cachedAt < CACHE_TTL_MS && !cached.isNullOrBlank()) return cached
-        val url = URL("$repo/resolve/main/ai_knowledge/tier2/$filename")
-        val connection = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"; connectTimeout = 15_000; readTimeout = 20_000
-            instanceFollowRedirects = true
-            setRequestProperty("Accept", "text/plain")
-            setRequestProperty("User-Agent", "Vigil-Android/1.0")
-        }
         try {
-            val status = connection.responseCode
-            require(status in 200..299) { "Hugging Face returned HTTP $status for $id." }
-            val bytes = connection.inputStream.use { input ->
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(8192); var total = 0
-                while (true) {
-                    val count = input.read(buffer); if (count < 0) break
-                    total += count
-                    require(total <= MAX_FILE_BYTES) { "Tier 2 file $id exceeds the 180 KB limit." }
-                    output.write(buffer, 0, count)
-                }
-                output.toByteArray()
+            val url = URL("$repo/resolve/main/ai_knowledge/tier2/$filename")
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"; connectTimeout = 15_000; readTimeout = 20_000
+                instanceFollowRedirects = true
+                setRequestProperty("Accept", "text/plain")
+                setRequestProperty("User-Agent", "Vigil-Android/1.0")
             }
-            val body = bytes.toString(Charsets.UTF_8)
-            require(body.isNotBlank() && body.indexOf('\u0000') < 0) { "Tier 2 file $id is empty or invalid text." }
-            prefs.edit().putString("cache_repository", repo).putString("cache_$id", body)
-                .putLong("cache_time_$id", System.currentTimeMillis()).apply()
-            return body
-        } finally { connection.disconnect() }
+            try {
+                val status = connection.responseCode
+                require(status in 200..299) { "Hugging Face returned HTTP $status for $id." }
+                val bytes = connection.inputStream.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192); var total = 0
+                    while (true) {
+                        val count = input.read(buffer); if (count < 0) break
+                        total += count
+                        require(total <= MAX_FILE_BYTES) { "Tier 2 file $id exceeds the 180 KB limit." }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
+                val body = bytes.toString(Charsets.UTF_8)
+                require(body.isNotBlank() && body.indexOf('\u0000') < 0) { "Tier 2 file $id is empty or invalid text." }
+                prefs.edit().putString("cache_repository", repo).putString("cache_$id", body)
+                    .putLong("cache_time_$id", System.currentTimeMillis()).apply()
+                return body
+            } finally { connection.disconnect() }
+        } catch (error: Exception) {
+            if (id == "study_structure_change_schema") {
+                return context.assets.open("ai_knowledge/tier2/$filename").bufferedReader().use { it.readText() }
+            }
+            throw error
+        }
     }
 }
