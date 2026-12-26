@@ -115,7 +115,9 @@ object AiRequestExecutor {
         StudyEventLedger.record(context, "ai_request_started", org.json.JSONObject()
             .put("workload", workload.name).put("tier", if (selectedTier == 1) "High" else "Low"))
         return try {
-            AiProviderRouting.withProviderFallback(accounts) { account -> request(context, account, prompt) }
+            AiKnowledgeBase.execute(context, prompt) { stagedPrompt ->
+                AiProviderRouting.withProviderFallback(accounts) { account -> request(context, account, stagedPrompt) }
+            }
                 .also {
                     StudyEventLedger.record(context, "ai_request_succeeded", org.json.JSONObject()
                         .put("workload", workload.name).put("tier", if (selectedTier == 1) "High" else "Low"))
@@ -134,10 +136,10 @@ object AiRequestExecutor {
         require(account.model.isNotBlank() && account.apiKey.isNotBlank()) {
             "Provider entry is missing its model or API key."
         }
-        return if (endpoint.contains("generativelanguage.googleapis.com", ignoreCase = true)) {
-            requestGemini(context, endpoint, account, prompt)
-        } else {
-            requestOpenAiCompatible(context, endpoint, account, prompt)
+        return when {
+            endpoint.contains("generativelanguage.googleapis.com", ignoreCase = true) -> requestGemini(context, endpoint, account, prompt)
+            endpoint.contains("api.cohere.com", ignoreCase = true) -> requestCohere(context, endpoint, account, prompt)
+            else -> requestOpenAiCompatible(context, endpoint, account, prompt)
         }
     }
 
@@ -165,6 +167,27 @@ object AiRequestExecutor {
             else -> ""
         }.trim()
         return output.takeIf { it.isNotBlank() } ?: error("The provider returned an empty response.")
+    }
+
+    private fun requestCohere(context: Context, endpoint: String, account: ProviderAccount, prompt: String): String {
+        val url = if (endpoint.endsWith("/v2/chat", true)) endpoint else "${endpoint.trimEnd('/')}/v2/chat"
+        val payload = JSONObject().put("model", account.model)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+            .put("temperature", 0.25)
+        val response = post(url, account.apiKey, payload.toString(), false)
+        val usage = response.optJSONObject("usage") ?: JSONObject()
+        val tokens = usage.optJSONObject("tokens") ?: usage.optJSONObject("billed_units") ?: JSONObject()
+        val normalizedUsage = JSONObject()
+            .put("prompt_tokens", tokens.optLong("input_tokens", -1L))
+            .put("completion_tokens", tokens.optLong("output_tokens", -1L))
+            .put("total_tokens", tokens.optLong("input_tokens", 0L) + tokens.optLong("output_tokens", 0L))
+        AiUsageStore.record(context, account, normalizedUsage, false)
+        val content = response.optJSONObject("message")?.optJSONArray("content")
+            ?: error("Cohere returned no message content.")
+        val output = (0 until content.length()).mapNotNull { i ->
+            content.optJSONObject(i)?.takeIf { it.optString("type") == "text" }?.optString("text")?.takeIf { it.isNotBlank() }
+        }.joinToString("\n").trim()
+        return output.takeIf { it.isNotBlank() } ?: error("Cohere returned an empty response.")
     }
 
     private fun requestGemini(context: Context, endpoint: String, account: ProviderAccount, prompt: String): String {
