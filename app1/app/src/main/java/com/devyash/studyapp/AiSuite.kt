@@ -192,6 +192,18 @@ object AiDraftApproval {
                 plannedStartMinute = if (o.isNull("plannedStartMinute")) null else o.optInt("plannedStartMinute"))
         } }.getOrDefault(emptyList())
     }
+    fun approveSelected(context: Context, selectedIds: Set<String>): Int {
+        val allDrafts = pending(context)
+        val selected = allDrafts.filter { it.id in selectedIds }
+        require(selected.isNotEmpty()) { "Select at least one task to approve." }
+        val existing = PlannerStore.all(context).map { it.id }.toSet()
+        require(selected.none { it.id in existing }) { "This draft was already imported." }
+        PlannerStore.save(context, PlannerStore.all(context) + selected)
+        StudyEventLedger.record(context, "ai_draft_approved", JSONObject().put("taskCount", selected.size))
+        discard(context)
+        return selected.size
+    }
+
     fun approve(context: Context): Int {
         val tasks = pending(context); require(tasks.isNotEmpty()) { "No pending AI draft." }
         val existing = PlannerStore.all(context).map { it.id }.toSet()
