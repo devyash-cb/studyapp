@@ -2130,3 +2130,17 @@ Provider presets now include Google AI Studio, OpenRouter, NVIDIA NIM, Groq, Sam
 
 ### Verification boundaries
 The Tier 2 fetcher and text protocol are source-implemented, but must be tested against the user's actual public Hugging Face repository after its URL is supplied. Confirm every expected file resolves at the configured path, the model emits valid retrieval tags, follow-up requests preserve the original prompt, and provider quotas can accommodate a second completion. The initial repository chapter catalogue is populated from the app's bundled syllabus; update it whenever that canonical source changes.
+
+
+## 16. AI Coach message rendering, study changes and background execution
+
+- Every assistant response is rendered in a bordered message card. Markdown supports headings, bold/italic/strikethrough, inline code, fenced code, lists, quotes, tables and links; raw HTML is not executed.
+- Planner proposals are parsed into the existing pending planner draft and require explicit approval. They are not silently imported.
+- AI can propose chapter, topic and six-lane backlog add/edit/rename/delete operations using `<vigil_structure_update>` and the Tier 2 `study_structure_change_schema.md`. Relevant requests receive a local snapshot of current chapters, topics, progress components and backlog items; this snapshot is sent only to the configured AI provider as part of that user request, never to Hugging Face.
+- Structure proposals are validated and staged locally. The AI Coach shows a change preview; only Approve & apply mutates local syllabus/topic/backlog stores. Reject discards the proposal. Chapter deletion also removes its topics and is called out in the preview.
+- The public Hugging Face repository is fixed in the app at `https://huggingface.co/datasets/devyash-cb/vigil`; users no longer configure it. Tier 2 files are downloaded from `ai_knowledge/tier2/` via the Hugging Face resolve endpoint. This repository must remain static app-wide documentation only.
+- User-specific study records, request prompts, API keys and usage history must never be uploaded to the Hugging Face dataset. The app only downloads allowlisted Markdown files from it. User study context is included in provider requests only when relevant to the user's prompt.
+- User-triggered chat requests are queued through WorkManager. Request payload and selected attachment URI are stored locally; a connected-network constraint allows the request to continue after the Activity is closed or the user leaves the app. Results and formatted failures are written to the local conversation store and a completion notification is attempted.
+- Provider and attachment failures are shown as Markdown error cards. PDF analysis currently requires a Gemini High-tier multimodal account; if unavailable, the response suggests attaching page screenshots instead. Image attachments use the same Gemini multimodal path. Local study record attachments remain local until explicitly included in a provider request.
+- Background queue implementation: `AiChatWorker.kt`; request staging: `AiChatBackgroundJobs`; study change review: `AiStudyStructureDraftStore.kt`; knowledge fetch: `AiKnowledgeBase.kt`.
+- Verification boundary: a GitHub build confirms compilation only. Real Hugging Face file retrieval, each provider/model, PDF/image support and device background behavior require runtime testing on a device.
