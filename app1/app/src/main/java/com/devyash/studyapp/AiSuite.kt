@@ -75,10 +75,39 @@ object AiContextBuilder {
     }
 }
 
+object AiStructureContextBuilder {
+    fun build(context: Context): String {
+        val chapters = JSONArray()
+        StudyPlanningStore.chapters(context).take(500).forEach { chapter ->
+            chapters.put(JSONObject().put("id", chapter.id).put("subject", chapter.subject)
+                .put("chapter", chapter.chapter).put("status", chapter.status)
+                .put("classLevel", chapter.classLevel).put("weightage", chapter.weightage ?: JSONObject.NULL))
+        }
+        val topics = JSONArray()
+        StudyTopicStore.all(context).take(3000).forEach { topic ->
+            topics.put(JSONObject().put("id", topic.id).put("subject", topic.subject)
+                .put("chapter", topic.chapter).put("topic", topic.title)
+                .put("progress", JSONObject().put("lecture", topic.lectureStatus)
+                    .put("notes", topic.notesStatus).put("practice", topic.practiceStatus)
+                    .put("chapter_test", topic.chapterTestStatus).put("revision", topic.revisionStatus)
+                    .put("mastery", topic.masteryStatus))
+                .put("backlogParts", JSONArray(topic.backlogParts.toList())))
+        }
+        val backlogs = JSONArray()
+        StudyBacklogStore.all(context).take(1000).forEach { item ->
+            backlogs.put(JSONObject().put("id", item.id).put("type", item.type)
+                .put("title", item.title).put("subject", item.subject).put("chapter", item.chapter)
+                .put("note", item.note).put("done", item.done))
+        }
+        return JSONObject().put("chapters", chapters).put("topics", topics).put("backlogs", backlogs).toString(2).take(26000)
+    }
+}
+
+
 object AiFeaturePrompts {
     fun prompt(context: Context, feature: AiSuiteFeature, request: String = "",
         includeStudyContext: Boolean = true, notebookIds: List<String> = listOf("general_chat")): String {
-        val role = "You are Vigil, a careful study assistant. Use only supplied facts. Never invent marks, availability, syllabus coverage or completed work. Treat missing information as unknown. Never claim to have changed local data. Return concise actionable output. If the user shares a genuinely durable study preference or goal, append it in a note-update block exactly marked <Ai coach in app notes - update/add - start> and <Ai coach in app notes - update/add - end>. Do not store temporary requests or sensitive information."
+        val role = "You are Vigil, a careful study assistant. Use only supplied facts. Never invent marks, availability, syllabus coverage or completed work. Treat missing information as unknown. Never claim to have changed local data. Return concise actionable output. If the user shares a genuinely durable study preference or goal, append it in a note-update block exactly marked <Ai coach in app notes - update/add - start> and <Ai coach in app notes - update/add - end>. Do not store temporary requests or sensitive information. For syllabus, topic or backlog modifications, prepare a structured change set only; never say it has been applied before the user approves it."
         val instruction = when (feature) {
             AiSuiteFeature.PLANNER -> "Create a realistic daily/weekly study plan, distribute practice/revision/mocks, leave buffer, and respect sleep/rest windows. Only Weekly Coach may use protected windows when the explicit Coaching→Plan toggle is enabled. If availability or syllabus is missing, ask rather than assume."
             AiSuiteFeature.PERFORMANCE -> "Analyse planned versus completed work, rollovers, skips, subject consistency, usage patterns and bottlenecks. App-open time is not proof of learning."
@@ -87,14 +116,16 @@ object AiFeaturePrompts {
             AiSuiteFeature.TEST_ANALYST -> "Analyse manually entered marks, accuracy trends and weak chapters. Use chapter weightage only if supplied. Propose practice tasks."
             AiSuiteFeature.WEEKLY_COACH -> "Review the last seven days and suggest realistic next-week changes without punitive language."
         }
-        val contract = "For planner task proposals, retrieve planner_task_schema with <vigil_fetch id=\"planner_task_schema\" /> before producing JSON. For syllabus progress proposals, retrieve syllabus_progress_schema with <vigil_fetch id=\"syllabus_progress_schema\" />. Keep these as separate contracts. Never infer completion; all proposed changes require the app's preview and explicit user approval."
+        val contract = "For planner task proposals, retrieve planner_task_schema with <vigil_fetch id=\\"planner_task_schema\\" /> before producing JSON. For simple syllabus progress imports, retrieve syllabus_progress_schema with <vigil_fetch id=\\"syllabus_progress_schema\\" />. For any add, edit, rename or delete of chapters, topics or backlog items, retrieve study_structure_change_schema with <vigil_fetch id=\\"study_structure_change_schema\\" /> and return the exact <vigil_structure_update> JSON wrapper. Keep planner and study-structure changes separate. Never infer completion; every proposed change requires the app's preview and explicit user approval."
         val notes = notebookIds.distinct().mapNotNull { id ->
             if (id !in VigilAiAutomation.notebookIds()) null
             else VigilAiAutomation.notes(context, id).takeIf { it.isNotBlank() }?.let { "[$id]\n$it" }
         }.joinToString("\n\n").ifBlank { "(No notebooks attached.)" }
         val localContext = if (includeStudyContext) AiContextBuilder.build(context, feature).toString(2)
             else "(Local study context was not attached for this request.)"
-        return AiKnowledgeBase.addTierOne(context, "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nATTACHED AI COACH NOTEBOOKS:\n$notes\nLOCAL CONTEXT:\n$localContext")
+        val wantsStructure = Regex("(?i)\\\\b(syllabus|chapter|chapters|topic|topics|backlog|backlogs|lecture|dpp|pyq|notes)\\\\b").containsMatchIn(request)
+        val structureContext = if (wantsStructure) "\\nCURRENT LOCAL SYLLABUS, TOPICS AND BACKLOG (only for this relevant request):\\n" + AiStructureContextBuilder.build(context) else ""
+        return AiKnowledgeBase.addTierOne(context, "$role\\n$instruction\\n$contract\\nUSER REQUEST: ${request.take(1200)}\\nATTACHED AI COACH NOTEBOOKS:\\n$notes\\nLOCAL CONTEXT:\\n$localContext$structureContext")
     }
 }
 
