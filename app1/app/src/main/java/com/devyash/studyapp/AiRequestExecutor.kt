@@ -23,8 +23,10 @@ object AiRequestExecutor {
         }
         StudyEventLedger.record(context, "test_pdf_analysis_started", JSONObject().put("bytes", pdfBytes.size))
         return try {
-            AiProviderRouting.withProviderFallback(accounts) { account ->
-                requestGeminiPdf(context, account, AiKnowledgeBase.addTierOne(context, prompt), pdfBytes)
+            AiKnowledgeBase.execute(context, prompt) { stagedPrompt ->
+                AiProviderRouting.withProviderFallback(accounts) { account ->
+                    requestGeminiPdf(context, account, stagedPrompt, pdfBytes)
+                }
             }.also {
                 StudyEventLedger.record(context, "test_pdf_analysis_succeeded", JSONObject().put("bytes", pdfBytes.size))
             }
@@ -44,8 +46,10 @@ object AiRequestExecutor {
         val accounts = AiProviderRouting.providerAccountsInFallbackOrder(context, AiWorkload.COMPLEX_REASONING)
             .filter { it.endpoint.contains("generativelanguage.googleapis.com", true) }
         require(accounts.isNotEmpty()) { "Image analysis requires a configured Gemini API account in the High-capability provider tier." }
-        return AiProviderRouting.withProviderFallback(accounts) { account ->
-            requestGeminiImage(context, account, AiKnowledgeBase.addTierOne(context, prompt), imageBytes, mimeType)
+        return AiKnowledgeBase.execute(context, prompt) { stagedPrompt ->
+            AiProviderRouting.withProviderFallback(accounts) { account ->
+                requestGeminiImage(context, account, stagedPrompt, imageBytes, mimeType)
+            }
         }
     }
 
