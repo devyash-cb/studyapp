@@ -6438,7 +6438,6 @@ fun CooldownScreen(targetPackage: String, tier: Int, onReturn: () -> Unit) {
 
 
 @Composable
-@Composable
 private fun AiKnowledgeSettingsCard(activity: MainActivity) {
     val c = LocalAtelier.current
     var repository by remember(activity.settingsRevision) { mutableStateOf(AiKnowledgeBase.repositoryUrl(activity)) }
@@ -6457,6 +6456,7 @@ private fun AiKnowledgeSettingsCard(activity: MainActivity) {
     }
 }
 
+@Composable
 private fun ProviderSettingsCard(
     activity: MainActivity,
     type: Int,
