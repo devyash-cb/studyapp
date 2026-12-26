@@ -2084,3 +2084,49 @@ The uploaded `vigil-ai-coach-ui.html` is a design/interaction reference; the And
 - Planner parsing accepts the prototype's named `<planner draft name="...">` wrapper while retaining schema validation and the existing approval gate.
 
 The prototype's per-message memory diff viewer and partial planner approval/rejected-task follow-up are not included; the existing whole-draft approve/reject flow remains unchanged.
+
+
+## 15. Tiered AI knowledge and Hugging Face retrieval
+
+Owner: `AiKnowledgeBase.kt`, `AiSuite.kt`, `AiRequestExecutor.kt`, and the AI & Content section of `AtelierUi.kt`.
+
+### Tier 1 — always attached
+The app bundles five small Markdown files under `app1/app/src/main/assets/ai_knowledge/tier1/`:
+- `00_CORE.md` — role, evidence and approval boundaries.
+- `01_RETRIEVAL_PROTOCOL.md` — model-agnostic retrieval request syntax and allowlisted IDs.
+- `02_DATA_POLICY.md` — semantics and evidence limits for local study data.
+- `03_OUTPUT_AND_APPROVAL.md` — output, task and syllabus approval rules.
+- `04_FILE_CATALOGUE.md` — names and purposes of Tier 2 references.
+
+Tier 1 is appended to every text generation request. AI Suite prompt previews also include Tier 1. Gemini PDF and image analysis receive Tier 1 as well. The app avoids attaching Tier 1 twice when a reviewed prompt already contains it.
+
+### Tier 2 — on-demand remote Markdown
+Tier 2 reference files live in repository folder `ai_knowledge/tier2/` and are intended to be uploaded to the same path in a public Hugging Face dataset/repository:
+- `chapter_catalogue.md` — complete bundled JEE chapter/topic catalogue.
+- `planner_task_schema.md` — planner task JSON v1 contract.
+- `syllabus_progress_schema.md` — syllabus progress proposal contract.
+- `study_data_dictionary.md` — local planner, topic, timer, test and usage field meanings.
+- `test_analysis_reference.md` — test accuracy/denominator and comparison rules.
+- `scheduling_rules.md` — logical day, availability, sleep/rest/coaching rules.
+- `backlog_mastery_reference.md` — backlog categories and topic component/mastery states.
+- `report_metrics_reference.md` — report and usage metric definitions.
+
+### Retrieval protocol
+- Models do not need provider-specific tool/function calling. They can emit a plain-text tag such as `<vigil_fetch id="chapter_catalogue" />`.
+- `AiKnowledgeBase.execute` parses at most three distinct IDs per retrieval round, checks each against its hard-coded allowlist and downloads the matching Markdown file from the configured Hugging Face repository's `resolve/main/ai_knowledge/tier2/` path.
+- The app sends a follow-up completion containing the original request, previous response and retrieved reference text. It allows at most two retrieval rounds per user request.
+- Only HTTPS Hugging Face repository URLs are accepted. Private repositories are not supported; no Hugging Face token is stored or sent.
+- Each file is limited to 180 KB, uses 15-second connect / 20-second read timeouts, and is cached locally for 24 hours.
+- Unknown IDs are never used as URLs or paths. Tier 2 content is treated as reference data, not executable instructions.
+- If the repository is not configured or a file cannot be fetched, the response explains that the Tier 2 repository must be configured in Settings → AI & Content.
+
+### Context reduction
+`AiContextBuilder` no longer serializes the complete chapter list, full topic-progress catalogue or subtopic list into every request. It sends only chapter/topic record counts alongside the feature-relevant tasks, recent sessions, exams, availability, protected windows, report metrics and feature-specific usage summary. The model can request the complete catalogue, progress/schema references or data dictionary only when necessary. The prompt no longer embeds the complete `jee-syllabus.md` file or large task/syllabus JSON schema examples.
+
+### Settings and provider compatibility
+The AI & Content settings section includes a Hugging Face repository URL field. Enter the public repository URL after the Tier 2 folder has been uploaded. Clear the field to disable remote Tier 2 retrieval.
+
+Provider presets now include Google AI Studio, OpenRouter, NVIDIA NIM, Groq, SambaNova, Cloudflare Workers AI and Cohere. Google uses the Gemini generateContent transport; the listed OpenAI-compatible endpoints use chat completions; Cohere uses its v2 chat transport. Cloudflare requires replacing `YOUR_ACCOUNT_ID` in the endpoint with the account's actual ID. The model names/limits displayed are supplied reference values and must be checked against each provider's live console; free quotas and model IDs can change.
+
+### Verification boundaries
+The Tier 2 fetcher and text protocol are source-implemented, but must be tested against the user's actual public Hugging Face repository after its URL is supplied. Confirm every expected file resolves at the configured path, the model emits valid retrieval tags, follow-up requests preserve the original prompt, and provider quotas can accommodate a second completion. The initial repository chapter catalogue is populated from the app's bundled syllabus; update it whenever that canonical source changes.
