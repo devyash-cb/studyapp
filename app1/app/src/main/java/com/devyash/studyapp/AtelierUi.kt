@@ -6840,6 +6840,7 @@ private fun AiCoachScreen(activity: MainActivity) {
     val chatScroll = rememberScrollState()
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            runCatching { activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             attachedUri = uri
             attachedName = uri.lastPathSegment?.substringAfterLast('/')?.take(90) ?: "Selected attachment"
             attachedMime = activity.contentResolver.getType(uri).orEmpty()
@@ -6848,8 +6849,20 @@ private fun AiCoachScreen(activity: MainActivity) {
     }
 
     LaunchedEffect(messages.size, conversationId, topTab, busy) {
-        if (topTab == "AI Coach") {
-            chatScroll.animateScrollTo(chatScroll.maxValue)
+        if (topTab == "AI Coach") chatScroll.animateScrollTo(chatScroll.maxValue)
+    }
+    LaunchedEffect(conversationId) {
+        var observedPending = false
+        while (true) {
+            val pending = AiChatBackgroundJobs.isPending(activity, conversationId)
+            if (pending) { observedPending = true; busy = true }
+            else if (observedPending) {
+                busy = false
+                status = "Request finished. The response or formatted error is saved in this conversation."
+                activity.refreshUi()
+                observedPending = false
+            }
+            kotlinx.coroutines.delay(900L)
         }
     }
 
@@ -6897,45 +6910,25 @@ private fun AiCoachScreen(activity: MainActivity) {
         title = "Coach conversation"
         activity.refreshUi()
 
-        Thread {
-            val result = runCatching {
-                when {
-                    outgoingUri != null && outgoingMime.equals("application/pdf", true) -> {
-                        val bytes = activity.contentResolver.openInputStream(outgoingUri)?.use { it.readBytes() }
-                            ?: error("Vigil couldn't read the selected PDF.")
-                        AiRequestExecutor.analyzeTestPdf(activity, exactPrompt, bytes)
-                    }
-                    outgoingUri != null && outgoingMime.startsWith("image/", true) -> {
-                        val bytes = activity.contentResolver.openInputStream(outgoingUri)?.use { it.readBytes() }
-                            ?: error("Vigil couldn't read the selected image.")
-                        AiRequestExecutor.analyzeImage(activity, exactPrompt, bytes, outgoingMime)
-                    }
-                    else -> AiRequestExecutor.generate(activity, selectedWorkload, exactPrompt, outgoingTier)
-                }
-            }
-            activity.runOnUiThread {
-                busy = false
-                result.onSuccess { raw ->
-                    val hasMemoryUpdate = raw.contains("<Ai coach in app notes - update/add - start>", true) ||
-                        raw.contains("<ai note update", true)
-                    val updated = runCatching { VigilAiAutomation.applyNoteUpdate(activity, raw, "general_chat") }.getOrDefault(raw)
-                    val parsedDraft = runCatching { AiOutputValidator.parseTaskDraft(updated, activity) }.getOrNull()
-                    val body = if (parsedDraft != null) {
-                        AiDraftApproval.save(activity, parsedDraft)
-                        "I prepared " + parsedDraft.size + " planner task draft(s). Review the proposed tasks below and approve them before they are added to your planner."
-                    } else updated
-                    val visibleBody = if (hasMemoryUpdate) "✦ Memory updated\n\n" + body else body
-                    AiChatStore.add(activity, "assistant", visibleBody, "Coach", targetConversation)
-                    AiReportHistory.save(activity, title, body)
-                    activity.refreshUi()
-                }.onFailure { error ->
-                    val msg = error.message ?: "Request failed."
-                    status = msg
-                    AiChatStore.add(activity, "assistant", "I couldn't complete that request: " + msg, "Coach", targetConversation)
-                    activity.refreshUi()
-                }
-            }
-        }.start()
+        try {
+            AiChatBackgroundJobs.enqueue(
+                context = activity,
+                conversationId = targetConversation,
+                prompt = exactPrompt,
+                workload = selectedWorkload,
+                tierOverride = outgoingTier,
+                attachmentUri = outgoingUri?.toString(),
+                mimeType = outgoingMime
+            )
+            status = "Queued on this device. It will continue if you leave AI Coach or press Home."
+        } catch (error: Exception) {
+            busy = false
+            val details = (error.message ?: error.javaClass.simpleName).replace("\n", " ").take(700)
+            val pretty = "## Request could not be queued\n\n**What happened**\n`$details`\n\nNo AI request was sent and no study data was changed."
+            AiChatStore.add(activity, "assistant", pretty, "Coach · Error", targetConversation)
+            status = "The request could not be queued. See the formatted error in this chat."
+        }
+        activity.refreshUi()
     }
 
     fun handleSend(rawInput: String, bypassGuard: Boolean = false) {
@@ -7205,16 +7198,11 @@ private fun AiCoachScreen(activity: MainActivity) {
                                     } else {
                                         val isAuto = message.source.startsWith("Automation")
                                         Column(
-                                            Modifier
-                                                .fillMaxWidth()
+                                            Modifier.fillMaxWidth()
                                                 .clip(RoundedCornerShape(14.dp))
-                                                .background(if (isAuto) c.surface else Color.Transparent)
-                                                .then(
-                                                    if (isAuto) Modifier
-                                                        .border(1.dp, c.sage.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                                                        .padding(11.dp)
-                                                    else Modifier.padding(vertical = 2.dp)
-                                                )
+                                                .background(c.surface)
+                                                .border(1.dp, if (isAuto) c.sage.copy(alpha = 0.35f) else c.border, RoundedCornerShape(14.dp))
+                                                .padding(11.dp)
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Box(
@@ -7752,47 +7740,109 @@ private fun AiCoachScreen(activity: MainActivity) {
     }
 }
 
+private fun aiInlineMarkdown(value: String, palette: AtelierPalette): androidx.compose.ui.text.AnnotatedString =
+    androidx.compose.ui.text.buildAnnotatedString {
+        val token = Regex("""(\\*\\*.+?\\*\\*|~~.+?~~|\\*[^*]+\\*|`[^`]+`|\\[[^]]+\\]\\(https?://[^)]+\\))""")
+        var cursor = 0
+        token.findAll(value).forEach { match ->
+            append(value.substring(cursor, match.range.first))
+            val part = match.value
+            when {
+                part.startsWith("**") -> { pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, color = palette.ink)); append(part.removePrefix("**").removeSuffix("**")); pop() }
+                part.startsWith("~~") -> { pushStyle(androidx.compose.ui.text.SpanStyle(textDecoration = TextDecoration.LineThrough, color = palette.muted)); append(part.removePrefix("~~").removeSuffix("~~")); pop() }
+                part.startsWith("`") -> { pushStyle(androidx.compose.ui.text.SpanStyle(fontFamily = Technical, color = palette.accent, background = palette.surface2)); append(part.removeSurrounding("`")); pop() }
+                part.startsWith("*") -> { pushStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)); append(part.removePrefix("*").removeSuffix("*")); pop() }
+                else -> { val label = part.substringAfter("[").substringBefore("]"); pushStyle(androidx.compose.ui.text.SpanStyle(color = palette.accent, textDecoration = TextDecoration.Underline)); append(label); pop() }
+            }
+            cursor = match.range.last + 1
+        }
+        append(value.substring(cursor))
+    }
+
 @Composable
 private fun AiCoachRichContent(body: String) {
     val c = LocalAtelier.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        body.lines().forEach { rawLine ->
-            val line = rawLine.trim()
+    val lines = body.replace("\r\n", "\n").lines()
+    var index = 0
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        while (index < lines.size) {
+            val line = lines[index].trim()
             when {
-                line.isBlank() -> Spacer(Modifier.height(3.dp))
-                line.startsWith("|") && line.count { it == '|' } >= 2 -> {
-                    val cells = line.trim('|').split("|").map { it.trim() }
-                    val separator = cells.all { cell -> cell.isNotBlank() && cell.all { it == '-' || it == ':' } }
-                    if (!separator) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(c.surface2)
-                                .border(1.dp, c.border, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            cells.forEach { cell ->
-                                Box(Modifier.weight(1f)) {
-                                    AText(cell, size = 9, color = c.ink2, weight = FontWeight.Medium)
-                                }
+                line.isBlank() -> index++
+                line.startsWith("```") -> {
+                    val language = line.removePrefix("```").ifBlank { "text" }
+                    index++
+                    val code = mutableListOf<String>()
+                    while (index < lines.size && !lines[index].trim().startsWith("```")) { code.add(lines[index]); index++ }
+                    if (index < lines.size) index++
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(c.bg)
+                        .border(1.dp, c.border, RoundedCornerShape(9.dp)).padding(9.dp)) {
+                        AText(language, size = 8, color = c.muted, family = Technical)
+                        Spacer(Modifier.height(4.dp))
+                        BasicText(code.joinToString("\n"), style = TextStyle(color = c.ink, fontSize = 10.sp, fontFamily = Technical, lineHeight = 14.sp))
+                    }
+                }
+                line.startsWith("#") -> {
+                    val level = line.takeWhile { it == '#' }.length
+                    BasicText(aiInlineMarkdown(line.drop(level).trim(), c), style = TextStyle(
+                        color = c.ink, fontSize = (if (level == 1) 16 else if (level == 2) 14 else 12).sp,
+                        fontWeight = FontWeight.Bold, lineHeight = 19.sp
+                    ))
+                    index++
+                }
+                line.matches(Regex("^(-{3,}|\\*{3,}|_{3,})$")) -> { Box(Modifier.fillMaxWidth().height(1.dp).background(c.border)); index++ }
+                line.startsWith(">") -> {
+                    val quote = mutableListOf<String>()
+                    while (index < lines.size && lines[index].trim().startsWith(">")) { quote.add(lines[index].trim().removePrefix(">").trim()); index++ }
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(c.surface2).padding(horizontal = 9.dp, vertical = 7.dp)) {
+                        BasicText(aiInlineMarkdown(quote.joinToString(" "), c), style = TextStyle(color = c.ink2, fontSize = 10.sp, lineHeight = 14.sp))
+                    }
+                }
+                line.startsWith("|") && index + 1 < lines.size && lines[index + 1].trim().matches(Regex("""[|\\s:-]+""")) -> {
+                    fun cells(row: String) = row.trim().trim('|').split("|").map { it.trim() }
+                    val header = cells(line)
+                    index += 2
+                    val rows = mutableListOf<List<String>>()
+                    while (index < lines.size && lines[index].trim().startsWith("|")) { rows.add(cells(lines[index])); index++ }
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, c.border, RoundedCornerShape(8.dp))) {
+                        (listOf(header) + rows).forEachIndexed { rowIndex, row ->
+                            Row(Modifier.fillMaxWidth().background(if (rowIndex == 0) c.surface2 else c.surface).padding(horizontal = 7.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                row.forEach { cell -> Box(Modifier.weight(1f)) {
+                                    BasicText(aiInlineMarkdown(cell, c), style = TextStyle(color = if (rowIndex == 0) c.ink else c.ink2,
+                                        fontSize = 9.sp, fontWeight = if (rowIndex == 0) FontWeight.Bold else FontWeight.Normal))
+                                } }
                             }
+                            if (rowIndex < rows.size) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
                         }
                     }
                 }
-                line.startsWith("#") -> AText(line.trimStart('#', ' '), size = 13, color = c.ink, weight = FontWeight.SemiBold)
-                line.startsWith("- ") || line.startsWith("• ") -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AText("•", size = 11, color = c.accent)
-                    AText(line.drop(2), size = 11, color = c.ink2, modifier = Modifier.weight(1f))
+                line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ") || line.startsWith("[ ] ") || line.startsWith("[x] ", true) -> {
+                    val text = line.replaceFirst(Regex("""^[-*•]\\s+|^\\[[ xX]\\]\\s+"""), "")
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        AText(if (line.startsWith("[x]", true)) "✓" else "•", size = 11, color = c.accent, weight = FontWeight.Bold)
+                        BasicText(aiInlineMarkdown(text, c), modifier = Modifier.weight(1f), style = TextStyle(color = c.ink2, fontSize = 11.sp, lineHeight = 15.sp))
+                    }
+                    index++
                 }
-                line.matches(Regex("^\\d+[.)]\\s+.*")) -> AText(line, size = 11, color = c.ink2)
-                else -> AText(line, size = 11, color = c.ink2)
+                line.matches(Regex("""^\\d+[.)]\\s+.*""")) -> {
+                    BasicText(aiInlineMarkdown(line, c), style = TextStyle(color = c.ink2, fontSize = 11.sp, lineHeight = 15.sp)); index++
+                }
+                else -> {
+                    val paragraph = mutableListOf<String>()
+                    while (index < lines.size) {
+                        val next = lines[index].trim()
+                        if (next.isBlank() || next.startsWith("#") || next.startsWith("```") || next.startsWith(">") ||
+                            next.startsWith("|") || next.startsWith("- ") || next.startsWith("* ") || next.startsWith("• ") ||
+                            next.matches(Regex("""^\\d+[.)]\\s+.*""")) || next.matches(Regex("^(-{3,}|\\*{3,}|_{3,})$"))) break
+                        paragraph.add(next); index++
+                    }
+                    if (paragraph.isEmpty()) index++ else BasicText(aiInlineMarkdown(paragraph.joinToString(" "), c),
+                        style = TextStyle(color = c.ink2, fontSize = 11.sp, lineHeight = 15.sp))
+                }
             }
         }
     }
 }
-
 @Composable
 private fun AiAutomationPanel(activity: MainActivity, onOpenCoach: (String) -> Unit) {
     val c = LocalAtelier.current
