@@ -50,8 +50,13 @@ object AiKnowledgeBase {
         runCatching { context.assets.open(path).bufferedReader().use { it.readText() } }.getOrNull()
     }.joinToString("\n\n")
 
+    fun addTierOne(context: Context, prompt: String): String {
+        if (prompt.contains("VIGIL TIER 1 KNOWLEDGE (always available):")) return prompt
+        return "VIGIL TIER 1 KNOWLEDGE (always available):\n${tierOne(context)}\n\n$prompt"
+    }
+
     fun execute(context: Context, userPrompt: String, send: (String) -> String): String {
-        val base = "VIGIL TIER 1 KNOWLEDGE (always available):\n\${tierOne(context)}\n\nUSER REQUEST AND APP CONTEXT:\n$userPrompt"
+        val base = addTierOne(context, "USER REQUEST AND APP CONTEXT:\n$userPrompt")
         var response = send(base)
         repeat(2) {
             val requested = requestPattern.findAll(response).map { it.groupValues[1].lowercase() }
