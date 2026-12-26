@@ -123,9 +123,9 @@ object AiFeaturePrompts {
         }.joinToString("\n\n").ifBlank { "(No notebooks attached.)" }
         val localContext = if (includeStudyContext) AiContextBuilder.build(context, feature).toString(2)
             else "(Local study context was not attached for this request.)"
-        val wantsStructure = Regex("(?i)\\\\b(syllabus|chapter|chapters|topic|topics|backlog|backlogs|lecture|dpp|pyq|notes)\\\\b").containsMatchIn(request)
-        val structureContext = if (wantsStructure) "\\nCURRENT LOCAL SYLLABUS, TOPICS AND BACKLOG (only for this relevant request):\\n" + AiStructureContextBuilder.build(context) else ""
-        return AiKnowledgeBase.addTierOne(context, "$role\\n$instruction\\n$contract\\nUSER REQUEST: ${request.take(1200)}\\nATTACHED AI COACH NOTEBOOKS:\\n$notes\\nLOCAL CONTEXT:\\n$localContext$structureContext")
+        val wantsStructure = Regex("(?i)\\b(syllabus|chapter|chapters|topic|topics|backlog|backlogs|lecture|dpp|pyq|notes)\\b").containsMatchIn(request)
+        val structureContext = if (wantsStructure) "\nCURRENT LOCAL SYLLABUS, TOPICS AND BACKLOG (only for this relevant request):\n" + AiStructureContextBuilder.build(context) else ""
+        return AiKnowledgeBase.addTierOne(context, "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nATTACHED AI COACH NOTEBOOKS:\n$notes\nLOCAL CONTEXT:\n$localContext$structureContext")
     }
 }
 
