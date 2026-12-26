@@ -5141,7 +5141,6 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
 
     AiKnowledgeSettingsCard(activity)
     YouTubeRulesSettings(activity)
-            YouTubeRulesSettings(activity)
         }
         "Backup" -> {     SectionTitle("BACKUP & RESTORE")
     AtelierCard {
@@ -6472,7 +6471,7 @@ private fun ProviderSettingsCard(
         mutableStateOf(VigilSettingsStore.providerAccounts(activity, type).ifEmpty {
             listOf(
                 ProviderAccount(
-                    name = if (type == 1) "Google Gemini · High tier" else "Groq GPT-OSS 120B · Low tier",
+                    name = if (type == 1) "Google AI Studio · High tier" else "Groq · Low tier",
                     endpoint = VigilSettingsStore.defaultEndpoint(type),
                     model = if (type == 1) "gemini-4-hydrogen" else "openai/gpt-oss-120b"
                 )
