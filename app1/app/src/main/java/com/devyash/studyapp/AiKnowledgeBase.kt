@@ -8,6 +8,7 @@ import java.net.URL
 object AiKnowledgeBase {
     private const val PREFS = "vigil_ai_knowledge"
     private const val MAX_FILE_BYTES = 180 * 1024
+    private const val PUBLIC_REPOSITORY = "https://huggingface.co/datasets/devyash-cb/vigil"
     private const val CACHE_TTL_MS = 24L * 60L * 60L * 1000L
     private val tierOneFiles = listOf(
         "ai_knowledge/tier1/00_CORE.md", "ai_knowledge/tier1/01_RETRIEVAL_PROTOCOL.md",
@@ -22,20 +23,15 @@ object AiKnowledgeBase {
         "test_analysis_reference" to "test_analysis_reference.md",
         "scheduling_rules" to "scheduling_rules.md",
         "backlog_mastery_reference" to "backlog_mastery_reference.md",
+        "study_structure_change_schema" to "study_structure_change_schema.md",
         "report_metrics_reference" to "report_metrics_reference.md"
     )
     private val requestPattern = Regex("""<vigil_fetch\s+id=["']([a-z0-9_]+)["']\s*/?>""", RegexOption.IGNORE_CASE)
 
-    fun repositoryUrl(context: Context): String =
-        context.getSharedPreferences(PREFS, 0).getString("hf_repository_url", "").orEmpty()
+    fun repositoryUrl(context: Context): String = PUBLIC_REPOSITORY
 
     fun setRepositoryUrl(context: Context, value: String) {
-        val cleaned = value.trim().trimEnd('/')
-        require(cleaned.isEmpty() || isValidRepositoryUrl(cleaned)) {
-            "Enter a public Hugging Face repository URL, such as https://huggingface.co/datasets/username/repository."
-        }
-        context.getSharedPreferences(PREFS, 0).edit().putString("hf_repository_url", cleaned)
-            .remove("cache_repository").apply()
+        require(value.trim().trimEnd('/') == PUBLIC_REPOSITORY) { "The Vigil knowledge repository is fixed by the app." }
     }
 
     private fun isValidRepositoryUrl(value: String): Boolean = runCatching {
