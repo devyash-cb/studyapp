@@ -209,12 +209,7 @@ $addition"""
         val feature=if(period=="next_day_plan")AiSuiteFeature.PLANNER else if(period=="weekly")AiSuiteFeature.WEEKLY_COACH else AiSuiteFeature.PERFORMANCE
         val data=AiContextBuilder.build(c,feature)
         val latest=history(c,null,10).firstOrNull()?.optString("body").orEmpty()
-        val instruction=when(period){
-            "daily"->"Write the DAILY report for logical day "+key+". Cover planned vs actual tasks, timer study, breaks, unexpected interruptions, subject allocation, tests and next-day actions."
-            "weekly"->"Write the WEEKLY report ending "+key+". Compare the latest 7 logical days with the prior 7 days. Cover study trends, plan adherence, rollovers, syllabus, tests, repeated weaknesses and next-week strategy."
-            "monthly"->"Write the MONTHLY report for "+key+". Compare with previous month. Consider exam dates, test trends, syllabus completion and backlogs. Transition toward full-syllabus mocks as exams approach."
-            else->"Create the NEXT-DAY PLAN for the logical day after "+key+". Use rolled-over tasks, backlog, syllabus completion, upcoming exam dates, recent report trends and local AI Coach notes. Prioritise full-syllabus tests/mocks as exams approach; do not schedule isolated theory by habit when exam timing makes mocks/revision more urgent. Respect sleep, rest slots, coaching hours and the setting allowing AI to plan during coaching. Provide flexible windows, buffers and fallback slots. Return drafts only; never modify planner data."
-        }
+        val instruction = AiKnowledgeBase.automationPrompt(c, period).replace("{{PERIOD_KEY}}", key)
         val prompt="You are Vigil's High-tier academic intelligence. Use only the supplied records. Never invent marks, mastery or availability. Separate measured facts, interpretations and recommendations. State missing data. "+instruction+
             "\nLOCAL AI COACH NOTES (compact persistent context):\n"+notes(c,period).ifBlank{"(none)"}+
             "\nPREVIOUS REPORT FOR TREND CONTINUITY:\n"+latest.take(5000)+
