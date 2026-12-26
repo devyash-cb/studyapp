@@ -5139,6 +5139,7 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
     ProviderSettingsCard(activity, 1, "HIGH-CAPABILITY AI", "Complex planning, test analysis and deep performance reviews.", "", "High-tier provider key")
     ProviderSettingsCard(activity, 2, "LOW-COST AI", "Short study questions, summaries and routine reports.", "", "Low-tier provider key")
 
+    AiKnowledgeSettingsCard(activity)
     YouTubeRulesSettings(activity)
             YouTubeRulesSettings(activity)
         }
@@ -6438,6 +6439,25 @@ fun CooldownScreen(targetPackage: String, tier: Int, onReturn: () -> Unit) {
 
 
 @Composable
+@Composable
+private fun AiKnowledgeSettingsCard(activity: MainActivity) {
+    val c = LocalAtelier.current
+    var repository by remember(activity.settingsRevision) { mutableStateOf(AiKnowledgeBase.repositoryUrl(activity)) }
+    AtelierCard(compact = true) {
+        SectionTitle("TIER 2 AI KNOWLEDGE", "Large reference files download only when the model requests them.")
+        AText("HUGGING FACE DATASET REPOSITORY", size = 8, color = c.muted, family = Technical)
+        AtelierField(repository, { repository = it }, "https://huggingface.co/datasets/username/repository")
+        Spacer(Modifier.height(7.dp))
+        AText("Upload the ai_knowledge/tier2 folder to the same path in a public Hugging Face dataset. Tier 1 remains bundled. Downloads are allowlisted, limited to 180 KB per file and cached for 24 hours.", size = 9, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Save knowledge repository", accent = true, onClick = {
+            runCatching { AiKnowledgeBase.setRepositoryUrl(activity, repository) }
+                .onSuccess { activity.refreshUi(); activity.showNotice(if (repository.isBlank()) "Tier 2 remote knowledge disabled." else "Hugging Face repository saved.") }
+                .onFailure { activity.showNotice(it.message ?: "Invalid Hugging Face repository URL.") }
+        })
+    }
+}
+
 private fun ProviderSettingsCard(
     activity: MainActivity,
     type: Int,
@@ -6484,14 +6504,28 @@ private fun ProviderSettingsCard(
                     }
                 }
                 val providerChoices = listOf(
-                    "Google Gemini" to ("https://generativelanguage.googleapis.com/v1beta" to listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")),
-                    "Groq" to ("https://api.groq.com/openai/v1" to listOf("openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile", "qwen/qwen3-32b")),
-                    "OpenRouter" to ("https://openrouter.ai/api/v1" to listOf("openrouter/free", "meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free")),
-                    "Cerebras" to ("https://api.cerebras.ai/v1" to listOf("llama3.1-8b", "llama-3.3-70b", "gpt-oss-120b")),
+                    "Google AI Studio" to ("https://generativelanguage.googleapis.com/v1beta" to listOf("gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemma-4")),
+                    "OpenRouter" to ("https://openrouter.ai/api/v1" to listOf("deepseek/deepseek-v4.1-flash:free", "nvidia/nemotron-3-ultra:free", "nvidia/nemotron-3.5-super-vl:free")),
+                    "NVIDIA NIM" to ("https://integrate.api.nvidia.com/v1" to listOf("deepseek-ai/deepseek-v4", "moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra")),
+                    "Groq" to ("https://api.groq.com/openai/v1" to listOf("qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b")),
+                    "SambaNova" to ("https://api.sambanova.ai/v1" to listOf("deepseek-v3.12", "google/gemma-4-31b", "meta-llama/llama-3.3-70b-instruct")),
+                    "Cloudflare Workers AI" to ("https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/v1" to listOf("@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/google/gemma-4-31b-it")),
+                    "Cohere" to ("https://api.cohere.com" to listOf("command-a-plus", "north-mini-code")),
                     "Custom OpenAI-compatible" to ("https://provider.example/v1" to listOf(account.model.ifBlank { "Enter model ID manually" }))
                 )
                 val selectedProvider = providerChoices.firstOrNull { it.second.first == account.endpoint }
                     ?.first ?: "Custom OpenAI-compatible"
+                val providerQuotaNote = when (selectedProvider) {
+                    "Google AI Studio" -> "Project-based free limits shown in AI Studio · no card"
+                    "OpenRouter" -> "Free models: 20 RPM / 50 RPD shared pool (as supplied) · no card"
+                    "NVIDIA NIM" -> "Trial credits: around 40 RPM across listed models · phone verification may apply"
+                    "Groq" -> "As supplied: 30 RPM, 1,000 RPD, 8K TPM, 200K TPD · no card"
+                    "SambaNova" -> "As supplied: 20 RPD per model · 1M context · no card"
+                    "Cloudflare Workers AI" -> "As supplied: 10,000 Neurons/day (about 100–500 requests) · account ID required"
+                    "Cohere" -> "Trial key: about 1,000 calls/month · no card"
+                    else -> "Provider limits change; verify the current console."
+                }
+                AText(providerQuotaNote, size = 8, color = c.ochre)
                 AText("1 · Choose provider", size = 9, color = c.muted, family = Technical)
                 ProviderChoiceField(selectedProvider, providerChoices.map { it.first }) { selected ->
                     val choice = providerChoices.first { it.first == selected }
