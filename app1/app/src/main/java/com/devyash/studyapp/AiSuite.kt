@@ -17,19 +17,6 @@ object AiContextBuilder {
             AiSuiteFeature.PERFORMANCE, AiSuiteFeature.WEEKLY_COACH -> all
             else -> all.filter { it.status != "completed" }
         }.take(150)
-        val syllabus = JSONArray()
-        StudyPlanningStore.chapters(context).forEach { item ->
-            syllabus.put(JSONObject().put("subject", item.subject).put("chapter", item.chapter)
-                .put("status", item.status).put("weightagePercent", item.weightage ?: JSONObject.NULL))
-        }
-        val topicProgress = JSONArray()
-        StudyTopicStore.all(context).forEach { topic ->
-            topicProgress.put(JSONObject().put("subject",topic.subject).put("chapter",topic.chapter).put("topic",topic.title)
-                .put("overallStatus",topic.status).put("progress",JSONObject()
-                    .put("lecture",topic.lectureStatus).put("notes",topic.notesStatus).put("practice",topic.practiceStatus)
-                    .put("chapter_test",topic.chapterTestStatus).put("revision",topic.revisionStatus).put("mastery",topic.masteryStatus))
-                .put("backlogParts",JSONArray(topic.backlogParts.toList())))
-        }
         val exams = JSONArray()
         StudyPlanningStore.exams(context).forEach { item ->
             exams.put(JSONObject().put("title", item.title).put("date", item.date).put("note", item.note))
@@ -57,8 +44,9 @@ object AiContextBuilder {
         }
         return JSONObject().put("feature", feature.name)
             .put("today", SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()))
-            .put("tasks", tasks).put("recordedSessions", recordedSessions).put("syllabus", syllabus)
-            .put("topicProgress",topicProgress).put("exams", exams)
+            .put("tasks", tasks).put("recordedSessions", recordedSessions)
+            .put("syllabusCounts", JSONObject().put("chapters", StudyPlanningStore.chapters(context).size)
+                .put("topics", StudyTopicStore.all(context).size)).put("exams", exams)
             .put("weeklyAvailability", availability).put("backlogRolloverHistory", JSONArray().also { history ->
                 StudyPlanningStore.rollovers(context).take(30).forEach { move -> history.put(JSONObject()
                     .put("title", move.title).put("fromDate", move.fromDate).put("toDate", move.toDate)) }
@@ -82,9 +70,6 @@ object AiContextBuilder {
                     }
                 }
             } else JSONArray())
-            .put("subtopics", if (feature == AiSuiteFeature.PLANNER || feature == AiSuiteFeature.TEST_ANALYST || feature == AiSuiteFeature.WEEKLY_COACH) {
-                JSONArray().also { items -> StudyIntelligenceEngine.subtopics(context).take(150).forEach { items.put(it) } }
-            } else JSONArray())
             .put("weeklyUsageSummary", if (feature == AiSuiteFeature.PERFORMANCE || feature == AiSuiteFeature.WEEKLY_COACH)
                 UsageTracker.aiReadySummaryWeek(context) else "")
     }
@@ -103,9 +88,6 @@ object AiFeaturePrompts {
             AiSuiteFeature.WEEKLY_COACH -> "Review the last seven days and suggest realistic next-week changes without punitive language."
         }
         val contract = "If proposing tasks, return ONLY raw JSON: {\"version\":1,\"tasks\":[{\"title\":\"...\",\"subject\":\"...\",\"chapter\":\"...\",\"category\":\"question_practice\",\"plannedDate\":\"YYYY-MM-DD\",\"plannedStartMinute\":540,\"plannedMinutes\":45,\"priority\":2,\"status\":\"pending\",\"notes\":\"\"}]}. No markdown fences. Tasks are drafts requiring user approval. When asked to update syllabus position, return a separate raw JSON object using schema vigil.syllabus-progress.v1 with chapters:[{subject,chapter,status}] and topics:[{subject,chapter,topic,progress:{lecture,notes,practice,chapter_test,revision,mastery}}]. Each progress value must be not_started, done or backlog. Never infer completion; unknown items remain not_started. This is a proposed update requiring preview and approval in Vigil."
-        val syllabus = if (includeStudyContext) runCatching {
-            context.assets.open("jee-syllabus.md").bufferedReader().use { it.readText() }
-        }.getOrDefault("") else ""
         val notes = notebookIds.distinct().mapNotNull { id ->
             if (id !in VigilAiAutomation.notebookIds()) null
             else VigilAiAutomation.notes(context, id).takeIf { it.isNotBlank() }?.let { "[$id]\n$it" }
