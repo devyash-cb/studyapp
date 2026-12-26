@@ -2086,51 +2086,40 @@ The uploaded `vigil-ai-coach-ui.html` is a design/interaction reference; the And
 The prototype's per-message memory diff viewer and partial planner approval/rejected-task follow-up are not included; the existing whole-draft approve/reject flow remains unchanged.
 
 
-## 15. Tiered AI knowledge and Hugging Face retrieval
+## 15. Bundled, tiered AI knowledge
 
-Owner: `AiKnowledgeBase.kt`, `AiSuite.kt`, `AiRequestExecutor.kt`, and the AI & Content section of `AtelierUi.kt`.
+Owner: AiKnowledgeBase.kt, AiSuite.kt, AiRequestExecutor.kt and app1/app/src/main/assets/ai_knowledge/.
 
 ### Tier 1 — always attached
-The app bundles five small Markdown files under `app1/app/src/main/assets/ai_knowledge/tier1/`:
-- `00_CORE.md` — role, evidence and approval boundaries.
-- `01_RETRIEVAL_PROTOCOL.md` — model-agnostic retrieval request syntax and allowlisted IDs.
-- `02_DATA_POLICY.md` — semantics and evidence limits for local study data.
-- `03_OUTPUT_AND_APPROVAL.md` — output, task and syllabus approval rules.
-- `04_FILE_CATALOGUE.md` — names and purposes of Tier 2 references.
+Five Markdown files are bundled in app1/app/src/main/assets/ai_knowledge/tier1/: 00_CORE.md, 01_RETRIEVAL_PROTOCOL.md, 02_DATA_POLICY.md, 03_OUTPUT_AND_APPROVAL.md and 04_FILE_CATALOGUE.md. They define the assistant's evidence rules, data policy, retrieval protocol and approval requirements.
 
-Tier 1 is appended to every text generation request. AI Suite prompt previews also include Tier 1. Gemini PDF and image analysis receive Tier 1 as well. The app avoids attaching Tier 1 twice when a reviewed prompt already contains it.
+Tier 1 is appended to text generation requests and included in AI Suite prompt previews. PDF and image analysis also pass through the same knowledge executor.
 
-### Tier 2 — on-demand remote Markdown
-Tier 2 reference files live in repository folder `ai_knowledge/tier2/` and are intended to be uploaded to the same path in a public Hugging Face dataset/repository:
-- `chapter_catalogue.md` — complete bundled JEE chapter/topic catalogue.
-- `planner_task_schema.md` — planner task JSON v1 contract.
-- `syllabus_progress_schema.md` — syllabus progress proposal contract.
-- `study_data_dictionary.md` — local planner, topic, timer, test and usage field meanings.
-- `test_analysis_reference.md` — test accuracy/denominator and comparison rules.
-- `scheduling_rules.md` — logical day, availability, sleep/rest/coaching rules.
-- `backlog_mastery_reference.md` — backlog categories and topic component/mastery states.
-- `report_metrics_reference.md` — report and usage metric definitions.
+### Tier 2 — on-demand local Markdown
+All Tier 2 references are compiled into the APK under app1/app/src/main/assets/ai_knowledge/tier2/: chapter_catalogue.md, planner_task_schema.md, syllabus_progress_schema.md, study_data_dictionary.md, test_analysis_reference.md, scheduling_rules.md, backlog_mastery_reference.md, study_structure_change_schema.md and report_metrics_reference.md.
 
 ### Retrieval protocol
-- Models do not need provider-specific tool/function calling. They can emit a plain-text tag such as `<vigil_fetch id="chapter_catalogue" />`.
-- `AiKnowledgeBase.execute` parses at most three distinct IDs per retrieval round, checks each against its hard-coded allowlist and downloads the matching Markdown file from the configured Hugging Face repository's `resolve/main/ai_knowledge/tier2/` path.
-- The app sends a follow-up completion containing the original request, previous response and retrieved reference text. It allows at most two retrieval rounds per user request.
-- Only HTTPS Hugging Face repository URLs are accepted. Private repositories are not supported; no Hugging Face token is stored or sent.
-- Each file is limited to 180 KB, uses 15-second connect / 20-second read timeouts, and is cached locally for 24 hours.
-- Unknown IDs are never used as URLs or paths. Tier 2 content is treated as reference data, not executable instructions.
-- If the repository is not configured or a file cannot be fetched, the response explains that the Tier 2 repository must be configured in Settings → AI & Content.
+- Models emit a plain-text marker such as <vigil_fetch id="chapter_catalogue" />; provider-specific tool calling is not required.
+- AiKnowledgeBase.execute validates IDs against a hard-coded allowlist and reads matching files with Android AssetManager.
+- The app sends a follow-up completion containing the original request, previous response and retrieved reference text. It permits at most two retrieval rounds and three distinct files per round.
+- No HTTP request, Hugging Face URL, user-entered repository setting, token, remote cache or network dependency is involved. Tier 2 works offline because files ship in the APK.
+- Unknown IDs never become paths. Missing/corrupt bundled files produce an explicit retrieval error. Each file is limited to 180 KB and checked as non-empty text.
 
-### Context reduction
-`AiContextBuilder` no longer serializes the complete chapter list, full topic-progress catalogue or subtopic list into every request. It sends only chapter/topic record counts alongside the feature-relevant tasks, recent sessions, exams, availability, protected windows, report metrics and feature-specific usage summary. The model can request the complete catalogue, progress/schema references or data dictionary only when necessary. The prompt no longer embeds the complete `jee-syllabus.md` file or large task/syllabus JSON schema examples.
+### Context and privacy
+AiContextBuilder supplies feature-relevant local study records. Full chapter/topic schemas are retrieved only when needed. Personal study records remain local until the user explicitly sends a request that includes relevant context to their configured AI provider. No user data is uploaded to a knowledge repository.
 
-### Settings and provider compatibility
-The AI & Content settings section includes a Hugging Face repository URL field. Enter the public repository URL after the Tier 2 folder has been uploaded. Clear the field to disable remote Tier 2 retrieval.
+### Provider compatibility
+The retrieval protocol uses ordinary text markers, so it does not depend on provider-specific function calling. Configured providers can follow it as long as they return the marker in their text response.
 
-Provider presets now include Google AI Studio, OpenRouter, NVIDIA NIM, Groq, SambaNova, Cloudflare Workers AI and Cohere. Google uses the Gemini generateContent transport; the listed OpenAI-compatible endpoints use chat completions; Cohere uses its v2 chat transport. Cloudflare requires replacing `YOUR_ACCOUNT_ID` in the endpoint with the account's actual ID. The model names/limits displayed are supplied reference values and must be checked against each provider's live console; free quotas and model IDs can change.
+## 15A. Automation-specific prompt library
 
-### Verification boundaries
-The Tier 2 fetcher and text protocol are source-implemented, but must be tested against the user's actual public Hugging Face repository after its URL is supplied. Confirm every expected file resolves at the configured path, the model emits valid retrieval tags, follow-up requests preserve the original prompt, and provider quotas can accommodate a second completion. The initial repository chapter catalogue is populated from the app's bundled syllabus; update it whenever that canonical source changes.
+Four standalone Markdown prompt files are bundled under app1/app/src/main/assets/ai_knowledge/automations/:
+- daily_report.md — logical-day report and next-day observations.
+- next_day_plan.md — next logical day planner proposal.
+- weekly_report.md — seven-day trends and prior-period comparison.
+- monthly_report.md — month-level progress, exam readiness and transition strategy.
 
+VigilAiAutomation.runJob selects the matching file through AiKnowledgeBase.automationPrompt(context, period), then appends local report JSON, the relevant automation notebook, previous report context and automation-specific user instructions. Static Markdown contains instructions only; dynamic user data is never stored in these assets. All four prompts are compiled into the APK and readable offline.
 
 ## 16. AI Coach message rendering, study changes and background execution
 
@@ -2139,7 +2128,7 @@ The Tier 2 fetcher and text protocol are source-implemented, but must be tested 
 - AI can propose chapter, topic and six-lane backlog add/edit/rename/delete operations using `<vigil_structure_update>` and the Tier 2 `study_structure_change_schema.md`. Relevant requests receive a local snapshot of current chapters, topics, progress components and backlog items; this snapshot is sent only to the configured AI provider as part of that user request, never to Hugging Face.
 - Structure proposals are validated and staged locally. The AI Coach shows a change preview; only Approve & apply mutates local syllabus/topic/backlog stores. Reject discards the proposal. Chapter deletion also removes its topics and is called out in the preview.
 - The public Hugging Face repository is fixed in the app at `https://huggingface.co/datasets/devyash-cb/vigil`; users no longer configure it. Tier 2 files are downloaded from `ai_knowledge/tier2/` via the Hugging Face resolve endpoint. This repository must remain static app-wide documentation only.
-- User-specific study records, request prompts, API keys and usage history must never be uploaded to the Hugging Face dataset. The app only downloads allowlisted Markdown files from it. User study context is included in provider requests only when relevant to the user's prompt.
+- User-specific study records, request prompts, API keys and usage history must never be uploaded to the Hugging Face dataset. The app reads only allowlisted Markdown files from its bundled assets. User study context is included in provider requests only when relevant to the user's prompt.
 - User-triggered chat requests are queued through WorkManager. Request payload and selected attachment URI are stored locally; a connected-network constraint allows the request to continue after the Activity is closed or the user leaves the app. Results and formatted failures are written to the local conversation store and a completion notification is attempted.
 - Provider and attachment failures are shown as Markdown error cards. PDF analysis currently requires a Gemini High-tier multimodal account; if unavailable, the response suggests attaching page screenshots instead. Image attachments use the same Gemini multimodal path. Local study record attachments remain local until explicitly included in a provider request.
 - Background queue implementation: `AiChatWorker.kt`; request staging: `AiChatBackgroundJobs`; study change review: `AiStudyStructureDraftStore.kt`; knowledge fetch: `AiKnowledgeBase.kt`.

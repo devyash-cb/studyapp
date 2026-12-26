@@ -6441,13 +6441,13 @@ fun CooldownScreen(targetPackage: String, tier: Int, onReturn: () -> Unit) {
 private fun AiKnowledgeSettingsCard(activity: MainActivity) {
     val c = LocalAtelier.current
     AtelierCard(compact = true) {
-        SectionTitle("TIER 2 AI KNOWLEDGE", "The public Vigil reference library is built into the app.")
-        AText("HUGGING FACE · PUBLIC STATIC DOCUMENTATION", size = 8, color = c.muted, family = Technical)
-        AText("https://huggingface.co/datasets/devyash-cb/vigil", size = 10, color = c.accent)
+        SectionTitle("BUNDLED AI KNOWLEDGE", "Reference documents are included in the installed app.")
+        AText("LOCAL MARKDOWN LIBRARY · OFFLINE ACCESS", size = 8, color = c.muted, family = Technical)
+        AText("Tier 1 instructions are attached to every AI request. Tier 2 reference files are loaded from app assets only when the model requests them.", size = 10, color = c.muted)
         Spacer(Modifier.height(6.dp))
-        AText("No setup is required. Vigil downloads only allowlisted Markdown reference files when the model asks for them. The repository contains app-wide schemas, syllabus reference material and architecture rules—not a user's activity, backlog, API keys or study records. User-specific data remains on the device unless the user sends a request to an AI provider.", size = 9, color = c.muted)
+        AText("No Hugging Face account, repository URL, download, cache or external knowledge connection is required. Knowledge documents contain app-wide schemas, syllabus references and architecture rules—not personal study records.", size = 9, color = c.muted)
         Spacer(Modifier.height(6.dp))
-        AText("Downloads are HTTPS-only, limited to 180 KB per file and cached for 24 hours.", size = 9, color = c.muted)
+        AText("Four automation-specific Markdown prompts are bundled separately for Daily, Next-Day Plan, Weekly and Monthly runs.", size = 9, color = c.muted)
     }
 }
 @Composable
