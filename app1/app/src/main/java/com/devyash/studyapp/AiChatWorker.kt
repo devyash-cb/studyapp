@@ -11,7 +11,6 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import org.json.JSONObject
 import java.util.UUID
 
@@ -46,7 +45,7 @@ object AiChatBackgroundJobs {
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
         val work = OneTimeWorkRequest.Builder(AiChatWorker::class.java)
-            .setInputData(workDataOf("job_id" to id))
+            .setInputData(androidx.work.Data.Builder().putString("job_id", id).build())
             .setConstraints(constraints)
             .build()
         WorkManager.getInstance(context.applicationContext)
@@ -109,21 +108,21 @@ class AiChatWorker(context: Context, parameters: WorkerParameters) : Worker(cont
             val structured = runCatching {
                 AiStudyStructureDraftStore.capture(applicationContext, updated)
             }.getOrElse { failure ->
-                updated + "\\n\\n## Study update needs correction\\n\\nThe proposed syllabus/backlog change set was not staged: ${failure.message ?: failure.javaClass.simpleName}. No changes were applied."
+                updated + "\n\n## Study update needs correction\n\nThe proposed syllabus/backlog change set was not staged: ${failure.message ?: failure.javaClass.simpleName}. No changes were applied."
             }
             val parsedDraft = runCatching { AiOutputValidator.parseTaskDraft(structured, applicationContext) }.getOrNull()
             val plannerBlock = Regex(
-                """<planner\\s+draft(?:\\s+name=["'][^"']*["'])?\\s*>[\\s\\S]*?</planner\\s+draft>""",
+                """<planner\s+draft(?:\s+name=["'][^"']*["'])?\s*>[\s\S]*?</planner\s+draft>""",
                 RegexOption.IGNORE_CASE
             )
             val visibleBase = plannerBlock.replace(structured, "").trim()
             val visibleBody = if (parsedDraft != null) {
                 AiDraftApproval.save(applicationContext, parsedDraft)
-                visibleBase + "\\n\\n## Proposed planner tasks\\n\\n" +
-                    parsedDraft.joinToString("\\n") { "- **${it.title}** · ${it.subject} · ${it.chapter} · ${it.plannedMinutes} min" } +
-                    "\\n\\n**Review required:** approve or reject these tasks in the planner approval card."
+                visibleBase + "\n\n## Proposed planner tasks\n\n" +
+                    parsedDraft.joinToString("\n") { "- **${it.title}** · ${it.subject} · ${it.chapter} · ${it.plannedMinutes} min" } +
+                    "\n\n**Review required:** approve or reject these tasks in the planner approval card."
             } else visibleBase
-            val body = (if (hasMemoryUpdate) "✦ Memory updated\\n\\n" else "") + visibleBody
+            val body = (if (hasMemoryUpdate) "✦ Memory updated\n\n" else "") + visibleBody
             AiChatStore.add(applicationContext, "assistant", body, "Coach", conversationId)
             AiReportHistory.save(applicationContext, "Coach conversation", body)
             AiChatBackgroundJobs.finish(applicationContext, id, conversationId, "completed")
