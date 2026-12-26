@@ -92,6 +92,8 @@ object StudyPlanningStore {
         cachedChaptersRaw=raw
         parsed
     }
+    fun replaceChapters(c:Context,items:List<SyllabusChapter>) = writeChapters(c,items)
+
     fun saveChapter(c:Context,s:String,ch:String,w:Double?,classLevel:Int=0) {
         require(s.isNotBlank()&&ch.isNotBlank())
         require(w==null||w in 0.0..100.0)
