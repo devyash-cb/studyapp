@@ -55,7 +55,7 @@ object CrashReporter {
             appendLine("Time: $timestamp")
             appendLine("Page: $page")
             appendLine("Thread: ${thread.name} (id=${thread.id})")
-            appendLine("App version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("App: Vigil")
             appendLine()
             appendLine("Exception:")
             append(stack)
