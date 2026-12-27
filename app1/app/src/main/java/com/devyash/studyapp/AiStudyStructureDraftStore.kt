@@ -281,6 +281,16 @@ object AiStudyStructureDraftStore {
             }
         }
 
+        // A chapter is marked Mastered only when every linked topic's mastery
+        // component is explicitly done. Never let a chapter-level flag bypass topic evidence.
+        chapters = chapters.map { chapter ->
+            val linkedTopics = topics.filter { it.chapterId == chapter.id }
+            if (linkedTopics.isEmpty()) chapter
+            else if (linkedTopics.all { it.masteryStatus == "done" }) chapter.copy(status = "Mastered")
+            else if (chapter.status.equals("Mastered", true)) chapter.copy(status = "Learning")
+            else chapter
+        }.toMutableList()
+
         require(summary.isNotEmpty()) { "The AI returned an empty study-structure change set." }
         require(chapters.size <= 500 && topics.size <= 10000 && backlogs.size <= 1000) {
             "The resulting study structure exceeds app storage limits."
