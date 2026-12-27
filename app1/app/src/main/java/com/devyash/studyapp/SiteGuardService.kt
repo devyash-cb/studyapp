@@ -11,10 +11,40 @@ import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
+import android.graphics.PixelFormat
+import android.view.WindowManager
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
-class SiteGuardService : AccessibilityService() {
+class SiteGuardService : AccessibilityService(), LifecycleOwner {
+    private val serviceLifecycle = LifecycleRegistry(this)
+    override val lifecycle: Lifecycle get() = serviceLifecycle
+    private var overlayView: ComposeView? = null
+    private var overlayTarget = ""
+    private var overlayTier = 0
+    private var overlayDomain = ""
+    private var overlayCooldown = false
+    private var overlayLayerIndex by mutableIntStateOf(0)
+    private var overlayPauseLabel by mutableStateOf("")
+    private var overlayStatus by mutableStateOf("Read the text aloud (70% word match required).")
+    private var overlayTyped by mutableStateOf("")
+    private var overlaySpeechVerified by mutableStateOf(false)
+    private var overlayCanContinue by mutableStateOf(false)
+    private var overlayLayers = emptyList<GateUiLayer>()
+    private var overlayPauseSeconds = 10
+    private var overlayTimer: Runnable? = null
+
     private var lastBlocked = ""
     private var lastYoutubeBlock = ""
     private var lastYoutubeGateAt = 0L
@@ -84,6 +114,7 @@ class SiteGuardService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        serviceLifecycle.currentState = Lifecycle.State.RESUMED
         handler.removeCallbacks(periodicAudit)
         if (!screenReceiverRegistered) {
             val filter = IntentFilter().apply {
@@ -398,6 +429,8 @@ class SiteGuardService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(periodicAudit)
+        removeBlockerOverlay()
+        serviceLifecycle.currentState = Lifecycle.State.DESTROYED
         if (screenReceiverRegistered) {
             runCatching { unregisterReceiver(screenReceiver) }
             screenReceiverRegistered = false
