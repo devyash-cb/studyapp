@@ -162,11 +162,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
                     if (reason != lastYoutubeBlock && now - lastYoutubeGateAt >= 1_200L) {
                         lastYoutubeBlock = reason
                         lastYoutubeGateAt = now
-                        startActivity(
-                            Intent(this, BlockedSiteActivity::class.java)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                                .putExtra("domain", "YouTube · $reason")
-                        )
+                        showSiteOverlay("YouTube · $reason")
                     }
                 } else {
                     lastYoutubeBlock = ""
@@ -207,11 +203,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         }
         if (blocked != null && lastBlocked != blocked) {
             lastBlocked = blocked
-            startActivity(
-                Intent(this, BlockedSiteActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    .putExtra("domain", blocked)
-            )
+            showSiteOverlay(blocked)
         } else if (blocked == null) {
             lastBlocked = ""
         }
@@ -250,9 +242,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             if (!gateShowing && System.currentTimeMillis() - lastGateAt >= 1_000L) {
                 lastGateAt = System.currentTimeMillis()
                 gateShowing = true
-                startActivity(Intent(this, BlockedSiteActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    .putExtra("domain", "Extended Shield Lock · It's time to focus — no distractions."))
+                showSiteOverlay("Extended Shield Lock · It's time to focus — no distractions.")
                 handler.postDelayed({ gateShowing = false }, 900L)
             }
             return
@@ -364,13 +354,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         performGlobalAction(GLOBAL_ACTION_HOME)
         handler.postDelayed({
             runCatching {
-                startActivity(
-                    Intent(this, GateActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
-                        .putExtra("tier", tier)
-                        .putExtra("target_package", pkg)
-                        .putExtra("window_mode_block", mode)
-                )
+                showGateOverlay(tier, pkg, false)
             }.onFailure { gateShowing = false }
         }, 180L)
     }
@@ -405,24 +389,13 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         if (now - lastGateAt < 1_500L) return
         lastGateAt = now
         gateShowing = true
-        startActivity(
-            Intent(this, GateActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra("tier", tier)
-                .putExtra("target_package", pkg)
-        )
+        showGateOverlay(tier, pkg, false)
     }
 
     private fun launchCooldownGate(tier: Int, pkg: String) {
         if (gateShowing) return
         gateShowing = true
-        startActivity(
-            Intent(this, GateActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra("tier", tier)
-                .putExtra("target_package", pkg)
-                .putExtra("cooldown_mode", true)
-        )
+        showGateOverlay(tier, pkg, true)
     }
 
 
