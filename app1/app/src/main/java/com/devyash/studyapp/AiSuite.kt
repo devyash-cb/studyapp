@@ -145,7 +145,8 @@ object AiContextBuilder {
         tasks.forEach { task ->
             taskRows.put(JSONObject()
                 .put("id", task.id).put("title", task.title).put("subject", task.subject)
-                .put("chapter", task.chapter).put("topicId", task.topicId ?: JSONObject.NULL)
+                .put("chapter", task.chapter).put("chapterId", task.chapterId ?: JSONObject.NULL)
+                .put("topicId", task.topicId ?: JSONObject.NULL).put("notes", task.notes)
                 .put("category", task.category).put("taskType", task.taskType)
                 .put("plannedDate", task.plannedDate).put("plannedStartMinute", task.plannedStartMinute ?: JSONObject.NULL)
                 .put("plannedMinutes", task.plannedMinutes).put("loggedMinutes", task.loggedMinutes)
@@ -240,6 +241,14 @@ object AiContextBuilder {
                 .put("subject", item.subject).put("chapter", item.chapter).put("note", item.note)
                 .put("done", item.done).put("createdAt", item.createdAt))
         }
+        val rolloverHistory = JSONArray()
+        StudyPlanningStore.rollovers(context).filter { move ->
+            (move.fromDate >= reportStart && move.fromDate < reportEnd) ||
+                (move.toDate >= reportStart && move.toDate < reportEnd)
+        }.forEach { move ->
+            rolloverHistory.put(JSONObject().put("title", move.title).put("fromDate", move.fromDate)
+                .put("toDate", move.toDate).put("movedAt", move.movedAt))
+        }
         val events = JSONArray()
         StudyEventLedger.recent(context, 500).filter { it.occurredAt >= historyStart && it.occurredAt < historyEnd }
             .forEach { event ->
@@ -294,7 +303,8 @@ object AiContextBuilder {
             .put("usageSessions", usageRows)
             .put("usagePolicy", "Website totals are nested breakdowns of browser app usage. Never add website totals to app totals. App use is not proof of study.")
             .put("chapters", chapters).put("topics", topics).put("backlogs", backlogs)
-            .put("studyEvents", events).put("exams", exams).put("weeklyAvailability", availability)
+            .put("studyEvents", events).put("rolloverHistory", rolloverHistory)
+            .put("exams", exams).put("weeklyAvailability", availability)
             .put("protectedWindows", StudyScheduleSettings.summary(context))
             .put("coachingMayPlanProtectedTime", StudyScheduleSettings.coachingPlanEnabled(context))
     }
