@@ -26,17 +26,82 @@ object AiStudyStructureDraftStore {
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, 0)
 
     fun capture(context: Context, response: String): String {
-        val match = Regex(
+        val wrapper = Regex(
             """<vigil_structure_update\s*>([\s\S]*?)</vigil_structure_update>""",
             RegexOption.IGNORE_CASE
-        ).find(response) ?: return response
-        val raw = match.groupValues[1].trim()
+        ).find(response)
+        val progressMarker = Regex(
+            """["']schema["']\s*:\s*["']vigil\.syllabus-progress\.v1["']""",
+            RegexOption.IGNORE_CASE
+        ).find(response)
+
+        val sourceRange: IntRange
+        val sourceJson: String
+        if (wrapper != null) {
+            sourceRange = wrapper.range
+            sourceJson = wrapper.groupValues[1].trim()
+        } else {
+            val marker = progressMarker ?: return response
+            val objectStart = response.lastIndexOf('{', marker.range.first)
+            require(objectStart >= 0) { "The syllabus progress proposal has no JSON object." }
+            val objectEnd = findJsonObjectEnd(response, objectStart)
+            require(objectEnd > objectStart) { "The syllabus progress proposal contains incomplete JSON." }
+            var blockStart = objectStart
+            var blockEnd = objectEnd + 1
+            val fence = 96.toChar().toString().repeat(3)
+            val fenceStart = response.lastIndexOf(fence, objectStart)
+            val fenceEnd = response.indexOf(fence, blockEnd)
+            if (fenceStart >= 0 && fenceEnd >= 0 &&
+                response.substring(fenceStart, objectStart).trim().matches(Regex(fence + "(?:json)?", RegexOption.IGNORE_CASE))
+            ) {
+                blockStart = fenceStart
+                blockEnd = fenceEnd + fence.length
+            }
+            sourceRange = blockStart until blockEnd
+            sourceJson = response.substring(objectStart, objectEnd + 1)
+        }
+
+        val incoming = JSONObject(sourceJson)
+        val normalized = when (incoming.optString("schema")) {
+            "vigil.study-structure.v1" -> incoming
+            "vigil.syllabus-progress.v1" -> JSONObject()
+                .put("schema", "vigil.study-structure.v1")
+                .put("chapters", incoming.optJSONArray("chapters") ?: JSONArray())
+                .put("topics", incoming.optJSONArray("topics") ?: JSONArray())
+                .put("backlogs", JSONArray())
+            else -> error("Unsupported syllabus update schema. Ask Coach to retrieve the correct Tier 2 schema.")
+        }
+        val raw = normalized.toString()
         val plan = buildPlan(context, raw)
         prefs(context).edit().putString(KEY, raw).apply()
-        val hidden = response.replaceRange(match.range, "").trim()
-        return (hidden + "\n\n## Study structure changes ready for review\n\n" +
-            plan.summary.take(20).joinToString("\n") { "- $it" } +
-            "\n\n**Nothing has changed yet.** Review and approve the change set below to apply it.")
+        val hidden = response.replaceRange(sourceRange, "").trim()
+        return (hidden + "\n\n## Syllabus and study-structure changes ready for review\n\n" +
+            plan.summary.take(30).joinToString("\n") { "- $it" } +
+            "\n\n**Nothing has changed yet.** Review the preview and explicitly approve to update your syllabus, topics or backlog.")
+    }
+
+    private fun findJsonObjectEnd(source: String, start: Int): Int {
+        var depth = 0
+        var quoted = false
+        var escaped = false
+        for (index in start until source.length) {
+            val ch = source[index]
+            if (quoted) {
+                if (escaped) escaped = false
+                else if (ch == '\\') escaped = true
+                else if (ch == '"') quoted = false
+            } else {
+                when (ch) {
+                    '"' -> quoted = true
+                    '{' -> depth++
+                    '}' -> {
+                        depth--
+                        if (depth == 0) return index
+                    }
+                }
+            }
+        }
+        return -1
     }
 
     fun pendingSummary(context: Context): List<String> {
