@@ -231,7 +231,7 @@ $addition"""
         val fence=96.toChar().toString().repeat(3)
         val fenced=Regex(Regex.escape(fence)+"(?:json)?\\s*([\\s\\S]*?)"+Regex.escape(fence),RegexOption.IGNORE_CASE).find(raw)
         val candidate=if(plannerBlock.containsMatchIn(raw))raw else fenced?.groupValues?.get(1)?.trim()?:raw.trim()
-        val parsed=runCatching{AiOutputValidator.parseTaskDraft(candidate,c)}.getOrNull()
+        val parsed=runCatching{AiOutputValidator.parseTaskDraft(candidate,c,requireSlots=StudyPlanningStore.availability(c).isNotEmpty())}.getOrNull()
         if(parsed==null) {
             return if(plannerBlock.containsMatchIn(raw)||fenced!=null) {
                 plannerBlock.replace(raw,"").trim()+
@@ -246,10 +246,9 @@ $addition"""
     }
 
     private fun runJob(c:Context,period:String,key:String):String{
-        val feature=if(period=="next_day_plan")AiSuiteFeature.PLANNER else if(period=="weekly")AiSuiteFeature.WEEKLY_COACH else AiSuiteFeature.PERFORMANCE
         val data=AiContextBuilder.buildAutomation(c,period,key)
         val latest=history(c,period,10).firstOrNull()?.optString("body").orEmpty()
-        val instruction = AiKnowledgeBase.automationPrompt(c, period).replace("{{PERIOD_KEY}}", key)
+        val instruction = AiKnowledgeBase.automationPrompt(c, period).replace("{{PERIOD_KEY}}", if(period=="monthly")key.take(7) else key)
         val prompt="You are Vigil's High-tier academic intelligence. Use only the supplied records. Never invent marks, mastery or availability. Separate measured facts, interpretations and recommendations. State missing data. "+instruction+
             "\nLOCAL AI COACH NOTES (compact persistent context):\n"+notes(c,period).ifBlank{"(none)"}+
             "\nPREVIOUS REPORT FOR TREND CONTINUITY:\n"+latest.take(5000)+
