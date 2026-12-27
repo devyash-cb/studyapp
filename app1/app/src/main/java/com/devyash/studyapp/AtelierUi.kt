@@ -7858,7 +7858,7 @@ private fun AiCoachScreen(activity: MainActivity) {
     }
 }
 
-private val AI_MD_INLINE_TOKEN = Regex("""(\*\*.+?\*\*|~~.+?~~|\*[^*]+\*|`[^`]+`|\[[^]]+\]\(https?://[^)]+\))""")
+private val AI_MD_INLINE_TOKEN = Regex("""(\*\*.+?\*\*|~~.+?~~|==.+?==|\*[^*]+\*|`[^`]+`|\[[^]]+\]\(https?://[^)]+\))""")
 private val AI_MD_TABLE_SEPARATOR = Regex("""[|\s:-]+""")
 private val AI_MD_LIST_PREFIX = Regex("""^[-*•]\s+|^\[[ xX]\]\s+""")
 
@@ -7872,6 +7872,7 @@ private fun aiInlineMarkdown(value: String, palette: AtelierPalette): androidx.c
             when {
                 part.startsWith("**") -> { pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, color = palette.ink)); append(part.removePrefix("**").removeSuffix("**")); pop() }
                 part.startsWith("~~") -> { pushStyle(androidx.compose.ui.text.SpanStyle(textDecoration = TextDecoration.LineThrough, color = palette.muted)); append(part.removePrefix("~~").removeSuffix("~~")); pop() }
+                part.startsWith("==") -> { pushStyle(androidx.compose.ui.text.SpanStyle(background = palette.accentSoft, color = palette.ink, fontWeight = FontWeight.SemiBold)); append(part.removePrefix("==").removeSuffix("==")); pop() }
                 part.startsWith("`") -> { pushStyle(androidx.compose.ui.text.SpanStyle(fontFamily = Technical, color = palette.accent, background = palette.surface2)); append(part.removeSurrounding("`")); pop() }
                 part.startsWith("*") -> { pushStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)); append(part.removePrefix("*").removeSuffix("*")); pop() }
                 else -> { val label = part.substringAfter("[").substringBefore("]"); pushStyle(androidx.compose.ui.text.SpanStyle(color = palette.accent, textDecoration = TextDecoration.Underline)); append(label); pop() }
