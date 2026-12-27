@@ -286,9 +286,15 @@ object AiStudyStructureDraftStore {
         chapters = chapters.map { chapter ->
             val linkedTopics = topics.filter { it.chapterId == chapter.id }
             if (linkedTopics.isEmpty()) chapter
-            else if (linkedTopics.all { it.masteryStatus == "done" }) chapter.copy(status = "Mastered")
-            else if (chapter.status.equals("Mastered", true)) chapter.copy(status = "Learning")
-            else chapter
+            else if (linkedTopics.all { it.masteryStatus == "done" }) {
+                if (!chapter.status.equals("Mastered", true)) {
+                    summary.add("Mark chapter mastered · " + chapter.subject + " / " + chapter.chapter + " (all linked topic mastery components are done)")
+                }
+                chapter.copy(status = "Mastered")
+            } else if (chapter.status.equals("Mastered", true)) {
+                summary.add("Keep chapter in Learning · " + chapter.subject + " / " + chapter.chapter + " (some linked topic mastery components remain unfinished)")
+                chapter.copy(status = "Learning")
+            } else chapter
         }.toMutableList()
 
         require(summary.isNotEmpty()) { "The AI returned an empty study-structure change set." }
