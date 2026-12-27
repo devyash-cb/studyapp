@@ -1761,11 +1761,11 @@ Recommended next schema: `vigil.quizrr-result.v3`, retaining the v2 top-level to
 
 ## 2026-12-24 — Current open PR #13: AI Coach rebuild, conversations, notebooks and automation control centre
 
-This section describes the actual code currently present at PR #13 head `fa4593818cef48b942bb9f4a00eaa4fac111e760`. It supersedes older AI Coach descriptions above wherever the older page layout, conversation model, notes model, usage reporting or automation UI differs. The source files and current PR diff remain authoritative.
+Historical PR #13 snapshot. The later implementation addendum at the end of this file is authoritative for the current branch head and supersedes this snapshot wherever details differ.
 
 ### PR scope and changed-file inventory
 
-PR #13 is titled **Rebuild AI Coach UI and separate automation memory** and targets `main` from `polish/ai-coach`. It currently contains 22 commits and changes exactly these seven paths:
+At the time of this historical snapshot, PR #13 contained 22 commits and the seven paths listed below. The PR has since expanded; see the current implementation addendum and live PR file list.
 
 | Changed path | What this PR changes |
 |---|---|
@@ -2172,3 +2172,49 @@ VigilAiAutomation.runJob selects the matching file through AiKnowledgeBase.autom
 ### Verification boundary
 - Source changes are committed to PR #13 / polish/ai-coach. A GitHub Actions build and device/provider tests are still required before calling the feature complete.
 - The scheduler cannot guarantee exact alarm timing under Android background restrictions. User data for scheduled reports is sent to the configured High-tier provider when each automation actually runs.
+
+
+---
+
+## 2026-12-28 — Current AI Coach request checklist and implementation status
+
+This is the current status checklist for the open PR #13 branch `polish/ai-coach`. It supersedes the historical seven-file inventory and earlier feature-gap notes above. Status refers to source implementation; CI and physical-device verification are tracked separately.
+
+| Requested feature | Current state | Implementation / boundary |
+|---|---|---|
+| AI remembers information in local notes | **Implemented** | Five local notebooks (`daily`, `next_day_plan`, `weekly`, `monthly`, `general_chat`) are stored in app-private SharedPreferences. Explicit durable note-update blocks are compacted through High-tier AI and saved locally. |
+| AI automatically studies behaviour patterns | **Implemented** | Daily/weekly automation context includes plan-vs-actual tasks, focus sessions, app/site usage, rollovers and prior reports. Prompts now explicitly compare repeated patterns and require evidence across multiple observations. App-open time is not treated as proof of study. |
+| Firm accountability personality | **Implemented** | Direct Coach and scheduled automation prompts require direct, specific, evidence-based accountability. They may call out missed commitments and contradictions, but must not shame, insult or guilt-trip. |
+| Current task list in every chat message | **Implemented** | Every direct Coach prompt includes up to 250 current planner tasks, even when broader study context is disabled. |
+| Attach PDFs and images | **Implemented** | AI Coach document picker accepts PDF and image attachments. The background worker reads the selected URI and sends the bytes through the configured High-tier Gemini multimodal path. |
+| Selectively attach app usage data | **Implemented** | The composer checkbox attaches today's app and website totals/session rows using the same daily-report aggregation and browser/site accounting policy. It is opt-in per request. |
+| Display-over-other-apps blocker | **Implemented in source; device test pending** | `SiteGuardService.kt` hosts the existing Gate/Cooldown/BlockedSite Compose screens in an accessibility overlay. Build #109 compiled successfully; overlay lifecycle, OEM behaviour and all blocker tiers still require physical-device testing. Existing emergency-exit behaviour was not changed. |
+| App-specific notification icons | **Implemented** | AI Coach, scheduled automation, focus-monitor, emergency-pause and study-block notifications now use the dedicated monochrome `vigil_notification.xml` vector. |
+| High-tier automation routing | **Implemented** | Scheduled automation uses `AiWorkload.WEEKLY_COACH`, which maps to High tier. The UI labels all four scheduled workflows High tier. |
+| Try the next High-tier API after every failure | **Implemented** | Shared provider fallback now advances to the next configured account after any request `Exception`, not only HTTP 429/quota failures. If all accounts fail, the last failure is surfaced. |
+| Stop automatic retries | **Implemented per job** | Queued/failed automation cards expose **Stop automatic retries**. This marks that job cancelled and prevents future automatic attempts. It does not interrupt a job that is already running. |
+| View actual scheduled automation prompts | **Implemented** | Configure dialog → **View actual scheduled prompt** shows and can copy the full prompt assembled for the next run, including current local source data, notebook, previous report and saved instructions. Data can naturally change before the actual execution time. |
+| Edit additional automation instructions | **Implemented** | Each scheduled workflow has a 2,000-character local instruction field, save and reset-to-default controls. |
+| Markdown rendering | **Implemented for common Markdown; advanced features limited** | Renders headings, paragraphs, bold, italic, strikethrough, inline code, highlighted spans (`==text==`), fenced code blocks, ordered/unordered/check lists, blockquotes, horizontal rules and basic pipe tables. Markdown links display their label but are not yet interactive; embedded Markdown images, nested structures and syntax highlighting are not supported. |
+| View raw AI response | **Implemented** | Assistant message cards expose **Raw**, showing the original Markdown source with Copy and Close actions. |
+
+### Current implementation files
+
+- `AiSuite.kt` — shared prompt construction, current task-list attachment, local notebook inclusion and firm accountability instructions.
+- `VigilAiAutomation.kt` — local notebooks, automatic note updates, scheduled queue, High-tier scheduled prompt construction, exact prompt preview, retry scheduling/cancellation, report archive and notification delivery.
+- `AiIntegrationShell.kt` — High/Low workload routing and ordered provider-account fallback.
+- `AiChatWorker.kt` — background direct-chat execution, PDF/image attachment handling, response persistence and AI Coach notification.
+- `AtelierUi.kt` — AI Coach composer and attachment controls, selective usage checkbox, Markdown renderer, Raw response view, automation configuration, actual scheduled-prompt viewer and retry-cancellation control.
+- `SiteGuardService.kt` — accessibility overlay implementation for app/site blocker screens.
+- `GateActivity.kt` — tier-2 friction-layer count.
+- `AppIconCache.kt` — app icon cache used by the UI; not the notification glyph.
+- `FocusMonitorService.kt`, `BootReceiver.kt`, `StudyPlanningPlus.kt` — other notification entry points now using the Vigil notification vector.
+- `app1/app/src/main/res/drawable/vigil_notification.xml` — monochrome small-notification icon.
+- `track.json` — build trigger marker.
+
+### Verification boundary and device-test checklist
+
+- Build #109 completed successfully for the accessibility-overlay changes. The current follow-up source changes require their own CI run before they can be called build-verified.
+- No claim is made that accessibility overlays, speech input, OEM background execution or notification permission behaviour have been verified on a physical phone.
+- After the next successful build, test: AI notebook update and persistence after app restart; recurring behaviour observations; planner task-list inclusion; PDF and image attachment; usage checkbox off/on; High-tier fallback across multiple deliberately invalid/valid accounts; scheduled prompt preview against a real run; cancellation of queued and failed retries; app-specific icons on Android notification shade; Markdown and Raw actions; blocker tiers 1/2/3, cooldown, websites/YouTube, focus lock and window mode.
+- Scheduled retries remain subject to Android AlarmManager/Doze and force-stop restrictions documented above. Cancellation applies to queued/failed jobs, not an in-flight provider request.
