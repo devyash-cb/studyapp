@@ -112,24 +112,24 @@ object AiProviderRouting {
         providerAccountsInFallbackOrder(context, workload).map { it.apiKey }
 
     /**
-     * Shared retry policy for a connected provider executor. Only confirmed quota/rate-limit
-     * failures should be wrapped in ProviderLimitException; authentication and request errors
-     * must be surfaced instead of silently consuming every saved key.
+     * Try every configured account in order. A provider may fail due to quota, authentication,
+     * model availability, network routing or a transient server error; do not stop at the first
+     * failed account when the user has explicitly configured fallbacks.
      */
     fun <T> withProviderFallback(
         accounts: List<ProviderAccount>,
         request: (ProviderAccount) -> T
     ): T {
         require(accounts.isNotEmpty()) { "No complete provider configurations are available for this type." }
-        var lastLimit: ProviderLimitException? = null
+        var lastFailure: Exception? = null
         for (account in accounts) {
             try {
                 return request(account)
-            } catch (error: ProviderLimitException) {
-                lastLimit = error
+            } catch (error: Exception) {
+                lastFailure = error
             }
         }
-        throw lastLimit ?: ProviderLimitException("All configured providers reached their limits.")
+        throw lastFailure ?: IllegalStateException("All configured High/Low-tier provider accounts failed.")
     }
 
     /** Legacy helper retained for older call sites. */
