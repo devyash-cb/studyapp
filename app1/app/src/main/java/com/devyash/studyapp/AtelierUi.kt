@@ -7887,7 +7887,7 @@ private fun AiCoachRichContent(body: String) {
                         val next = lines[index].trim()
                         if (next.isBlank() || next.startsWith("#") || next.startsWith("```") || next.startsWith(">") ||
                             next.startsWith("|") || next.startsWith("- ") || next.startsWith("* ") || next.startsWith("• ") ||
-                            next.matches(Regex("""^\d+[.)]\s+.*""")) || next.matches(Regex("""^(-{3,}|\\*{3,}|_{3,})$"""))) break
+                            next.matches(Regex("""^\d+[.)]\s+.*""")) || (next == "---" || next == "***" || next == "___")) break
                         paragraph.add(next); index++
                     }
                     if (paragraph.isEmpty()) index++ else BasicText(aiInlineMarkdown(paragraph.joinToString(" "), c),
