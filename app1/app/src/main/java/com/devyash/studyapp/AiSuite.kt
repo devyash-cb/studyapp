@@ -370,13 +370,24 @@ object AiOutputValidator {
 
 object AiDraftApproval {
     private const val PREFS = "vigil_ai_drafts"
-    fun save(context: Context, tasks: List<StudyTask>) {
+    private fun persist(context: Context, tasks: List<StudyTask>) {
         val a = JSONArray()
         tasks.forEach { t -> a.put(JSONObject().put("id", t.id).put("title", t.title).put("subject", t.subject)
             .put("chapter", t.chapter).put("category", t.category).put("plannedDate", t.plannedDate)
             .put("plannedMinutes", t.plannedMinutes).put("plannedStartMinute", t.plannedStartMinute ?: JSONObject.NULL)
             .put("priority", t.priority).put("status", "pending").put("notes", t.notes)) }
-        context.getSharedPreferences(PREFS, 0).edit().putString("pending", a.toString()).apply()
+        val edit = context.getSharedPreferences(PREFS, 0).edit()
+        if (tasks.isEmpty()) edit.remove("pending") else edit.putString("pending", a.toString())
+        edit.apply()
+    }
+
+    /** Keep existing unapproved proposals when a scheduled plan arrives. */
+    fun save(context: Context, tasks: List<StudyTask>) {
+        val merged = (pending(context) + tasks)
+            .distinctBy { listOf(it.title.trim().lowercase(), it.subject.trim().lowercase(),
+                it.chapter.trim().lowercase(), it.plannedDate).joinToString("|") }
+            .take(200)
+        persist(context, merged)
     }
     fun pending(context: Context): List<StudyTask> {
         val raw = context.getSharedPreferences(PREFS, 0).getString("pending", null) ?: return emptyList()
@@ -396,7 +407,7 @@ object AiDraftApproval {
         require(selected.none { it.id in existing }) { "This draft was already imported." }
         PlannerStore.save(context, PlannerStore.all(context) + selected)
         StudyEventLedger.record(context, "ai_draft_approved", JSONObject().put("taskCount", selected.size))
-        discard(context)
+        persist(context, allDrafts.filterNot { it.id in selectedIds })
         return selected.size
     }
 
