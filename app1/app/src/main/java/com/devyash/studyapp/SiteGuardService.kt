@@ -425,6 +425,196 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         )
     }
 
+
+    private fun showSiteOverlay(domain: String) {
+        if (overlayView != null) return
+        overlayDomain = domain
+        overlayTarget = ""
+        overlayTier = 0
+        attachBlockerOverlay {
+            val dark = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
+            VigilAtelierTheme(dark) {
+                BlockedSiteScreen(domain, onBrowser = {
+                    startActivity(Intent(this, BrowserActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    removeBlockerOverlay()
+                }, onClose = { removeBlockerOverlay() })
+            }
+        }
+    }
+
+    private fun showGateOverlay(tier: Int, pkg: String, cooldown: Boolean) {
+        if (overlayView != null) {
+            if (overlayTarget == pkg && overlayTier == tier) return
+            removeBlockerOverlay()
+        }
+        overlayTarget = pkg
+        overlayTier = tier
+        overlayCooldown = cooldown
+        overlayLayerIndex = 0
+        overlayLayers = loadBlockerLayers().take(if (tier == 2) 30 else 1)
+        overlayPauseSeconds = VigilSettingsStore.frictionPauseSeconds(this)
+        overlayPauseLabel = ""
+        overlayTyped = ""
+        overlaySpeechVerified = false
+        overlayCanContinue = false
+        overlayStatus = "Read the text aloud (70% word match required)."
+        attachBlockerOverlay {
+            val dark = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
+            VigilAtelierTheme(dark) {
+                if (overlayCooldown && overlayTier in 1..2) {
+                    CooldownScreen(overlayTarget, overlayTier) { removeBlockerOverlay() }
+                } else {
+                    val lock = AppPolicy.end(this@SiteGuardService)
+                    val days = if (lock > 0L) ceil((lock - System.currentTimeMillis()).coerceAtLeast(0L) / 86400000.0).toInt() else null
+                    GateScreen(
+                        tier = overlayTier,
+                        targetDate = lock,
+                        targetText = if (lock > 0L) DateFormat.getDateInstance(DateFormat.LONG).format(Date(lock)) else "Not configured",
+                        daysRemaining = days,
+                        layer = overlayLayers.getOrNull(overlayLayerIndex),
+                        layerIndex = overlayLayerIndex,
+                        layerCount = overlayLayers.size,
+                        pauseSeconds = overlayPauseSeconds,
+                        pauseLabel = overlayPauseLabel,
+                        status = overlayStatus,
+                        typed = overlayTyped,
+                        speechVerified = overlaySpeechVerified,
+                        canContinue = overlayCanContinue,
+                        onChoice = { penalty ->
+                            if (overlayTier == 1) {
+                                TierSessionManager.markGateCompleted(this@SiteGuardService, overlayTarget, overlayTier)
+                                removeBlockerOverlay()
+                            } else if (overlayTier == 2 && overlaySpeechVerified) {
+                                overlayPauseSeconds = (overlayPauseSeconds + penalty).coerceAtMost(60)
+                                startBlockerPause()
+                            }
+                        },
+                        onTypedChange = { overlayTyped = it },
+                        onVerify = { verifyBlockerText(overlayTyped) },
+                        onListen = { overlayStatus = "Use the text fallback in the overlay to verify this prompt." },
+                        onNext = { advanceBlockerLayer() },
+                        onReturn = {
+                            if (overlayTier == 3) performGlobalAction(GLOBAL_ACTION_HOME)
+                            removeBlockerOverlay()
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun attachBlockerOverlay(content: @androidx.compose.runtime.Composable () -> Unit) {
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val view = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        ViewTreeLifecycleOwner.set(view, this)
+        overlayView = view
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        try {
+            wm.addView(view, params)
+            view.setContent { content() }
+            view.requestFocus()
+        } catch (error: Exception) {
+            overlayView = null
+            runCatching { wm.removeView(view) }
+            if (overlayTier > 0) {
+                startActivity(Intent(this, GateActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra("tier", overlayTier).putExtra("target_package", overlayTarget)
+                    .putExtra("cooldown_mode", overlayCooldown))
+            } else {
+                startActivity(Intent(this, BlockedSiteActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra("domain", overlayDomain))
+            }
+        }
+    }
+
+    private fun removeBlockerOverlay() {
+        overlayTimer?.let { handler.removeCallbacks(it) }
+        overlayTimer = null
+        overlayView?.let { view ->
+            runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view) }
+        }
+        overlayView = null
+        overlayTarget = ""
+        overlayTier = 0
+        overlayCooldown = false
+        gateShowing = false
+    }
+
+    private fun loadBlockerLayers(): List<GateUiLayer> = runCatching {
+        val json = org.json.JSONObject(assets.open("gate_layers.json").bufferedReader().use { it.readText() })
+        val array = json.getJSONArray("layers")
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            val options = item.optJSONArray("options")
+            val choices = if (options == null) emptyList() else (0 until options.length()).map { j ->
+                val option = options.getJSONObject(j)
+                GateUiOption(option.getString("label"), option.optInt("addSeconds", 0))
+            }
+            GateUiLayer(item.getString("type"), item.getString("text"), choices)
+        }
+    }.getOrDefault(emptyList())
+
+    private fun verifyBlockerText(spoken: String) {
+        val target = overlayLayers.getOrNull(overlayLayerIndex)?.text.orEmpty()
+            .lowercase().split(Regex("\\W+")).filter { it.isNotBlank() }
+        val words = spoken.lowercase().split(Regex("\\W+")).filter { it.isNotBlank() }.toMutableList()
+        var matched = 0
+        target.forEach { word ->
+            val at = words.indexOf(word)
+            if (at >= 0) { matched++; words.removeAt(at) }
+        }
+        val percent = if (target.isEmpty()) 0 else matched * 100 / target.size
+        overlayStatus = "Match: $percent% (70% required)"
+        if (percent >= 70 && !overlaySpeechVerified) {
+            overlaySpeechVerified = true
+            if (overlayLayers.getOrNull(overlayLayerIndex)?.type == "statement") startBlockerPause()
+            else overlayStatus = "Question read. Now select your honest answer."
+        }
+    }
+
+    private fun startBlockerPause() {
+        overlayTimer?.let { handler.removeCallbacks(it) }
+        overlayCanContinue = false
+        val endAt = System.currentTimeMillis() + overlayPauseSeconds * 1000L
+        val tick = object : Runnable {
+            override fun run() {
+                val left = ((endAt - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L).toInt()
+                overlayPauseLabel = if (left > 0) "Reflection pause: " + left + "s" else "Pause complete."
+                if (left > 0) handler.postDelayed(this, 250L) else overlayCanContinue = true
+            }
+        }
+        overlayTimer = tick
+        handler.post(tick)
+    }
+
+    private fun advanceBlockerLayer() {
+        if (overlayTier != 2 || !overlayCanContinue) return
+        if (overlayLayerIndex < overlayLayers.lastIndex) {
+            overlayLayerIndex++
+            overlayTyped = ""
+            overlaySpeechVerified = false
+            overlayCanContinue = false
+            overlayPauseLabel = ""
+            overlayStatus = "Read the text aloud (70% word match required)."
+        } else {
+            TierSessionManager.markGateCompleted(this, overlayTarget, overlayTier)
+            Toast.makeText(this, "Gate completed. Ten-minute access granted.", Toast.LENGTH_LONG).show()
+            removeBlockerOverlay()
+        }
+    }
+
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
