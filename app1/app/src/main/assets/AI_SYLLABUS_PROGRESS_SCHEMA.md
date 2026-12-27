@@ -1,6 +1,6 @@
 # Vigil syllabus progress JSON — v1
 
-AI Coach may propose syllabus progress updates using this local JSON contract. This is a local paste/validate/preview/apply flow. It does **not** expose an HTTP endpoint, automatically upload data or apply changes in the background.
+AI Coach may propose syllabus progress updates using this local JSON contract. This is a local validate/preview/apply flow. AI Coach can prepare the same JSON from ordinary chat and stage it in its syllabus/backlog approval card. It does **not** expose an HTTP endpoint or silently apply changes in the background.
 
 ## Example
 
@@ -55,7 +55,7 @@ Each supplied progress value must be `not_started`, `done` or `backlog`. Missing
 - Explicit `not_started` resets a component; `done` records completion; `backlog` adds the component to the backlog view.
 - Chapter mastery is synchronized only when all linked topic mastery components are done.
 - AI must never mark a component done unless the learner explicitly reported completion.
-- The app validates the payload and shows a preview before the user applies it. Preview is not a write.
+- The app validates the payload and shows a preview before the user applies it. AI Coach chat responses are normalized into the same local approval flow. Preview is not a write. A chapter is marked Mastered only when every linked topic mastery component is done.
 
 ## Example workflow
 
