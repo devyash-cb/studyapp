@@ -41,6 +41,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     private var overlayTyped by mutableStateOf("")
     private var overlaySpeechVerified by mutableStateOf(false)
     private var overlayCanContinue by mutableStateOf(false)
+    private var overlayChoiceSelected = false
     private var overlayLayers = emptyList<GateUiLayer>()
     private var overlayPauseSeconds = 10
     private var overlayTimer: Runnable? = null
@@ -430,12 +431,18 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         overlayTyped = ""
         overlaySpeechVerified = false
         overlayCanContinue = false
+        overlayChoiceSelected = false
         overlayStatus = "Read the text aloud (70% word match required)."
         attachBlockerOverlay {
             val dark = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
             VigilAtelierTheme(dark) {
                 if (overlayCooldown && overlayTier in 1..2) {
-                    CooldownScreen(overlayTarget, overlayTier) { removeBlockerOverlay() }
+                    CooldownScreen(overlayTarget, overlayTier) {
+                        packageManager.getLaunchIntentForPackage(overlayTarget)?.let { launch ->
+                            startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                        removeBlockerOverlay()
+                    }
                 } else {
                     val lock = AppPolicy.end(this@SiteGuardService)
                     val days = if (lock > 0L) ceil((lock - System.currentTimeMillis()).coerceAtLeast(0L) / 86400000.0).toInt() else null
@@ -579,6 +586,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             overlayTyped = ""
             overlaySpeechVerified = false
             overlayCanContinue = false
+            overlayChoiceSelected = false
             overlayPauseLabel = ""
             overlayStatus = "Read the text aloud (70% word match required)."
         } else {
