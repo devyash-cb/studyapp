@@ -33,7 +33,7 @@ Coach can explain or propose changes; it does not silently edit the planner or m
 6. Task drafts are validated and shown in the approval queue. **Approve & import** / **Approve & add** applies them; **Discard** rejects them.
 7. Syllabus JSON is validated and previewed; the user explicitly applies it from Chapter Library.
 
-No AI action runs automatically in the background. Copy actions copy the prompt, brief or generated result without applying it.
+Manual Coach requests remain user-triggered and use the prompt-review gate. Scheduled automations run at the configured logical-day boundaries using the saved automation instructions and configured High-tier provider; each run does not require a separate manual prompt confirmation. Generated planner tasks still require explicit approval before import. Copy actions copy the prompt, brief or generated result without applying it.
 
 ## Context available
 
@@ -44,7 +44,8 @@ Depending on the selected feature and request, context can include:
 - User-entered syllabus chapters and topic-level lecture/notes/practice/chapter-test/revision/mastery progress.
 - Explicit component backlogs, manual backlog records and rollover history.
 - Exams and weekly availability.
-- Aggregated app/site usage for Performance Analyst and Weekly Coach only.
+- Period-scoped focus sessions, planned/unplanned/unexpected break metrics, planner completion records, all tracked app totals and separately grouped website/domain usage for scheduled reports.
+- Website/domain totals are nested browser detail and are not added to browser app totals.
 
 Missing data must be described as unknown. App-open time is not proof of study. Raw accessibility text, full browser page contents and API keys are not AI context.
 
@@ -66,11 +67,20 @@ Each tier supports up to 10 provider accounts. Quota/rate-limit fallback remains
 
 ## Privacy and provider constraints
 
-- Requests are user-triggered and prompt-reviewed.
+- Manual requests are user-triggered and prompt-reviewed. Scheduled automation requests send the period-relevant local records to the configured provider automatically when their alarm runs.
+- Only bundled static instructions are local knowledge assets; user study records are assembled at runtime and are not written into those assets.
 - API keys are encrypted at rest using Android Keystore and excluded from exports and prompts.
 - Use only provider services whose terms permit this app and its intended audience. Do not bypass age requirements using another person's credentials.
 - No endpoint is defined for syllabus progress; the JSON contract is local-only.
 - AI quality depends on completeness of user-entered data and provider response quality.
+
+## Scheduled automation behavior
+
+- At the configured Day Conclude time, Vigil queues a Daily Report for the logical day that just ended and a Next-Day Plan for the newly started logical day.
+- The weekly report runs at the logical Sunday boundary; the monthly report runs at the logical month-end boundary.
+- Queue jobs run one at a time with 10-minute spacing. Each job gets up to three attempts; after three failures, Vigil notifies the user and schedules another retry cycle after three hours. Offline work is retried through the queue.
+- Reports are saved in AI Coach and local report history. The next-day planner proposal is validated and staged in the task approval queue; it is not imported automatically.
+- Android Doze, force-stop and device background limits can delay or pause alarm execution.
 
 ## Limits
 
