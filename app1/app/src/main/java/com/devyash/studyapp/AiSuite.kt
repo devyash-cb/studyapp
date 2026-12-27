@@ -373,8 +373,8 @@ object AiFeaturePrompts {
                     .put("status", task.status).put("notes", task.notes))
             }
         }
-        val taskContext = "\\nCURRENT PLANNER TASKS (always included; up to 250 records):\\n" + currentTaskList.toString(2)
-        return AiKnowledgeBase.addTierOne(context, "$role\\n$instruction\\n$contract\\nUSER REQUEST: ${request.take(1200)}\\nATTACHED AI COACH NOTEBOOKS:\\n$notes\\nLOCAL CONTEXT:\\n$localContext$structureContext$taskContext")
+        val taskContext = "\nCURRENT PLANNER TASKS (always included; up to 250 records):\n" + currentTaskList.toString(2)
+        return AiKnowledgeBase.addTierOne(context, "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nATTACHED AI COACH NOTEBOOKS:\n$notes\nLOCAL CONTEXT:\n$localContext$structureContext$taskContext")
     }
 }
 
