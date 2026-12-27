@@ -1161,7 +1161,9 @@ private fun TodayTimerCard(activity: MainActivity) {
             }
             AtelierButton(if(bound==null)"Choose a task to bind" else "Bound · "+bound.title,modifier=Modifier.fillMaxWidth(),compact=true,onClick={pickerOpen=true})
             AtelierButton("Start "+timer.mode.replaceFirstChar{it.uppercase()},modifier=Modifier.fillMaxWidth(),accent=true,onClick={
-                timer=FocusTimerStore.start(activity);activity.refreshUi()
+                timer=FocusTimerStore.start(activity)
+                activity.refreshUi()
+                if(!activity.trackingEnabled()) activity.showNotice("Timer started. Enable Vigil's Accessibility service to show the floating timer over other apps.")
             })
         } else {
             AText(when(timer.phase) {
@@ -5032,6 +5034,8 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
     var gatePause by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.frictionPauseSeconds(activity).toString()) }
     var concludeTime by remember(activity.settingsRevision) { mutableStateOf(RestSlot.format(VigilSettingsStore.dayConcludeMinute(activity))) }
     var section by remember { mutableStateOf("General") }
+    var uninstallConfirmOpen by remember { mutableStateOf(false) }
+    var uninstallPhrase by remember { mutableStateOf("") }
     SectionTitle("VIGIL CONTROLS", "A cleaner control centre. Choose a section to manage only the settings you need.")
     AtelierCard(compact = true) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -5094,6 +5098,17 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
             }
         })
     } }
+
+    SectionTitle("DELIBERATE UNINSTALL", "A deliberate confirmation for the in-app uninstall route. Android's own Settings and app-management controls remain available.")
+    AtelierCard {
+        AText("Uninstall Vigil", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("If you choose to remove Vigil, you can do so through Android's normal uninstall confirmation. This extra phrase is only an in-app pause; it cannot and will not restrict Android Settings.", size = 10, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        AtelierButton("Continue to uninstall", modifier = Modifier.fillMaxWidth(), onClick = {
+            uninstallPhrase = ""
+            uninstallConfirmOpen = true
+        })
+    }
         "Schedule" -> {     SectionTitle("DAILY TIME WINDOWS", "The planner and AI must respect these protected periods.")
     ScheduleProtectionCard(activity)
     CoachingScheduleCard(activity)
@@ -5176,6 +5191,26 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
         AtelierButton("Export tasks JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.exportTasksJson() })
         AtelierButton("Import study backup JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.importStudyBackup() })
     } }
+    }
+    if (uninstallConfirmOpen) AtelierDialog("Confirm uninstall", onDismiss = {
+        uninstallConfirmOpen = false
+        uninstallPhrase = ""
+    }) {
+        AText("This will open Android's system uninstall confirmation. Your local Vigil data may be removed with the app unless you have exported a backup.", size = 11, color = c.muted)
+        Spacer(Modifier.height(9.dp))
+        AText("Type exactly: UNINSTALL VIGIL", size = 9, color = c.accent, family = Technical, weight = FontWeight.Bold)
+        AtelierField(uninstallPhrase, { uninstallPhrase = it.take(80) }, "UNINSTALL VIGIL")
+        Spacer(Modifier.height(9.dp))
+        AtelierButton("Open Android uninstall", modifier = Modifier.fillMaxWidth(), accent = true,
+            enabled = uninstallPhrase.trim() == "UNINSTALL VIGIL", onClick = {
+                uninstallConfirmOpen = false
+                activity.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:"+activity.packageName)))
+            })
+        Spacer(Modifier.height(6.dp))
+        AtelierButton("Cancel", modifier = Modifier.fillMaxWidth(), onClick = {
+            uninstallConfirmOpen = false
+            uninstallPhrase = ""
+        })
     }
 }
 @Composable
