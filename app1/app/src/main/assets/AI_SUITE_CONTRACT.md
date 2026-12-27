@@ -31,7 +31,7 @@ Coach can explain or propose changes; it does not silently edit the planner or m
 4. **Send reviewed prompt** sends the request; **Cancel** sends nothing.
 5. Results may include a task draft or syllabus update.
 6. Task drafts are validated and shown in the approval queue. **Approve & import** / **Approve & add** applies them; **Discard** rejects them.
-7. Syllabus JSON is validated and previewed; the user explicitly applies it from Chapter Library.
+7. Syllabus-progress JSON from ordinary chat and full study-structure change sets are validated and previewed in the AI Coach approval card; the user explicitly chooses Approve & apply.
 
 Manual Coach requests remain user-triggered and use the prompt-review gate. Scheduled automations run at the configured logical-day boundaries using the saved automation instructions and configured High-tier provider; each run does not require a separate manual prompt confirmation. Generated planner tasks still require explicit approval before import. Copy actions copy the prompt, brief or generated result without applying it.
 
