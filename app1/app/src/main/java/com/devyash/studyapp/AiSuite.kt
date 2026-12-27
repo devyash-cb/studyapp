@@ -164,11 +164,16 @@ object AiContextBuilder {
         }
         val focusRows = JSONArray()
         var studySeconds = 0L
+        var totalBreakSeconds = 0L
         var plannedBreakSeconds = 0L
+        var unplannedBreakSeconds = 0L
         var unexpectedSeconds = 0L
         sessions.forEach { session ->
             studySeconds += session.rawStudySeconds
-            plannedBreakSeconds += session.rawBreakSeconds
+            totalBreakSeconds += session.rawBreakSeconds
+            val plannedForSession = session.plannedBreakMinutes.toLong() * 60L
+            plannedBreakSeconds += plannedForSession
+            unplannedBreakSeconds += (session.rawBreakSeconds - plannedForSession).coerceAtLeast(0L)
             unexpectedSeconds += session.rawUnexpectedSeconds
             val phases = JSONArray()
             session.phases.forEach { phase ->
@@ -180,7 +185,9 @@ object AiContextBuilder {
                 .put("mode", session.mode).put("taskTitle", session.taskTitle)
                 .put("subject", session.subject).put("chapter", session.chapter).put("topic", session.topic)
                 .put("studySeconds", session.rawStudySeconds)
-                .put("plannedBreakSeconds", session.rawBreakSeconds)
+                .put("totalBreakSeconds", session.rawBreakSeconds)
+                .put("plannedBreakSeconds", session.plannedBreakMinutes.toLong() * 60L)
+                .put("unplannedBreakSeconds", (session.rawBreakSeconds - session.plannedBreakMinutes.toLong() * 60L).coerceAtLeast(0L))
                 .put("unexpectedBreakSeconds", session.rawUnexpectedSeconds)
                 .put("endedReason", session.endedReason).put("focusScore", session.focusScore)
                 .put("efficiency", session.efficiency).put("appsUsedDuringSession", JSONArray(session.appsUsedDuringSession))
@@ -258,7 +265,8 @@ object AiContextBuilder {
                 .put("totalTasksIncluded", tasks.size))
             .put("focusSessions", focusRows)
             .put("focusMetrics", JSONObject().put("sessionCount", sessions.size)
-                .put("studySeconds", studySeconds).put("plannedBreakSeconds", plannedBreakSeconds)
+                .put("studySeconds", studySeconds).put("totalBreakSeconds", totalBreakSeconds)
+                .put("plannedBreakSeconds", plannedBreakSeconds).put("unplannedBreakSeconds", unplannedBreakSeconds)
                 .put("unexpectedBreakSeconds", unexpectedSeconds))
             .put("appUsageTotals", appTotals).put("websiteUsageTotals", siteTotals)
             .put("usageSessions", usageRows)
