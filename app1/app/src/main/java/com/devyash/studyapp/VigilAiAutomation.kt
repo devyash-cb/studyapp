@@ -52,6 +52,15 @@ object VigilAiAutomation {
         prefs(c).edit().putString("automation_config_"+id,value.take(2000)).apply()
     }
     fun automationConfig(c:Context,id:String)=prefs(c).getString("automation_config_"+id,"").orEmpty()
+
+    /** Build the exact next scheduled prompt for the selected workflow, including current local data. */
+    fun scheduledPromptPreview(c:Context,period:String):String {
+        require(period in listOf("daily","next_day_plan","weekly","monthly")) { "Unknown scheduled automation." }
+        val nextLogicalDay=StudyPlanningStore.today(c)
+        val concludedDay=shiftLogicalDate(nextLogicalDay,-1)
+        val key=if(period=="next_day_plan") nextLogicalDay else concludedDay
+        return buildScheduledPrompt(c,period,key)
+    }
     /** Apply the model explicit note-update block by asking High-tier AI to rewrite one bounded notebook. */
     fun applyNoteUpdate(c:Context,response:String,notebookId:String="general_chat"):String {
         val modern = Regex(
@@ -82,7 +91,25 @@ $addition"""
         saveNotes(c,targetId,compacted)
         return (response.substring(0,a)+response.substring(b)).trim()
     }
-    fun queue(c:Context)= (0 until read(c,QUEUE).length()).mapNotNull{read(c,QUEUE).optJSONObject(it)}
+    fun queue(c:Context):List<JSONObject> {
+        val a=read(c,QUEUE)
+        return (0 until a.length()).mapNotNull{a.optJSONObject(it)}
+    }
+
+    /** Stop future automatic attempts for one queued/failed job without touching other jobs. */
+    @Synchronized fun cancelAutomaticRetry(c:Context,id:String):Boolean {
+        val a=read(c,QUEUE)
+        var changed=false
+        for(i in 0 until a.length()) {
+            val job=a.optJSONObject(i)?:continue
+            if(job.optString("id")==id && job.optString("status") in listOf("queued","failed")) {
+                job.put("status","cancelled").put("nextRunAt",0L).put("error","Automatic retry stopped by user.")
+                changed=true
+            }
+        }
+        if(changed) write(c,QUEUE,a)
+        return changed
+    }
     fun history(c:Context,period:String?=null,limit:Int=100)= (0 until read(c,HISTORY).length()).mapNotNull{read(c,HISTORY).optJSONObject(it)}
         .filter{period==null||it.optString("period")==period}.sortedByDescending{it.optLong("createdAt")}.take(limit)
 
@@ -245,26 +272,29 @@ $addition"""
             "\n\n**Review required:** these tasks are staged in the AI approval queue. They will not enter your planner until you approve them."
     }
 
-    private fun runJob(c:Context,period:String,key:String):String{
+    private fun buildScheduledPrompt(c:Context,period:String,key:String):String {
         val data=AiContextBuilder.buildAutomation(c,period,key)
         val latest=history(c,period,10).firstOrNull()?.optString("body").orEmpty()
-        val instruction = AiKnowledgeBase.automationPrompt(c, period).replace("{{PERIOD_KEY}}", if(period=="monthly")key.take(7) else key)
-        val prompt="You are Vigil's High-tier academic intelligence. Use only the supplied records. Never invent marks, mastery or availability. Separate measured facts, interpretations and recommendations. State missing data. "+instruction+
+        val instruction=AiKnowledgeBase.automationPrompt(c,period)
+            .replace("{{PERIOD_KEY}}",if(period=="monthly")key.take(7) else key)
+        val accountability="You are Vigil's firm but respectful academic accountability coach. Be direct and evidence-led. Compare planned work with recorded work, identify recurring missed commitments, repeated rollovers, time-of-day patterns and app/site switching only when the supplied records support them. Distinguish facts from interpretations and correlation from cause. Call out inconsistencies plainly without shaming, insults, threats or guilt. Acknowledge genuine constraints and end with a concrete next action. Never invent marks, mastery or availability."
+        val prompt=accountability+"\n"+instruction+
             "\nLOCAL AI COACH NOTES (compact persistent context):\n"+notes(c,period).ifBlank{"(none)"}+
             "\nPREVIOUS REPORT FOR TREND CONTINUITY:\n"+latest.take(5000)+
             "\nLOCAL SOURCE DATA JSON:\n"+data.toString()
         val configured=automationConfig(c,period)
-        val completePrompt = prompt +
-            "\n\nAUTOMATION-SPECIFIC USER CONFIGURATION:\n" +
-            configured.ifBlank { "(default instructions)" } +
+        return prompt+
+            "\n\nAUTOMATION-SPECIFIC USER CONFIGURATION:\n"+
+            configured.ifBlank{"(default instructions)"}+
             "\nIf useful, append an update block exactly as <Ai coach in app notes - update/add - start> ... <Ai coach in app notes - update/add - end>. Only include genuinely new durable facts."
-        return AiRequestExecutor.generate(c, AiWorkload.WEEKLY_COACH, completePrompt)
     }
+    private fun runJob(c:Context,period:String,key:String):String =
+        AiRequestExecutor.generate(c,AiWorkload.WEEKLY_COACH,buildScheduledPrompt(c,period,key))
     private fun notify(c:Context,title:String,msg:String){
         val nm=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(NotificationChannel("vigil_ai_automation","Vigil AI reports",NotificationManager.IMPORTANCE_DEFAULT))
         val b=if(Build.VERSION.SDK_INT>=26)android.app.Notification.Builder(c,"vigil_ai_automation") else @Suppress("DEPRECATION") android.app.Notification.Builder(c)
-        nm.notify((System.currentTimeMillis()%Int.MAX_VALUE).toInt(),b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(msg).build())
+        nm.notify((System.currentTimeMillis()%Int.MAX_VALUE).toInt(),b.setSmallIcon(R.drawable.vigil_notification).setContentTitle(title).setContentText(msg).build())
     }
 }
 class VigilAutomationReceiver:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){if(i.action==VigilAiAutomation.QUEUE_ACTION){VigilAiAutomation.processQueue(c);return};val kind=i.action?.substringAfterLast('_')?.lowercase()?:return;if(kind=="boot_completed"){VigilAiAutomation.scheduleAll(c);VigilAiAutomation.processQueue(c)}else VigilAiAutomation.trigger(c,kind)}}
