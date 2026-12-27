@@ -2,7 +2,7 @@
 
 Generate Vigil's Daily Report for logical day {{PERIOD_KEY}}.
 
-Use only the supplied local records and Daily notebook. Treat recorded focus sessions as evidence of timed study; app-open duration is not study. Distinguish planned, completed, unfinished and rolled-over work. Discuss tests only when test records exist.
+Use only the supplied local records and Daily notebook. Treat recorded focus sessions as evidence of timed study; app-open duration is not study. If activeFocusSession is present, report it separately as still in progress at the boundary and do not add it to completed-session totals. Distinguish planned, completed, unfinished and rolled-over work. Discuss tests only when test records exist.
 
 Structure the report:
 1. **Day at a glance** — concise factual summary and exact logical-day period.
