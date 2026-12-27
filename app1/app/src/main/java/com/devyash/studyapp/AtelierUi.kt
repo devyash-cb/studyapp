@@ -6789,6 +6789,7 @@ private fun AiCoachScreen(activity: MainActivity) {
     var showModelUsage by remember { mutableStateOf(false) }
     var showNotebooks by remember { mutableStateOf(false) }
     var showTasks by remember { mutableStateOf(false) }
+    var rawMessage by remember { mutableStateOf<String?>(null) }
     var showSendOptions by remember { mutableStateOf(false) }
     var showAttachMenu by remember { mutableStateOf(false) }
     var attachedUri by remember { mutableStateOf<Uri?>(null) }
@@ -7239,6 +7240,16 @@ private fun AiCoachScreen(activity: MainActivity) {
                                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                                 ) {
                                                     AText("Copy", size = 9, color = c.ink2, weight = FontWeight.Medium)
+                                                }
+                                                Box(
+                                                    Modifier
+                                                        .clip(RoundedCornerShape(7.dp))
+                                                        .background(c.surface2)
+                                                        .border(1.dp, c.border, RoundedCornerShape(7.dp))
+                                                        .clickable { rawMessage = message.body }
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                                ) {
+                                                    AText("Raw", size = 9, color = c.ink2, weight = FontWeight.Medium)
                                                 }
                                                 if (message.body.contains("plan", true) || message.body.contains("task", true) || isAuto) {
                                                     Box(
@@ -7743,6 +7754,30 @@ private fun AiCoachScreen(activity: MainActivity) {
             })
             Spacer(Modifier.height(6.dp))
             AtelierButton("Close", Modifier.fillMaxWidth(), onClick = { editingNotebook = null })
+        }
+    }
+
+    rawMessage?.let { raw ->
+        AtelierDialog("Raw Markdown", onDismiss = { rawMessage = null }) {
+            AText("Original AI response · Markdown source", size = 9, color = c.muted)
+            Spacer(Modifier.height(7.dp))
+            Box(
+                Modifier.fillMaxWidth().heightIn(max = 430.dp)
+                    .clip(RoundedCornerShape(9.dp)).background(c.bg)
+                    .border(1.dp, c.border, RoundedCornerShape(9.dp))
+                    .verticalScroll(rememberScrollState()).padding(10.dp)
+            ) {
+                BasicText(raw, style = TextStyle(
+                    color = c.ink2, fontSize = 10.sp, fontFamily = Technical, lineHeight = 14.sp
+                ))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                AtelierButton("Copy raw", Modifier.weight(1f), compact = true, accent = true,
+                    onClick = { activity.copyText("Vigil AI Coach · Raw Markdown", raw) })
+                AtelierButton("Close", Modifier.weight(1f), compact = true,
+                    onClick = { rawMessage = null })
+            }
         }
     }
 
