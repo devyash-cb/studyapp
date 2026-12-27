@@ -5,7 +5,7 @@ Generate the Weekly Report ending on logical date {{PERIOD_KEY}}. Compare the la
 Cover:
 1. **Executive summary** — key measured changes, with period labels.
 2. **Consistency and plan adherence** — planned/completed tasks, overdue work and rollovers; show denominators.
-3. **Recorded study trends** — timer-based minutes, session counts, subject/chapter distribution and daily patterns.
+3. **Recorded study trends** — timer-based minutes, session counts, subject/chapter distribution and daily patterns. Report any active focus session at the period boundary separately from completed sessions.
 4. **Breaks and interruptions** — planned versus unexpected break duration and trends; distinguish missing records from zero.
 5. **Device and website usage** — tracked time by app and by website/domain, with day-to-day changes where supported. Website totals are nested browser detail and must not be added to browser app totals.
 6. **Syllabus and backlog movement** — chapter/topic progress and backlog changes; never treat backlog as completion.
