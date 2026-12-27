@@ -9,9 +9,17 @@ import android.os.Build
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.Rect
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.graphics.PixelFormat
 import android.view.WindowManager
 import androidx.compose.ui.platform.ComposeView
@@ -54,6 +62,13 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     private var overlayPauseSeconds = 10
     private var overlayTimer: Runnable? = null
     private var overlaySpeech: SpeechRecognizer? = null
+
+    // A compact, draggable timer chip. It is an accessibility overlay, so it
+    // appears over other apps only while this user-enabled service is running.
+    private var timerOverlayView: LinearLayout? = null
+    private var timerOverlayClock: TextView? = null
+    private var timerOverlayPhase: TextView? = null
+    private var timerOverlayParams: WindowManager.LayoutParams? = null
 
     private var lastBlocked = ""
     private var lastYoutubeBlock = ""
@@ -112,6 +127,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
 
     private val periodicAudit = object : Runnable {
         override fun run() {
+            syncTimerOverlay()
             val foreground = if (screenOff) "" else rootInActiveWindow?.packageName?.toString().orEmpty()
             if (foreground.isNotBlank()) observeForeground(foreground, true)
             if (!screenOff) {
@@ -139,6 +155,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             }
             screenReceiverRegistered = true
         }
+        syncTimerOverlay()
         handler.postDelayed(periodicAudit, 1_000L)
     }
 
@@ -544,6 +561,119 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         gateShowing = false
     }
 
+    private fun overlayDp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun syncTimerOverlay() {
+        val state = runCatching { FocusTimerStore.snapshot(this) }.getOrNull() ?: return
+        if (!state.active) {
+            removeTimerFloatingOverlay()
+            return
+        }
+
+        if (timerOverlayView == null) {
+            val clock = TextView(this).apply {
+                setTextColor(Color.WHITE)
+                textSize = 19f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                includeFontPadding = false
+            }
+            val phase = TextView(this).apply {
+                setTextColor(Color.rgb(190, 198, 216))
+                textSize = 9f
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                includeFontPadding = false
+                maxLines = 1
+            }
+            val root = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(overlayDp(13), overlayDp(8), overlayDp(13), overlayDp(8))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(242, 15, 20, 35))
+                    cornerRadius = overlayDp(15).toFloat()
+                    setStroke(overlayDp(1), Color.rgb(99, 102, 241))
+                }
+                contentDescription = "Vigil floating study timer. Drag to reposition."
+                addView(clock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(phase, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = overlayDp(2)
+                })
+            }
+            val prefs = getSharedPreferences("vigil_timer_overlay", MODE_PRIVATE)
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.END
+                x = prefs.getInt("x", overlayDp(16)).coerceAtLeast(0)
+                y = prefs.getInt("y", overlayDp(112)).coerceAtLeast(0)
+            }
+            var downRawX = 0f
+            var downRawY = 0f
+            var downX = 0
+            var downY = 0
+            root.setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        downX = params.x
+                        downY = params.y
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        params.x = (downX - (event.rawX - downRawX).toInt()).coerceAtLeast(0)
+                        params.y = (downY + (event.rawY - downRawY).toInt()).coerceAtLeast(0)
+                        runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).updateViewLayout(view, params) }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
+                        true
+                    }
+                    else -> false
+                }
+            }
+            try {
+                (getSystemService(WINDOW_SERVICE) as WindowManager).addView(root, params)
+                timerOverlayView = root
+                timerOverlayClock = clock
+                timerOverlayPhase = phase
+                timerOverlayParams = params
+            } catch (_: Exception) {
+                timerOverlayView = null
+                timerOverlayClock = null
+                timerOverlayPhase = null
+                timerOverlayParams = null
+                return
+            }
+        }
+
+        val seconds = FocusTimerStore.displaySeconds(state)
+        val prefix = if (seconds < 0L || state.phase == "overtime") "+" else ""
+        timerOverlayClock?.text = prefix + "%02d:%02d".format(
+            kotlin.math.abs(seconds) / 60L,
+            kotlin.math.abs(seconds) % 60L
+        )
+        timerOverlayPhase?.text = FocusTimerStore.phaseLabel(state).uppercase(Locale.getDefault())
+    }
+
+    private fun removeTimerFloatingOverlay() {
+        timerOverlayView?.let { view ->
+            runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view) }
+        }
+        timerOverlayView = null
+        timerOverlayClock = null
+        timerOverlayPhase = null
+        timerOverlayParams = null
+    }
+
     private fun loadBlockerLayers(): List<GateUiLayer> = runCatching {
         val json = org.json.JSONObject(assets.open("gate_layers.json").bufferedReader().use { it.readText() })
         val array = json.getJSONArray("layers")
@@ -644,6 +774,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     override fun onDestroy() {
         handler.removeCallbacks(periodicAudit)
         removeBlockerOverlay()
+        removeTimerFloatingOverlay()
         serviceLifecycle.currentState = Lifecycle.State.DESTROYED
         if (screenReceiverRegistered) {
             runCatching { unregisterReceiver(screenReceiver) }
