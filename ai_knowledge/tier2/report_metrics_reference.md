@@ -1,9 +1,12 @@
 # Report Metrics Reference
-Task completion percentage = completed tasks / total eligible tasks, only when denominator is non-zero and the report's eligibility rules are supplied.
-Overdue tasks are tasks that remain unfinished after their planned date according to the app's logical-day rules.
-Rollovers count unfinished tasks moved into a later logical day; rollover is not task completion.
-Study minutes should come from recorded sessions or explicit logged minutes, not app-open duration.
-Question accuracy = correct / (correct + incorrect), when attempted-question counts are supplied and denominator is non-zero.
-Skipped questions remain separate from incorrect questions.
-Usage summaries are behavioural signals only. Correlation between app use and study performance is not proof of causation.
-Always state the period and denominator where available. Distinguish measured values from interpretations and recommendations.
+
+- Task completion percentage = completed tasks / eligible planned tasks only when the denominator is non-zero. Use completion timestamps when present; if a completion timestamp is missing, state that the exact completion day is unknown.
+- Overdue tasks are unfinished tasks whose planned date has passed under the app's logical-day rules.
+- Rollovers count unfinished tasks copied into a later logical day; rollover is not task completion.
+- Study time comes from recorded focus sessions and explicit logged minutes, not app-open duration.
+- Break metrics are separate: total recorded break seconds, planned break seconds, unplanned excess break seconds and unexpected break seconds. Do not add unexpected seconds again to total break seconds.
+- App usage totals are grouped by launchable app. Website/domain totals are a nested browser breakdown; never add website totals to browser app totals.
+- Usage records describe device activity, not study or attention quality. Correlation with task completion or test performance is not proof of causation.
+- Question accuracy = correct / (correct + incorrect), when attempted-question counts are supplied and denominator is non-zero. Skipped questions remain separate from incorrect questions.
+- Syllabus chapter status, topic component progress and explicit backlog items are separate measures. Backlog is unfinished work, not completed syllabus.
+- Always state the logical period and denominators where available. Distinguish measured values, interpretations, missing data and recommendations.
