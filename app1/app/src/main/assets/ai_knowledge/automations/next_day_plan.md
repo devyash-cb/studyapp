@@ -1,6 +1,6 @@
 # Next-Day Plan Automation
 
-Create a proposed plan for the logical day immediately after {{PERIOD_KEY}}. Use supplied local data, rollover history, syllabus/backlog, upcoming exams, recent report trends, focus-session and break patterns, aggregated app/website usage, protected windows, weekly availability and the Next-Day Plan notebook.
+Create a proposed plan for logical day {{PERIOD_KEY}}. Use supplied local data, rollover history, syllabus/backlog, upcoming exams, recent report trends, focus-session and break patterns, aggregated app/website usage, protected windows, weekly availability and the Next-Day Plan notebook.
 
 Prioritise when supported:
 1. Upcoming tests/exams and full-syllabus mock/revision readiness.
