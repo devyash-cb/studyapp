@@ -156,7 +156,10 @@ object AiContextBuilder {
                 .put("incorrectAnswers", task.incorrectAnswers ?: JSONObject.NULL)
                 .put("skippedQuestions", task.skippedQuestions ?: JSONObject.NULL)
                 .put("testDurationMinutes", task.testDurationMinutes ?: JSONObject.NULL)
-                .put("testPlatform", task.testPlatform).put("testNotes", task.testNotes))
+                .put("testPlatform", task.testPlatform).put("testNotes", task.testNotes)
+                .put("testRank", task.testRank ?: JSONObject.NULL).put("testPercentile", task.testPercentile ?: JSONObject.NULL)
+                .put("testTotalQuestions", task.testTotalQuestions ?: JSONObject.NULL)
+                .put("testBreakdownJson", task.testBreakdownJson))
         }
 
         val sessions = FocusTimerStore.recentSessions(context, 500).filter {
@@ -251,8 +254,8 @@ object AiContextBuilder {
 
         val plannedCount = tasks.count { it.plannedDate >= reportStart && it.plannedDate < reportEnd }
         val completedCount = tasks.count { it.status == "completed" &&
-            (it.completedAt?.let { at -> at >= historyStart && at < historyEnd } == true ||
-                it.plannedDate >= reportStart && it.plannedDate < reportEnd) }
+            (it.completedAt?.let { at -> at >= historyStart && at < historyEnd }
+                ?: (it.plannedDate >= reportStart && it.plannedDate < reportEnd)) }
         val appTotals = usageTotals("app")
         val siteTotals = usageTotals("site")
         return JSONObject()
