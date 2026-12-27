@@ -6812,23 +6812,29 @@ private fun AiCoachScreen(activity: MainActivity) {
     var existingPlanWorkload by remember { mutableStateOf(AiWorkload.PLANNING) }
     var existingPlanTasks by remember { mutableStateOf<List<StudyTask>>(emptyList()) }
 
-    val messages = remember(conversationId, refreshRevision) {
-        AiChatStore.messages(activity, conversationId, 200)
+    // Read each local source once per UI revision; derive the page's views from these snapshots.
+    val allChatMessages = remember(refreshRevision) { AiChatStore.recent(activity, 200) }
+    val messages = remember(conversationId, allChatMessages) {
+        allChatMessages.filter { it.conversationId == conversationId }.takeLast(200)
     }
     val conversations = remember(refreshRevision, showPastChats) {
         AiChatStore.conversations(activity)
     }
     val activeConversation = conversations.firstOrNull { it.id == conversationId }
-    val tasks = PlannerStore.all(activity).filter { it.status != "completed" }
-    val todayTasks = PlannerStore.all(activity).filter { it.plannedDate == StudyPlanningStore.today(activity) }
-    val drafts = AiDraftApproval.pending(activity)
+    val allTasks = remember(refreshRevision) { PlannerStore.all(activity) }
+    val tasks = remember(allTasks) { allTasks.filter { it.status != "completed" } }
+    val todayTasks = remember(allTasks, refreshRevision) {
+        val today = StudyPlanningStore.today(activity)
+        allTasks.filter { it.plannedDate == today }
+    }
+    val drafts = remember(refreshRevision) { AiDraftApproval.pending(activity) }
     var selectedDraftIds by remember(drafts) { mutableStateOf(drafts.map { it.id }.toSet()) }
     val structureDrafts = remember(refreshRevision) { AiStudyStructureDraftStore.pendingSummary(activity) }
-    val automationMessages = AiChatStore.recent(activity, 200).filter { it.source.startsWith("Automation") }
-    val lowAccounts = VigilSettingsStore.providerAccounts(activity, 2).filter { it.apiKey.isNotBlank() }
-    val highAccounts = VigilSettingsStore.providerAccounts(activity, 1).filter { it.apiKey.isNotBlank() }
-    val requestEvents = StudyEventLedger.recent(activity, 500).filter { it.type == "ai_request_started" }
-    val usageRecords = AiUsageStore.records(activity)
+    val automationMessages = remember(allChatMessages) { allChatMessages.filter { it.source.startsWith("Automation") } }
+    val lowAccounts = remember(refreshRevision) { VigilSettingsStore.providerAccounts(activity, 2).filter { it.apiKey.isNotBlank() } }
+    val highAccounts = remember(refreshRevision) { VigilSettingsStore.providerAccounts(activity, 1).filter { it.apiKey.isNotBlank() } }
+    val requestEvents = remember(refreshRevision) { StudyEventLedger.recent(activity, 500).filter { it.type == "ai_request_started" } }
+    val usageRecords = remember(refreshRevision) { AiUsageStore.records(activity) }
     val todayStart = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
@@ -7784,9 +7790,13 @@ private fun AiCoachScreen(activity: MainActivity) {
     }
 }
 
+private val AI_MD_INLINE_TOKEN = Regex("""(\*\*.+?\*\*|~~.+?~~|\*[^*]+\*|`[^`]+`|\[[^]]+\]\(https?://[^)]+\))""")
+private val AI_MD_TABLE_SEPARATOR = Regex("""[|\s:-]+""")
+private val AI_MD_LIST_PREFIX = Regex("""^[-*•]\s+|^\[[ xX]\]\s+""")
+
 private fun aiInlineMarkdown(value: String, palette: AtelierPalette): androidx.compose.ui.text.AnnotatedString =
     androidx.compose.ui.text.buildAnnotatedString {
-        val token = Regex("""(\*\*.+?\*\*|~~.+?~~|\*[^*]+\*|`[^`]+`|\[[^]]+\]\(https?://[^)]+\))""")
+        val token = AI_MD_INLINE_TOKEN
         var cursor = 0
         token.findAll(value).forEach { match ->
             append(value.substring(cursor, match.range.first))
@@ -7834,7 +7844,7 @@ private fun AiCoachRichContent(body: String) {
                     ))
                     index++
                 }
-                line.matches(Regex("""^(-{3,}|\\*{3,}|_{3,})$""")) -> { Box(Modifier.fillMaxWidth().height(1.dp).background(c.border)); index++ }
+                line == "---" || line == "***" || line == "___" -> { Box(Modifier.fillMaxWidth().height(1.dp).background(c.border)); index++ }
                 line.startsWith(">") -> {
                     val quote = mutableListOf<String>()
                     while (index < lines.size && lines[index].trim().startsWith(">")) { quote.add(lines[index].trim().removePrefix(">").trim()); index++ }
@@ -7842,7 +7852,7 @@ private fun AiCoachRichContent(body: String) {
                         BasicText(aiInlineMarkdown(quote.joinToString(" "), c), style = TextStyle(color = c.ink2, fontSize = 10.sp, lineHeight = 14.sp))
                     }
                 }
-                line.startsWith("|") && index + 1 < lines.size && lines[index + 1].trim().matches(Regex("""[|\s:-]+""")) -> {
+                line.startsWith("|") && index + 1 < lines.size && AI_MD_TABLE_SEPARATOR.matches(lines[index + 1].trim()) -> {
                     fun cells(row: String) = row.trim().trim('|').split("|").map { it.trim() }
                     val header = cells(line)
                     index += 2
@@ -7861,7 +7871,7 @@ private fun AiCoachRichContent(body: String) {
                     }
                 }
                 line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ") || line.startsWith("[ ] ") || line.startsWith("[x] ", true) -> {
-                    val text = line.replaceFirst(Regex("""^[-*•]\s+|^\[[ xX]\]\s+"""), "")
+                    val text = line.replaceFirst(AI_MD_LIST_PREFIX, "")
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         AText(if (line.startsWith("[x]", true)) "✓" else "•", size = 11, color = c.accent, weight = FontWeight.Bold)
                         BasicText(aiInlineMarkdown(text, c), modifier = Modifier.weight(1f), style = TextStyle(color = c.ink2, fontSize = 11.sp, lineHeight = 15.sp))
