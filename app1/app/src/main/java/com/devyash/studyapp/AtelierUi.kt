@@ -7993,7 +7993,7 @@ private fun AiCoachRichContent(body: String) {
             when {
                 line.isBlank() -> index++
                 line.startsWith("![") -> {
-                    val image = Regex("""^!\\[([^]]*)]\\((https://[^)]+)\\)$""").matchEntire(line)
+                    val image = Regex("""^!\[([^]]*)]\((https://[^)]+)\)$""").matchEntire(line)
                     if (image != null) AiMarkdownImage(image.groupValues[2], image.groupValues[1])
                     else BasicText(line, style = TextStyle(color = c.ink2, fontSize = 11.sp))
                     index++
