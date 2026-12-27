@@ -7978,6 +7978,7 @@ private fun AiAutomationPanel(activity: MainActivity, onOpenCoach: (String) -> U
     var configDraft by remember { mutableStateOf("") }
     var pendingNotebook by remember { mutableStateOf("general_chat") }
     var selectedRun by remember { mutableStateOf<JSONObject?>(null) }
+    var scheduledPromptPreview by remember { mutableStateOf<String?>(null) }
     val queue = VigilAiAutomation.queue(activity)
     val history = VigilAiAutomation.history(activity, null, 60)
     val events = StudyEventLedger.recent(activity, 500)
@@ -8095,6 +8096,14 @@ private fun AiAutomationPanel(activity: MainActivity, onOpenCoach: (String) -> U
                 })
             }
             if (job.optString("error").isNotBlank()) AText(job.optString("error"), size = 9, color = c.crimson)
+            if (job.optString("status") in listOf("queued", "failed")) {
+                Spacer(Modifier.height(5.dp))
+                AtelierButton("Stop automatic retries", Modifier.fillMaxWidth(), compact = true, onClick = {
+                    val stopped = VigilAiAutomation.cancelAutomaticRetry(activity, job.optString("id"))
+                    status = if (stopped) "Automatic retries stopped for this job." else "This job is no longer eligible for cancellation."
+                    activity.refreshUi()
+                })
+            }
         }
     }
 
@@ -8186,6 +8195,12 @@ private fun AiAutomationPanel(activity: MainActivity, onOpenCoach: (String) -> U
             AText("Add instructions that will be included in this automation's reviewed prompt. Scheduling still follows the logical day boundary configured in Settings.", size = 9, color = c.muted)
             Spacer(Modifier.height(6.dp))
             AtelierField(configDraft, { configDraft = it.take(2000) }, "Additional instructions…", singleLine = false)
+            Spacer(Modifier.height(6.dp))
+            AtelierButton("View actual scheduled prompt", Modifier.fillMaxWidth(), compact = true, onClick = {
+                scheduledPromptPreview = runCatching {
+                    VigilAiAutomation.scheduledPromptPreview(activity, id)
+                }.getOrElse { "Could not build the scheduled prompt: ${it.message ?: it.javaClass.simpleName}" }
+            })
             Spacer(Modifier.height(8.dp))
             AtelierButton("Save configuration", Modifier.fillMaxWidth(), primary = true, accent = true, onClick = {
                 VigilAiAutomation.saveAutomationConfig(activity, id, configDraft)
@@ -8201,6 +8216,27 @@ private fun AiAutomationPanel(activity: MainActivity, onOpenCoach: (String) -> U
                 activity.showNotice("Default instructions restored.")
                 activity.refreshUi()
             })
+        }
+    }
+
+    scheduledPromptPreview?.let { exactPrompt ->
+        AtelierDialog("Actual scheduled prompt", onDismiss = { scheduledPromptPreview = null }) {
+            AText("This is the full prompt Vigil will assemble for the next run, including the current period data, notebook, previous report and saved additional instructions. Data may change before execution.", size = 9, color = c.muted)
+            Spacer(Modifier.height(7.dp))
+            Box(
+                Modifier.fillMaxWidth().heightIn(max = 470.dp)
+                    .clip(RoundedCornerShape(9.dp)).background(c.bg)
+                    .border(1.dp, c.border, RoundedCornerShape(9.dp))
+                    .verticalScroll(rememberScrollState()).padding(10.dp)
+            ) {
+                BasicText(exactPrompt, style = TextStyle(color = c.ink2, fontSize = 9.sp, fontFamily = Technical, lineHeight = 13.sp))
+            }
+            Spacer(Modifier.height(8.dp))
+            AtelierButton("Copy full prompt", Modifier.fillMaxWidth(), compact = true, accent = true, onClick = {
+                activity.copyText("Vigil scheduled automation prompt", exactPrompt)
+            })
+            Spacer(Modifier.height(5.dp))
+            AtelierButton("Close", Modifier.fillMaxWidth(), compact = true, onClick = { scheduledPromptPreview = null })
         }
     }
 
