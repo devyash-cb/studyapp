@@ -156,7 +156,7 @@ class AiChatWorker(context: Context, parameters: WorkerParameters) : Worker(cont
                 )
             }
             val notification = NotificationCompat.Builder(applicationContext, "vigil_ai_coach")
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.vigil_notification)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
