@@ -56,9 +56,14 @@ object VigilAiAutomation {
     /** Build the exact next scheduled prompt for the selected workflow, including current local data. */
     fun scheduledPromptPreview(c:Context,period:String):String {
         require(period in listOf("daily","next_day_plan","weekly","monthly")) { "Unknown scheduled automation." }
-        val nextLogicalDay=StudyPlanningStore.today(c)
-        val concludedDay=shiftLogicalDate(nextLogicalDay,-1)
-        val key=if(period=="next_day_plan") nextLogicalDay else concludedDay
+        val nextTriggerAt=when(period) {
+            "daily","next_day_plan" -> nextDaily(c)
+            "weekly" -> nextWeekly(c)
+            else -> nextMonthly(c)
+        }
+        val triggerDate=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT)
+            .format(java.util.Date(nextTriggerAt))
+        val key=if(period=="next_day_plan") triggerDate else shiftLogicalDate(triggerDate,-1)
         return buildScheduledPrompt(c,period,key)
     }
     /** Apply the model explicit note-update block by asking High-tier AI to rewrite one bounded notebook. */
