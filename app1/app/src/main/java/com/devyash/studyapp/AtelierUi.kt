@@ -6917,6 +6917,7 @@ private fun AiCoachScreen(activity: MainActivity) {
         }
 
         val displayedRequest = if (outgoingName.isNotBlank()) exactUserRequest + "\n\n[Attachment: " + outgoingName + "]"
+            else if (outgoingUsage) exactUserRequest + "\n\n[Attached: Today's app and website usage]"
             else if (outgoingRecord) exactUserRequest + "\n\n[Attached: Local study record]" else exactUserRequest
         AiChatStore.add(activity, "user", displayedRequest, "Coach", targetConversation)
         request = ""
