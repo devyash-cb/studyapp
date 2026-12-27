@@ -123,7 +123,7 @@ object AiStudyStructureDraftStore {
         StudyBacklogStore.replaceAll(context, plan.backlogs)
         prefs(context).edit().remove(KEY).apply()
         StudyEventLedger.record(context, "ai_study_structure_update_approved",
-            JSONObject().put("changes", plan.summary.size))
+            JSONObject().put("changes", plan.summary.size).put("summary", JSONArray(plan.summary)))
         return plan.summary.size
     }
 
