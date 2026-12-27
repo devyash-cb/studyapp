@@ -361,7 +361,20 @@ object AiFeaturePrompts {
             else "(Local study context was not attached for this request.)"
         val wantsStructure = Regex("(?i)\\b(syllabus|chapter|chapters|topic|topics|backlog|backlogs|lecture|dpp|pyq|notes)\\b").containsMatchIn(request)
         val structureContext = if (wantsStructure && includeStudyContext) "\nCURRENT LOCAL SYLLABUS, TOPICS AND BACKLOG (only for this relevant request):\n" + AiStructureContextBuilder.build(context) else ""
-        return AiKnowledgeBase.addTierOne(context, "$role\n$instruction\n$contract\nUSER REQUEST: ${request.take(1200)}\nATTACHED AI COACH NOTEBOOKS:\n$notes\nLOCAL CONTEXT:\n$localContext$structureContext")
+        // The user requested that every chat turn include the current planner list,
+        // even when the optional broader study-context attachment is switched off.
+        val currentTaskList = JSONArray().also { rows ->
+            PlannerStore.all(context).take(250).forEach { task ->
+                rows.put(JSONObject().put("id", task.id).put("title", task.title)
+                    .put("subject", task.subject).put("chapter", task.chapter)
+                    .put("topicId", task.topicId ?: JSONObject.NULL).put("category", task.category)
+                    .put("plannedDate", task.plannedDate).put("plannedStartMinute", task.plannedStartMinute ?: JSONObject.NULL)
+                    .put("plannedMinutes", task.plannedMinutes).put("priority", task.priority)
+                    .put("status", task.status).put("notes", task.notes))
+            }
+        }
+        val taskContext = "\\nCURRENT PLANNER TASKS (always included; up to 250 records):\\n" + currentTaskList.toString(2)
+        return AiKnowledgeBase.addTierOne(context, "$role\\n$instruction\\n$contract\\nUSER REQUEST: ${request.take(1200)}\\nATTACHED AI COACH NOTEBOOKS:\\n$notes\\nLOCAL CONTEXT:\\n$localContext$structureContext$taskContext")
     }
 }
 
