@@ -111,7 +111,7 @@ class MainActivity : SingleWindowActivity() {
     private fun showSavedCrashReport() {
         val prefs = getSharedPreferences("vigil_diagnostics", MODE_PRIVATE)
         val report = prefs.getString("last_crash_report", null) ?: return
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        android.app.AlertDialog.Builder(this)
             .setTitle("Vigil saved a crash report")
             .setMessage("A previous crash was captured locally. Copy this report and send it here so the exact cause can be fixed. The report is stored only on this device.\\n\\n$report")
             .setPositiveButton("Copy report") { _, _ ->
