@@ -6796,6 +6796,7 @@ private fun AiCoachScreen(activity: MainActivity) {
     var attachedName by remember { mutableStateOf("") }
     var attachedMime by remember { mutableStateOf("") }
     var attachLocalRecord by remember { mutableStateOf(false) }
+    var attachTodayUsage by remember { mutableStateOf(false) }
     var includeStudyContext by remember { mutableStateOf(true) }
     var preSendPdfGuard by remember { mutableStateOf(true) }
     var reviewPromptBeforeSend by remember { mutableStateOf(false) }
@@ -6883,6 +6884,20 @@ private fun AiCoachScreen(activity: MainActivity) {
             basePrompt += "\n\nUSER-ATTACHED LOCAL STUDY RECORD:\n" +
                 AiContextBuilder.build(activity, feature).toString(2).take(18000)
         }
+        if (attachTodayUsage) {
+            val dailyEvidence = AiContextBuilder.buildAutomation(
+                activity, "daily", StudyPlanningStore.today(activity)
+            )
+            val usageOnly = JSONObject()
+                .put("date", StudyPlanningStore.today(activity))
+                .put("appUsageTotals", dailyEvidence.optJSONArray("appUsageTotals") ?: org.json.JSONArray())
+                .put("websiteUsageTotals", dailyEvidence.optJSONArray("websiteUsageTotals") ?: org.json.JSONArray())
+                .put("usageSessions", dailyEvidence.optJSONArray("usageSessions") ?: org.json.JSONArray())
+                .put("usagePolicy", dailyEvidence.optString("usagePolicy"))
+            basePrompt += "\n\nUSER-ATTACHED APP & WEBSITE USAGE FOR TODAY (same fields and aggregation as the daily report):\n" +
+                usageOnly.toString(2)
+        }
+        val outgoingUsage = attachTodayUsage
         val outgoingUri = attachedUri
         val outgoingMime = attachedMime
         val outgoingName = attachedName
@@ -6909,6 +6924,7 @@ private fun AiCoachScreen(activity: MainActivity) {
         attachedName = ""
         attachedMime = ""
         attachLocalRecord = false
+        attachTodayUsage = false
         status = ""
         busy = true
         title = "Coach conversation"
@@ -7593,6 +7609,21 @@ private fun AiCoachScreen(activity: MainActivity) {
             Spacer(Modifier.height(6.dp))
             AtelierButton(if (attachLocalRecord) "✓ Local study record attached" else "▦  Attach local study record",
                 Modifier.fillMaxWidth(), onClick = { attachLocalRecord = !attachLocalRecord; showAttachMenu = false })
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(if (attachTodayUsage) c.accentSoft else c.surface)
+                    .border(1.dp, if (attachTodayUsage) c.accent.copy(alpha = .45f) else c.border, RoundedCornerShape(10.dp))
+                    .clickable { attachTodayUsage = !attachTodayUsage }
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AText(if (attachTodayUsage) "☑" else "□", size = 15, color = c.accent)
+                Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                    AText("Attach today's app usage", size = 10, color = c.ink)
+                    AText("App totals, website breakdown and sessions — same data as daily reports.", size = 8, color = c.muted)
+                }
+            }
             if (attachedName.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 AText("Selected: " + attachedName, size = 9, color = c.sage)
