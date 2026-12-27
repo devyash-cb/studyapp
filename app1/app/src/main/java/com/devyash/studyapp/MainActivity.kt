@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
+import java.io.PrintWriter
+import java.io.StringWriter
 import org.json.JSONObject
 import org.json.JSONArray
 import androidx.activity.ComponentActivity
@@ -50,6 +52,7 @@ class MainActivity : SingleWindowActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installCrashCapture()
         val appearance = getSharedPreferences("vigil_appearance", MODE_PRIVATE)
         darkTheme = appearance.getBoolean("espresso", false)
         if (!appearance.contains("theme")) {
@@ -73,6 +76,55 @@ class MainActivity : SingleWindowActivity() {
                 )
             }
         }
+        window.decorView.post { showSavedCrashReport() }
+    }
+
+    /**
+     * Temporary diagnostic safety net for the AI Studio startup crash.
+     * The previous uncaught handler still receives the exception and Android
+     * terminates the process normally; this only saves a redacted local trace.
+     */
+    private fun installCrashCapture() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val writer = StringWriter()
+                throwable.printStackTrace(PrintWriter(writer))
+                val report = buildString {
+                    appendLine("Vigil crash diagnostic")
+                    appendLine("Page: $currentPage")
+                    appendLine("Thread: ${thread.name}")
+                    appendLine("Exception: ${throwable.javaClass.name}")
+                    append(writer.toString())
+                }.replace(Regex("AIza[0-9A-Za-z_-]{20,}"), "[REDACTED_API_KEY]")
+                    .replace(Regex("(?i)(key=)[^&\\s]+"), "$1[REDACTED]")
+                    .replace(Regex("(?i)(Bearer\\s+)[^\\s]+"), "$1[REDACTED]")
+                    .take(16000)
+                getSharedPreferences("vigil_diagnostics", MODE_PRIVATE).edit()
+                    .putString("last_crash_report", report)
+                    .commit()
+            }
+            previous?.uncaughtException(thread, throwable)
+        }
+    }
+
+    private fun showSavedCrashReport() {
+        val prefs = getSharedPreferences("vigil_diagnostics", MODE_PRIVATE)
+        val report = prefs.getString("last_crash_report", null) ?: return
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Vigil saved a crash report")
+            .setMessage("A previous crash was captured locally. Copy this report and send it here so the exact cause can be fixed. The report is stored only on this device.\\n\\n$report")
+            .setPositiveButton("Copy report") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Vigil crash report", report))
+                prefs.edit().remove("last_crash_report").apply()
+                showNotice("Crash report copied. Paste it into the support chat.")
+            }
+            .setNegativeButton("Dismiss") { _, _ ->
+                prefs.edit().remove("last_crash_report").apply()
+            }
+            .setOnCancelListener { }
+            .show()
     }
 
     override fun onNewIntent(intent: Intent) {
