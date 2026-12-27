@@ -4,7 +4,7 @@ Generate the Monthly Report for {{PERIOD_KEY}}. Compare with the previous month 
 
 Cover:
 1. **Month summary** — the period and strongest evidence-based outcomes.
-2. **Study consistency** — recorded study time, session count and daily distribution, not app-open time.
+2. **Study consistency** — recorded study time, session count and daily distribution, not app-open time. Report any active focus session at the period boundary separately from completed sessions.
 3. **Planner execution** — completed/pending tasks, overdue work and rollovers with denominators.
 4. **Breaks and interruptions** — planned versus unexpected break duration and trends across the month.
 5. **Device and website usage** — tracked time for every supplied app and website/domain, plus meaningful changes from the previous month. Website totals are nested browser detail and must not be added to browser app totals.
