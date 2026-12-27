@@ -2133,3 +2133,42 @@ VigilAiAutomation.runJob selects the matching file through AiKnowledgeBase.autom
 - Provider and attachment failures are shown as Markdown error cards. PDF analysis currently requires a Gemini High-tier multimodal account; if unavailable, the response suggests attaching page screenshots instead. Image attachments use the same Gemini multimodal path. Local study record attachments remain local until explicitly included in a provider request.
 - Background queue implementation: `AiChatWorker.kt`; request staging: `AiChatBackgroundJobs`; study change review: `AiStudyStructureDraftStore.kt`; knowledge fetch: `AiKnowledgeBase.kt`.
 - Verification boundary: a GitHub build confirms compilation only. Local asset retrieval, each provider/model, PDF/image support and device background behavior require runtime testing on a device.
+
+
+## 2026-12-27 — AI Coach syllabus sync and scheduled automation completion
+
+### Natural-language syllabus and backlog updates
+- AiStudyStructureDraftStore.capture now accepts both the full vigil_structure_update contract and the documented vigil.syllabus-progress.v1 JSON returned by ordinary AI Coach chat.
+- A model response containing syllabus-progress JSON is normalized into the existing validated study-structure draft format, staged locally and shown in the same review flow. It does not write chapters, topics or backlog items until the user approves.
+- This closes the previous gap where the prompt could request syllabus_progress_schema but the chat worker only captured the separate vigil_structure_update wrapper.
+- AiDraftApproval now keeps multiple pending task proposals rather than replacing an earlier unapproved proposal. Approving selected tasks retains the unselected proposals.
+
+### Scheduled report data and logical periods
+- AiContextBuilder.buildAutomation assembles a period-scoped snapshot for daily, weekly, monthly and next-day-plan jobs.
+- Snapshot includes planned/completed task fields and completion timestamps, recorded focus sessions, total/planned/unplanned/unexpected break metrics, all tracked app totals, separate website/domain totals and session rows, chapter/topic progress, all backlog lanes, exams, availability, protected windows and recent event-ledger entries.
+- Website/domain totals are a nested browser breakdown and must not be added to browser app totals. App-open time is not study time.
+- The automation range uses the same configured Day Conclude boundary as StudyPlanningStore.today(), not calendar midnight.
+- At the daily boundary, the report key is the logical day that just concluded; the next-day plan key is the newly started logical day. Weekly and monthly report keys likewise refer to the period that just concluded.
+- Default Day Conclude is 22:30. With a boundary after 06:00, logical date D runs from the previous calendar date at the boundary until D at the boundary. With a boundary at or before 06:00, logical date D runs from D at the boundary until the next calendar date at the boundary.
+
+### Automated planner approval
+- The scheduled next-day plan response is parsed through AiOutputValidator and staged in the same task approval queue used by chat proposals.
+- If saved weekly availability exists, the automation requires task start slots and validates each proposal against availability and protected sleep/rest intervals.
+- Tasks are not imported automatically. The AI Coach approval queue remains the only write path for proposed planner tasks.
+- Completed automation outputs are saved to the Automation conversation, automation archive and AiReportHistory.
+
+### Report coverage and execution
+- Daily, weekly and monthly prompt files explicitly request task execution, focus study, planned/unplanned/unexpected breaks, app-by-app usage and website/domain breakdowns.
+- Daily boundary queues Daily Report followed by Next-Day Plan. Queue execution remains single-worker, with 10-minute spacing, up to three attempts per retry cycle and a three-hour retry delay after exhaustion.
+- Offline queue retry, Android Doze and force-stop limitations remain; alarm delivery and provider behavior still require device testing.
+
+### Files changed in this pass
+- app1/app/src/main/java/com/devyash/studyapp/AiSuite.kt — period-scoped automation evidence and multi-draft task approval.
+- app1/app/src/main/java/com/devyash/studyapp/AiStudyStructureDraftStore.kt — natural-language syllabus progress JSON staging.
+- app1/app/src/main/java/com/devyash/studyapp/VigilAiAutomation.kt — correct concluded-day keys, next-day task validation/staging and report archive integration.
+- app1/app/src/main/assets/ai_knowledge/automations/ — expanded daily, weekly, monthly and next-day prompts.
+- app1/app/src/main/assets/ai_knowledge/tier2/report_metrics_reference.md and app1/app/src/main/assets/AI_SUITE_CONTRACT.md — updated metric and execution contracts.
+
+### Verification boundary
+- Source changes are committed to PR #13 / polish/ai-coach. A GitHub Actions build and device/provider tests are still required before calling the feature complete.
+- The scheduler cannot guarantee exact alarm timing under Android background restrictions. User data for scheduled reports is sent to the configured High-tier provider when each automation actually runs.
