@@ -24,6 +24,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import android.speech.SpeechRecognizer
+import android.speech.RecognizerIntent
+import android.speech.RecognitionListener
+import android.os.Bundle
+import java.util.Locale
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -45,6 +50,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     private var overlayLayers = emptyList<GateUiLayer>()
     private var overlayPauseSeconds = 10
     private var overlayTimer: Runnable? = null
+    private var overlaySpeech: SpeechRecognizer? = null
 
     private var lastBlocked = ""
     private var lastYoutubeBlock = ""
@@ -471,7 +477,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
                         },
                         onTypedChange = { overlayTyped = it },
                         onVerify = { verifyBlockerText(overlayTyped) },
-                        onListen = { overlayStatus = "Use the text fallback in the overlay to verify this prompt." },
+                        onListen = { listenBlockerPrompt() },
                         onNext = { advanceBlockerLayer() },
                         onReturn = {
                             if (overlayTier == 3) performGlobalAction(GLOBAL_ACTION_HOME)
@@ -520,6 +526,9 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     }
 
     private fun removeBlockerOverlay() {
+        overlaySpeech?.cancel()
+        overlaySpeech?.destroy()
+        overlaySpeech = null
         overlayTimer?.let { handler.removeCallbacks(it) }
         overlayTimer = null
         overlayView?.let { view ->
@@ -561,6 +570,37 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             overlaySpeechVerified = true
             if (overlayLayers.getOrNull(overlayLayerIndex)?.type == "statement") startBlockerPause()
             else overlayStatus = "Question read. Now select your honest answer."
+        }
+    }
+
+
+    private fun listenBlockerPrompt() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            overlayStatus = "Microphone permission is not enabled. Use the text fallback."
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            overlayStatus = "Speech recognition unavailable. Use the text fallback."
+            return
+        }
+        overlaySpeech?.destroy()
+        overlaySpeech = SpeechRecognizer.createSpeechRecognizer(this).apply {
+            setRecognitionListener(object : RecognitionListener {
+                override fun onResults(results: Bundle?) {
+                    verifyBlockerText(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())
+                }
+                override fun onError(error: Int) { overlayStatus = "Speech check unavailable. Use the text fallback." }
+                override fun onReadyForSpeech(params: Bundle?) { overlayStatus = "Listening…" }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag()))
         }
     }
 
