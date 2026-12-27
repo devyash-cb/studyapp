@@ -61,6 +61,10 @@ import androidx.compose.ui.window.PopupProperties
 import java.util.UUID
 import androidx.compose.ui.viewinterop.AndroidView
 import android.os.SystemClock
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -7875,12 +7879,108 @@ private fun aiInlineMarkdown(value: String, palette: AtelierPalette): androidx.c
                 part.startsWith("==") -> { pushStyle(androidx.compose.ui.text.SpanStyle(background = palette.accentSoft, color = palette.ink, fontWeight = FontWeight.SemiBold)); append(part.removePrefix("==").removeSuffix("==")); pop() }
                 part.startsWith("`") -> { pushStyle(androidx.compose.ui.text.SpanStyle(fontFamily = Technical, color = palette.accent, background = palette.surface2)); append(part.removeSurrounding("`")); pop() }
                 part.startsWith("*") -> { pushStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)); append(part.removePrefix("*").removeSuffix("*")); pop() }
-                else -> { val label = part.substringAfter("[").substringBefore("]"); pushStyle(androidx.compose.ui.text.SpanStyle(color = palette.accent, textDecoration = TextDecoration.Underline)); append(label); pop() }
+                else -> {
+                    val label = part.substringAfter("[").substringBefore("]")
+                    val url = part.substringAfter("](").removeSuffix(")")
+                    pushStringAnnotation(tag = "URL", annotation = url)
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = palette.accent, textDecoration = TextDecoration.Underline))
+                    append(label)
+                    pop()
+                    pop()
+                }
             }
             cursor = match.range.last + 1
         }
         append(value.substring(cursor))
     }
+
+@Composable
+private fun AiMarkdownText(
+    value: String,
+    palette: AtelierPalette,
+    modifier: Modifier = Modifier,
+    style: TextStyle
+) {
+    val annotated = remember(value, palette) { aiInlineMarkdown(value, palette) }
+    val context = LocalContext.current
+    var layoutResult by remember(annotated) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    BasicText(
+        text = annotated,
+        modifier = modifier.pointerInput(annotated) {
+            detectTapGestures { position ->
+                val offset = layoutResult?.getOffsetForPosition(position) ?: return@detectTapGestures
+                val link = annotated.getStringAnnotations("URL", offset, offset + 1).firstOrNull()
+                    ?: return@detectTapGestures
+                runCatching {
+                    val uri = Uri.parse(link.item)
+                    if (uri.scheme == "https") context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                }
+            }
+        },
+        style = style,
+        onTextLayout = { layoutResult = it }
+    )
+}
+
+@Composable
+private fun AiMarkdownImage(url: String, alt: String) {
+    val c = LocalAtelier.current
+    var bitmap by remember(url) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var failed by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url) {
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                require(url.startsWith("https://", true)) { "Only HTTPS image links are allowed." }
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 10000
+                    instanceFollowRedirects = true
+                }
+                try {
+                    connection.connect()
+                    require(connection.url.protocol.equals("https", true)) { "Image redirect must remain HTTPS." }
+                    require(connection.contentType?.startsWith("image/", true) == true) { "The link did not return an image." }
+                    val bytes = connection.inputStream.use { input ->
+                        val output = ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= 5 * 1024 * 1024) { "Image exceeds the 5 MB display limit." }
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    }
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    val sample = maxOf(1, maxOf(
+                        (bounds.outWidth + 1199) / 1200,
+                        (bounds.outHeight + 1199) / 1200
+                    ))
+                    BitmapFactory.decodeByteArray(
+                        bytes, 0, bytes.size,
+                        BitmapFactory.Options().apply { inSampleSize = sample }
+                    )?.asImageBitmap()
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrNull()
+        }
+        bitmap = loaded
+        failed = loaded == null
+    }
+    when {
+        bitmap != null -> Image(
+            bitmap = bitmap!!,
+            contentDescription = alt.ifBlank { "AI response image" },
+            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).clip(RoundedCornerShape(8.dp))
+        )
+        failed -> AText(alt.ifBlank { "Image unavailable" }, size = 9, color = c.muted)
+        else -> AText("Loading image…", size = 9, color = c.muted)
+    }
+}
 
 @Composable
 private fun AiCoachRichContent(body: String) {
@@ -7892,6 +7992,12 @@ private fun AiCoachRichContent(body: String) {
             val line = lines[index].trim()
             when {
                 line.isBlank() -> index++
+                line.startsWith("![") -> {
+                    val image = Regex("""^!\\[([^]]*)]\\((https://[^)]+)\\)$""").matchEntire(line)
+                    if (image != null) AiMarkdownImage(image.groupValues[2], image.groupValues[1])
+                    else BasicText(line, style = TextStyle(color = c.ink2, fontSize = 11.sp))
+                    index++
+                }
                 line.startsWith("```") -> {
                     val language = line.removePrefix("```").ifBlank { "text" }
                     index++
@@ -7907,7 +8013,7 @@ private fun AiCoachRichContent(body: String) {
                 }
                 line.startsWith("#") -> {
                     val level = line.takeWhile { it == '#' }.length
-                    BasicText(aiInlineMarkdown(line.drop(level).trim(), c), style = TextStyle(
+                    AiMarkdownText(line.drop(level).trim(), c, style = TextStyle(
                         color = c.ink, fontSize = (if (level == 1) 16 else if (level == 2) 14 else 12).sp,
                         fontWeight = FontWeight.Bold, lineHeight = 19.sp
                     ))
@@ -7918,7 +8024,7 @@ private fun AiCoachRichContent(body: String) {
                     val quote = mutableListOf<String>()
                     while (index < lines.size && lines[index].trim().startsWith(">")) { quote.add(lines[index].trim().removePrefix(">").trim()); index++ }
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(c.surface2).padding(horizontal = 9.dp, vertical = 7.dp)) {
-                        BasicText(aiInlineMarkdown(quote.joinToString(" "), c), style = TextStyle(color = c.ink2, fontSize = 10.sp, lineHeight = 14.sp))
+                        AiMarkdownText(quote.joinToString(" "), c, style = TextStyle(color = c.ink2, fontSize = 10.sp, lineHeight = 14.sp))
                     }
                 }
                 line.startsWith("|") && index + 1 < lines.size && AI_MD_TABLE_SEPARATOR.matches(lines[index + 1].trim()) -> {
@@ -7931,7 +8037,7 @@ private fun AiCoachRichContent(body: String) {
                         (listOf(header) + rows).forEachIndexed { rowIndex, row ->
                             Row(Modifier.fillMaxWidth().background(if (rowIndex == 0) c.surface2 else c.surface).padding(horizontal = 7.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 row.forEach { cell -> Box(Modifier.weight(1f)) {
-                                    BasicText(aiInlineMarkdown(cell, c), style = TextStyle(color = if (rowIndex == 0) c.ink else c.ink2,
+                                    AiMarkdownText(cell, c, style = TextStyle(color = if (rowIndex == 0) c.ink else c.ink2,
                                         fontSize = 9.sp, fontWeight = if (rowIndex == 0) FontWeight.Bold else FontWeight.Normal))
                                 } }
                             }
@@ -7943,12 +8049,12 @@ private fun AiCoachRichContent(body: String) {
                     val text = line.replaceFirst(AI_MD_LIST_PREFIX, "")
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         AText(if (line.startsWith("[x]", true)) "✓" else "•", size = 11, color = c.accent, weight = FontWeight.Bold)
-                        BasicText(aiInlineMarkdown(text, c), modifier = Modifier.weight(1f), style = TextStyle(color = c.ink2, fontSize = 11.sp, lineHeight = 15.sp))
+                        AiMarkdownText(text, c, modifier = Modifier.weight(1f), style = TextStyle(color = c.ink2, fontSize = 11.sp, lineHeight = 15.sp))
                     }
                     index++
                 }
                 line.matches(Regex("""^\d+[.)]\s+.*""")) -> {
-                    BasicText(aiInlineMarkdown(line, c), style = TextStyle(color = c.ink2, fontSize = 11.sp, lineHeight = 15.sp)); index++
+                    AiMarkdownText(line, c, style = TextStyle(color = c.ink2, fontSize = 11.sp, lineHeight = 15.sp)); index++
                 }
                 else -> {
                     val paragraph = mutableListOf<String>()
@@ -7959,7 +8065,7 @@ private fun AiCoachRichContent(body: String) {
                             next.matches(Regex("""^\d+[.)]\s+.*""")) || (next == "---" || next == "***" || next == "___")) break
                         paragraph.add(next); index++
                     }
-                    if (paragraph.isEmpty()) index++ else BasicText(aiInlineMarkdown(paragraph.joinToString(" "), c),
+                    if (paragraph.isEmpty()) index++ else AiMarkdownText(paragraph.joinToString(" "), c,
                         style = TextStyle(color = c.ink2, fontSize = 11.sp, lineHeight = 15.sp))
                 }
             }
