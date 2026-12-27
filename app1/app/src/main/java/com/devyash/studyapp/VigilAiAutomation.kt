@@ -128,10 +128,25 @@ $addition"""
         if(x.timeInMillis<=n){x.add(Calendar.MONTH,1);if(minute<=360)x.set(Calendar.DAY_OF_MONTH,1) else x.set(Calendar.DAY_OF_MONTH,x.getActualMaximum(Calendar.DAY_OF_MONTH))}
         return x.timeInMillis
     }
+    private fun shiftLogicalDate(value:String,days:Int):String {
+        val parser=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT).apply{isLenient=false}
+        val parsed=parser.parse(value)?:error("Invalid logical date: $value")
+        val calendar=Calendar.getInstance().apply{time=parsed;add(Calendar.DAY_OF_YEAR,days)}
+        return parser.format(calendar.time)
+    }
     fun trigger(c:Context,kind:String){
-        val day=StudyPlanningStore.today(c);val key=if(kind=="monthly")day.take(7) else day
-        if(kind in listOf("daily","weekly","monthly"))enqueue(c,kind,key)
-        if(kind=="daily")enqueue(c,"next_day_plan",day)
+        // At the conclude alarm StudyPlanningStore.today() has already advanced to
+        // the next logical date. Reports describe the day that just ended.
+        val nextLogicalDay=StudyPlanningStore.today(c)
+        val concludedDay=shiftLogicalDate(nextLogicalDay,-1)
+        when(kind){
+            "daily" -> {
+                enqueue(c,"daily",concludedDay)
+                enqueue(c,"next_day_plan",nextLogicalDay)
+            }
+            "weekly" -> enqueue(c,"weekly",concludedDay)
+            "monthly" -> enqueue(c,"monthly",concludedDay)
+        }
         scheduleAll(c);processQueue(c)
     }
     private fun online(c:Context):Boolean{val cm=c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager;val n=cm.activeNetwork?:return false;val cap=cm.getNetworkCapabilities(n)?:return false;return cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}
@@ -175,10 +190,12 @@ $addition"""
                 updateJob(c,id){it.put("status","running").put("attempts",attempt).put("lastAttemptAt",now)}
                 val result=runCatching{runJob(c,period,key)}
                 result.onSuccess{rawBody->
-                    val body=runCatching{applyNoteUpdate(c,rawBody,period)}.getOrDefault(rawBody)
+                    val noted=runCatching{applyNoteUpdate(c,rawBody,period)}.getOrDefault(rawBody)
+                    val body=prepareAutomationBody(c,period,noted)
                     updateStatus(c,id,"completed")
                     archive(c,JSONObject().put("id",id).put("period",period).put("periodKey",key).put("createdAt",now).put("status","completed").put("body",body).put("tier","High").put("attempts",attempt))
                     AiChatStore.add(c,"assistant",body,"Automation · "+period.replace('_',' ').uppercase(),"automation:"+id)
+                    AiReportHistory.save(c,"Automation · "+period.replace('_',' ').uppercase(),body)
                     notify(c,period.replace('_',' ').uppercase()+" ready","Your Vigil AI analysis is ready in AI Coach.")
                 }.onFailure{e->
                     val exhausted=attempt>=3
@@ -205,10 +222,33 @@ $addition"""
             }
         }.start()
     }
+    private fun prepareAutomationBody(c:Context,period:String,raw:String):String {
+        if(period!="next_day_plan")return raw
+        val plannerBlock=Regex(
+            """<planner\s+draft(?:\s+name=["'][^"']*["'])?\s*>([\s\S]*?)</planner\s+draft>""",
+            RegexOption.IGNORE_CASE
+        )
+        val fence=96.toChar().toString().repeat(3)
+        val fenced=Regex(Regex.escape(fence)+"(?:json)?\\s*([\\s\\S]*?)"+Regex.escape(fence),RegexOption.IGNORE_CASE).find(raw)
+        val candidate=if(plannerBlock.containsMatchIn(raw))raw else fenced?.groupValues?.get(1)?.trim()?:raw.trim()
+        val parsed=runCatching{AiOutputValidator.parseTaskDraft(candidate,c)}.getOrNull()
+        if(parsed==null) {
+            return if(plannerBlock.containsMatchIn(raw)||fenced!=null) {
+                plannerBlock.replace(raw,"").trim()+
+                    "\n\n## Planner draft needs correction\n\nThe automated plan was generated but did not pass local task validation. No tasks were imported. Open AI Coach and request the next-day plan again after checking your schedule and planner data."
+            } else raw
+        }
+        AiDraftApproval.save(c,parsed)
+        val visible=plannerBlock.replace(raw,"").replace(Regex(Regex.escape(fence)+"(?:json)?[\\s\\S]*?"+Regex.escape(fence),RegexOption.IGNORE_CASE),"").trim()
+        val rows=parsed.joinToString("\n") { "- **"+it.title+"** · "+it.subject+" · "+it.chapter+" · "+it.plannedDate.ifBlank { "Unscheduled" }+" · "+it.plannedMinutes+" min" }
+        return visible+"\n\n## Proposed next-day tasks\n\n"+rows+
+            "\n\n**Review required:** these tasks are staged in the AI approval queue. They will not enter your planner until you approve them."
+    }
+
     private fun runJob(c:Context,period:String,key:String):String{
         val feature=if(period=="next_day_plan")AiSuiteFeature.PLANNER else if(period=="weekly")AiSuiteFeature.WEEKLY_COACH else AiSuiteFeature.PERFORMANCE
-        val data=AiContextBuilder.build(c,feature)
-        val latest=history(c,null,10).firstOrNull()?.optString("body").orEmpty()
+        val data=AiContextBuilder.buildAutomation(c,period,key)
+        val latest=history(c,period,10).firstOrNull()?.optString("body").orEmpty()
         val instruction = AiKnowledgeBase.automationPrompt(c, period).replace("{{PERIOD_KEY}}", key)
         val prompt="You are Vigil's High-tier academic intelligence. Use only the supplied records. Never invent marks, mastery or availability. Separate measured facts, interpretations and recommendations. State missing data. "+instruction+
             "\nLOCAL AI COACH NOTES (compact persistent context):\n"+notes(c,period).ifBlank{"(none)"}+
