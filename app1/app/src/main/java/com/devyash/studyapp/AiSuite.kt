@@ -136,7 +136,7 @@ object AiContextBuilder {
         val tasks = PlannerStore.all(context).filter { task ->
             val completedInside = task.completedAt?.let { it >= historyStart && it < historyEnd } == true
             if (nextDayPlan) task.status != "completed" || completedInside
-            else task.plannedDate in reportStart until reportEnd ||
+            else task.plannedDate >= reportStart && task.plannedDate < reportEnd ||
                 (task.status != "completed" && task.plannedDate.isNotBlank() && task.plannedDate < reportEnd) ||
                 completedInside
         }.take(500)
