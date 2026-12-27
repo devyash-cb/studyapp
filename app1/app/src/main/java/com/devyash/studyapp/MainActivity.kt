@@ -93,21 +93,34 @@ class MainActivity : SingleWindowActivity() {
             textSize = 12f
             typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
-            setPadding(32, 20, 32, 20)
+            setPadding(24, 12, 24, 20)
         }
-        val scroll = ScrollView(this).apply {
-            addView(body, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val copyButton = android.widget.Button(this).apply {
+            text = "COPY FULL REPORT"
+            setOnClickListener {
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Vigil crash report", report))
+                Toast.makeText(this@MainActivity, "Crash report copied", Toast.LENGTH_SHORT).show()
+            }
+        }
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(copyButton, android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            val scroll = ScrollView(this@MainActivity).apply {
+                addView(body, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            addView(scroll, android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+            setPadding(20, 8, 20, 0)
         }
         AlertDialog.Builder(this)
             .setTitle("Vigil recovered a crash report")
             .setMessage("The previous app session crashed. This report is saved locally and will remain available until app data is cleared.")
-            .setView(scroll)
-            .setPositiveButton("Copy report") { _, _ ->
-                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Vigil crash report", report))
-                Toast.makeText(this, "Crash report copied", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Close", null)
+            .setView(content)
+            .setPositiveButton("Close", null)
             .show()
     }
 
