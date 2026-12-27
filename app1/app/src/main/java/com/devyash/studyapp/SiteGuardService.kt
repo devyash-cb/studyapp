@@ -16,7 +16,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -68,7 +67,6 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     private var timerOverlayView: LinearLayout? = null
     private var timerOverlayClock: TextView? = null
     private var timerOverlayPhase: TextView? = null
-    private var timerOverlayParams: WindowManager.LayoutParams? = null
 
     private var lastBlocked = ""
     private var lastYoutubeBlock = ""
@@ -91,7 +89,11 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
                     lastApp = ""
                     previousGrantValid = false
                 }
-                Intent.ACTION_SCREEN_ON -> screenOff = false
+                Intent.ACTION_SCREEN_ON -> {
+                    screenOff = false
+                    handler.removeCallbacks(periodicAudit)
+                    handler.post(periodicAudit)
+                }
             }
         }
     }
@@ -628,8 +630,10 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        params.x = (downX - (event.rawX - downRawX).toInt()).coerceAtLeast(0)
-                        params.y = (downY + (event.rawY - downRawY).toInt()).coerceAtLeast(0)
+                        params.x = (downX - (event.rawX - downRawX).toInt())
+                            .coerceIn(0, (resources.displayMetrics.widthPixels - view.width).coerceAtLeast(0))
+                        params.y = (downY + (event.rawY - downRawY).toInt())
+                            .coerceIn(0, (resources.displayMetrics.heightPixels - view.height).coerceAtLeast(0))
                         runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).updateViewLayout(view, params) }
                         true
                     }
@@ -645,12 +649,10 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
                 timerOverlayView = root
                 timerOverlayClock = clock
                 timerOverlayPhase = phase
-                timerOverlayParams = params
             } catch (_: Exception) {
                 timerOverlayView = null
                 timerOverlayClock = null
                 timerOverlayPhase = null
-                timerOverlayParams = null
                 return
             }
         }
@@ -671,7 +673,6 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         timerOverlayView = null
         timerOverlayClock = null
         timerOverlayPhase = null
-        timerOverlayParams = null
     }
 
     private fun loadBlockerLayers(): List<GateUiLayer> = runCatching {
