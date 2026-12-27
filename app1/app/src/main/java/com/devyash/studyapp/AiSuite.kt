@@ -73,6 +73,202 @@ object AiContextBuilder {
             .put("weeklyUsageSummary", if (feature == AiSuiteFeature.PERFORMANCE || feature == AiSuiteFeature.WEEKLY_COACH)
                 UsageTracker.aiReadySummaryWeek(context) else "")
     }
+
+    private fun shiftDateKey(value: String, days: Int): String {
+        val parser = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
+        val parsed = parser.parse(value) ?: error("Invalid automation date: $value")
+        val calendar = java.util.Calendar.getInstance().apply { time = parsed; add(java.util.Calendar.DAY_OF_YEAR, days) }
+        return parser.format(calendar.time)
+    }
+
+    /** Start instant for a logical date, matching StudyPlanningStore.today(). */
+    private fun logicalStartMillis(context: Context, date: String): Long {
+        val parser = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
+        val parsed = parser.parse(date) ?: error("Invalid logical date: $date")
+        val minute = VigilSettingsStore.dayConcludeMinute(context)
+        val calendar = java.util.Calendar.getInstance().apply {
+            time = parsed
+            if (minute > 6 * 60) add(java.util.Calendar.DATE, -1)
+            set(java.util.Calendar.HOUR_OF_DAY, minute / 60)
+            set(java.util.Calendar.MINUTE, minute % 60)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        return calendar.timeInMillis
+    }
+
+    /**
+     * Complete period-scoped evidence for scheduled automations.
+     * Website rows are a breakdown of browser use and must never be added to app totals.
+     */
+    fun buildAutomation(context: Context, period: String, periodKey: String): JSONObject {
+        val reportStart: String
+        val reportEnd: String
+        when (period) {
+            "daily" -> {
+                reportStart = periodKey
+                reportEnd = shiftDateKey(periodKey, 1)
+            }
+            "next_day_plan" -> {
+                reportStart = shiftDateKey(periodKey, -7)
+                reportEnd = periodKey
+            }
+            "weekly" -> {
+                reportStart = shiftDateKey(periodKey, -6)
+                reportEnd = shiftDateKey(periodKey, 1)
+            }
+            "monthly" -> {
+                val month = periodKey.take(7)
+                reportStart = "$month-01"
+                val parser = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
+                val calendar = java.util.Calendar.getInstance().apply {
+                    time = parser.parse(reportStart) ?: error("Invalid monthly period: $periodKey")
+                    add(java.util.Calendar.MONTH, 1)
+                }
+                reportEnd = parser.format(calendar.time)
+            }
+            else -> error("Unknown automation period: $period")
+        }
+
+        val historyStart = logicalStartMillis(context, reportStart)
+        val historyEnd = logicalStartMillis(context, reportEnd)
+        val nextDayPlan = period == "next_day_plan"
+        val tasks = PlannerStore.all(context).filter { task ->
+            val completedInside = task.completedAt?.let { it >= historyStart && it < historyEnd } == true
+            if (nextDayPlan) task.status != "completed" || completedInside
+            else task.plannedDate in reportStart until reportEnd ||
+                (task.status != "completed" && task.plannedDate.isNotBlank() && task.plannedDate < reportEnd) ||
+                completedInside
+        }.take(500)
+
+        val taskRows = JSONArray()
+        tasks.forEach { task ->
+            taskRows.put(JSONObject()
+                .put("id", task.id).put("title", task.title).put("subject", task.subject)
+                .put("chapter", task.chapter).put("topicId", task.topicId ?: JSONObject.NULL)
+                .put("category", task.category).put("taskType", task.taskType)
+                .put("plannedDate", task.plannedDate).put("plannedStartMinute", task.plannedStartMinute ?: JSONObject.NULL)
+                .put("plannedMinutes", task.plannedMinutes).put("loggedMinutes", task.loggedMinutes)
+                .put("priority", task.priority).put("status", task.status)
+                .put("createdAt", task.createdAt).put("completedAt", task.completedAt ?: JSONObject.NULL)
+                .put("testScore", task.testScore ?: JSONObject.NULL).put("testMaximum", task.testMaximum ?: JSONObject.NULL)
+                .put("correctAnswers", task.correctAnswers ?: JSONObject.NULL)
+                .put("incorrectAnswers", task.incorrectAnswers ?: JSONObject.NULL)
+                .put("skippedQuestions", task.skippedQuestions ?: JSONObject.NULL)
+                .put("testDurationMinutes", task.testDurationMinutes ?: JSONObject.NULL)
+                .put("testPlatform", task.testPlatform).put("testNotes", task.testNotes))
+        }
+
+        val sessions = FocusTimerStore.recentSessions(context, 500).filter {
+            it.date >= reportStart && it.date < reportEnd
+        }
+        val focusRows = JSONArray()
+        var studySeconds = 0L
+        var plannedBreakSeconds = 0L
+        var unexpectedSeconds = 0L
+        sessions.forEach { session ->
+            studySeconds += session.rawStudySeconds
+            plannedBreakSeconds += session.rawBreakSeconds
+            unexpectedSeconds += session.rawUnexpectedSeconds
+            val phases = JSONArray()
+            session.phases.forEach { phase ->
+                phases.put(JSONObject().put("kind", phase.kind).put("label", phase.label)
+                    .put("durationSeconds", phase.durationSec).put("endedAt", phase.endedAt))
+            }
+            focusRows.put(JSONObject()
+                .put("date", session.date).put("endedAt", session.endedAt)
+                .put("mode", session.mode).put("taskTitle", session.taskTitle)
+                .put("subject", session.subject).put("chapter", session.chapter).put("topic", session.topic)
+                .put("studySeconds", session.rawStudySeconds)
+                .put("plannedBreakSeconds", session.rawBreakSeconds)
+                .put("unexpectedBreakSeconds", session.rawUnexpectedSeconds)
+                .put("endedReason", session.endedReason).put("focusScore", session.focusScore)
+                .put("efficiency", session.efficiency).put("appsUsedDuringSession", JSONArray(session.appsUsedDuringSession))
+                .put("phases", phases))
+        }
+
+        val usage = UsageTracker.recentHistory(context, historyStart, 5000)
+            .filter { it.startedAt < historyEnd }
+        fun usageTotals(kind: String): JSONArray {
+            val totals = usage.filter { it.kind == kind }.groupBy { it.title }
+                .map { (title, rows) -> title to rows.sumOf { it.durationMs } }
+                .sortedByDescending { it.second }
+            return JSONArray().also { array ->
+                totals.forEach { (title, duration) ->
+                    array.put(JSONObject().put("name", title).put("durationSeconds", duration / 1000L))
+                }
+            }
+        }
+        val usageRows = JSONArray()
+        usage.take(2500).forEach { row ->
+            usageRows.put(JSONObject().put("name", row.title).put("kind", row.kind)
+                .put("startedAt", row.startedAt).put("durationSeconds", row.durationMs / 1000L))
+        }
+
+        val chapters = JSONArray()
+        StudyPlanningStore.chapters(context).forEach { chapter ->
+            chapters.put(JSONObject().put("id", chapter.id).put("subject", chapter.subject)
+                .put("chapter", chapter.chapter).put("status", chapter.status)
+                .put("classLevel", chapter.classLevel).put("weightage", chapter.weightage ?: JSONObject.NULL))
+        }
+        val topics = JSONArray()
+        StudyTopicStore.all(context).take(3000).forEach { topic ->
+            topics.put(JSONObject().put("id", topic.id).put("subject", topic.subject)
+                .put("chapter", topic.chapter).put("topic", topic.title)
+                .put("progress", JSONObject().put("lecture", topic.lectureStatus).put("notes", topic.notesStatus)
+                    .put("practice", topic.practiceStatus).put("chapter_test", topic.chapterTestStatus)
+                    .put("revision", topic.revisionStatus).put("mastery", topic.masteryStatus))
+                .put("backlogParts", JSONArray(topic.backlogParts.toList())))
+        }
+        val backlogs = JSONArray()
+        StudyBacklogStore.all(context).take(1000).forEach { item ->
+            backlogs.put(JSONObject().put("id", item.id).put("type", item.type).put("title", item.title)
+                .put("subject", item.subject).put("chapter", item.chapter).put("note", item.note)
+                .put("done", item.done).put("createdAt", item.createdAt))
+        }
+        val events = JSONArray()
+        StudyEventLedger.recent(context, 500).filter { it.occurredAt >= historyStart && it.occurredAt < historyEnd }
+            .forEach { event ->
+                events.put(JSONObject().put("type", event.type).put("occurredAt", event.occurredAt)
+                    .put("details", event.payload))
+            }
+        val exams = JSONArray()
+        StudyPlanningStore.exams(context).forEach { exam ->
+            exams.put(JSONObject().put("title", exam.title).put("date", exam.date).put("note", exam.note))
+        }
+        val availability = JSONArray()
+        StudyPlanningStore.availability(context).forEach { slot ->
+            availability.put(JSONObject().put("dayOfWeek", slot.day).put("startMinute", slot.start)
+                .put("endMinute", slot.end).put("label", slot.label))
+        }
+
+        val plannedCount = tasks.count { it.plannedDate >= reportStart && it.plannedDate < reportEnd }
+        val completedCount = tasks.count { it.status == "completed" &&
+            (it.completedAt?.let { at -> at >= historyStart && at < historyEnd } == true ||
+                it.plannedDate >= reportStart && it.plannedDate < reportEnd) }
+        val appTotals = usageTotals("app")
+        val siteTotals = usageTotals("site")
+        return JSONObject()
+            .put("automation", period).put("periodKey", periodKey)
+            .put("logicalPeriodStart", reportStart).put("logicalPeriodEndExclusive", reportEnd)
+            .put("dayConcludeMinute", VigilSettingsStore.dayConcludeMinute(context))
+            .put("tasks", taskRows)
+            .put("taskMetrics", JSONObject().put("plannedTasks", plannedCount)
+                .put("completedTasks", completedCount).put("openTasks", tasks.count { it.status != "completed" })
+                .put("totalTasksIncluded", tasks.size))
+            .put("focusSessions", focusRows)
+            .put("focusMetrics", JSONObject().put("sessionCount", sessions.size)
+                .put("studySeconds", studySeconds).put("plannedBreakSeconds", plannedBreakSeconds)
+                .put("unexpectedBreakSeconds", unexpectedSeconds))
+            .put("appUsageTotals", appTotals).put("websiteUsageTotals", siteTotals)
+            .put("usageSessions", usageRows)
+            .put("usagePolicy", "Website totals are nested breakdowns of browser app usage. Never add website totals to app totals. App use is not proof of study.")
+            .put("chapters", chapters).put("topics", topics).put("backlogs", backlogs)
+            .put("studyEvents", events).put("exams", exams).put("weeklyAvailability", availability)
+            .put("protectedWindows", StudyScheduleSettings.summary(context))
+            .put("coachingMayPlanProtectedTime", StudyScheduleSettings.coachingPlanEnabled(context))
+    }
+
 }
 
 object AiStructureContextBuilder {
