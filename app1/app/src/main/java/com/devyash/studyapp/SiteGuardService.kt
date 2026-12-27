@@ -31,6 +31,10 @@ import android.os.Bundle
 import java.util.Locale
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
+import java.text.DateFormat
+import java.util.Date
+import kotlin.math.ceil
 
 class SiteGuardService : AccessibilityService(), LifecycleOwner {
     private val serviceLifecycle = LifecycleRegistry(this)
