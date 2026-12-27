@@ -5097,7 +5097,7 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
                 activity.showNotice("Friction gate defaults saved.")
             }
         })
-    } }
+    }
 
     SectionTitle("DELIBERATE UNINSTALL", "A deliberate confirmation for the in-app uninstall route. Android's own Settings and app-management controls remain available.")
     AtelierCard {
@@ -5108,6 +5108,7 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
             uninstallPhrase = ""
             uninstallConfirmOpen = true
         })
+    }
     }
         "Schedule" -> {     SectionTitle("DAILY TIME WINDOWS", "The planner and AI must respect these protected periods.")
     ScheduleProtectionCard(activity)
