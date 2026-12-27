@@ -5109,6 +5109,7 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
                 activity.showNotice("Enter a valid 24-hour time, such as 22:30.")
             } else {
                 VigilSettingsStore.setDayConcludeMinute(activity, hour * 60 + minute)
+                VigilAiAutomation.scheduleAll(activity)
                 StudyPlanningStore.rollover(activity)
                 StudyBacklogStore.reconcileWithCompletedTasks(activity)
                 activity.refreshUi()
