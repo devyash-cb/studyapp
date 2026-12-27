@@ -59,13 +59,13 @@ class MainActivity : SingleWindowActivity() {
         }
         applySystemBars()
         handleLaunchIntent(intent)
-        Thread(name = "Vigil-startup-maintenance") {
+        Thread(Runnable {
             runCatching {
                 VigilAiAutomation.scheduleAll(applicationContext)
                 VigilAiAutomation.processQueue(applicationContext)
             }
-        }.start()
-        Thread(name = "Vigil-icon-prewarm") { AppIconCache.prewarm(applicationContext) }.start()
+        }, "Vigil-startup-maintenance").start()
+        Thread(Runnable { AppIconCache.prewarm(applicationContext) }, "Vigil-icon-prewarm").start()
         setContent {
             VigilAtelierTheme(darkTheme) {
                 VigilAtelierApp(
@@ -113,12 +113,12 @@ class MainActivity : SingleWindowActivity() {
     override fun onResume() {
         super.onResume()
         UsageTracker.closeSiteSession(this)
-        Thread(name = "Vigil-resume-maintenance") {
+        Thread(Runnable {
             runCatching {
                 VigilAiAutomation.scheduleAll(applicationContext)
                 VigilAiAutomation.processQueue(applicationContext)
             }
-        }.start()
+        }, "Vigil-resume-maintenance").start()
         StudyPlanningStore.rollover(this)
         StudyBacklogStore.reconcileWithCompletedTasks(this)
         SmartFocusNotifications.evaluate(this, force = true)
