@@ -199,6 +199,10 @@ object AiContextBuilder {
 
         val usage = UsageTracker.recentHistory(context, historyStart, 5000)
             .filter { it.startedAt < historyEnd }
+            .map { row ->
+                val availableInPeriod = (historyEnd - maxOf(row.startedAt, historyStart)).coerceAtLeast(0L)
+                row.copy(durationMs = minOf(row.durationMs, availableInPeriod))
+            }
         fun usageTotals(kind: String): JSONArray {
             val totals = usage.filter { it.kind == kind }.groupBy { it.title }
                 .map { (title, rows) -> title to rows.sumOf { it.durationMs } }
@@ -258,6 +262,20 @@ object AiContextBuilder {
                 ?: (it.plannedDate >= reportStart && it.plannedDate < reportEnd)) }
         val appTotals = usageTotals("app")
         val siteTotals = usageTotals("site")
+        val activeTimer = FocusTimerStore.snapshot(context)
+        val activeTask = tasks.firstOrNull { it.id == activeTimer.boundTaskId }
+        val activeFocus = if (activeTimer.active) JSONObject()
+            .put("inProgressAtReportBoundary", true).put("paused", activeTimer.paused)
+            .put("mode", activeTimer.mode).put("phase", activeTimer.phase)
+            .put("subject", activeTask?.subject ?: "Unknown")
+            .put("chapter", activeTask?.chapter ?: "Unknown")
+            .put("taskTitle", activeTask?.title ?: "Free Focus Session")
+            .put("studySecondsSoFar", activeTimer.totalStudySec)
+            .put("totalBreakSecondsSoFar", activeTimer.totalBreakSec)
+            .put("plannedBreakSecondsSoFar", activeTimer.plannedBreakSec)
+            .put("unexpectedBreakSecondsSoFar", activeTimer.totalUnexpectedSec)
+            .put("appsUsedDuringSession", JSONArray(activeTimer.sessionAppsUsed))
+        else JSONObject.NULL
         return JSONObject()
             .put("automation", period).put("periodKey", periodKey)
             .put("logicalPeriodStart", reportStart).put("logicalPeriodEndExclusive", reportEnd)
@@ -267,6 +285,7 @@ object AiContextBuilder {
                 .put("completedTasks", completedCount).put("openTasks", tasks.count { it.status != "completed" })
                 .put("totalTasksIncluded", tasks.size))
             .put("focusSessions", focusRows)
+            .put("activeFocusSession", activeFocus)
             .put("focusMetrics", JSONObject().put("sessionCount", sessions.size)
                 .put("studySeconds", studySeconds).put("totalBreakSeconds", totalBreakSeconds)
                 .put("plannedBreakSeconds", plannedBreakSeconds).put("unplannedBreakSeconds", unplannedBreakSeconds)
