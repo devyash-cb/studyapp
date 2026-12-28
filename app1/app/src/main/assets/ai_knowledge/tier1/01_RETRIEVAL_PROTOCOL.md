@@ -20,12 +20,8 @@ The app checks the ID against its local allowlist, reads the matching bundled Ma
 - `study_structure_change_schema`
 - `report_metrics_reference`
 
-### AI Coach references
-- `planner_tasks` — planner model, JSON contract, validation, approval and rollover behaviour.
-- `daily_report` — daily report data and output contract.
-- `syllabus_backlog_updates` — progress, structure and backlog update schemas and approval.
-- `weekly_report` — weekly report evidence and output contract.
-- `monthly_report` — monthly report evidence and output contract.
+### Coach prompt templates
+The five files under `ai_knowledge/coach/` are complete prompts attached directly to manual AI Coach exports. They are not `<vigil_fetch>` retrieval documents and must not be requested through the retrieval tool.
 
 ## Usage
 - Retrieve only documents relevant to the current task.
