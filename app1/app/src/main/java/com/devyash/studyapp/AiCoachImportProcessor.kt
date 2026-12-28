@@ -8,7 +8,8 @@ object AiCoachImportProcessor {
     fun process(context: Context, raw: String): String {
         require(raw.isNotBlank()) { "Paste or select an AI JSON response first." }
         require(raw.length <= 2_000_000) { "The response is too large to import." }
-        val root = JSONObject(raw.trim())
+        val cleaned = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val root = JSONObject(cleaned)
         var tasksAdded = 0
         var structureChanges = 0
         var reportsSaved = 0
