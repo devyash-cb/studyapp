@@ -65,6 +65,12 @@ object AiKnowledgeBase {
         return "VIGIL TIER 1 KNOWLEDGE (always available):\n${tierOne(context)}\n\n$prompt"
     }
 
+    /** Returns the complete task prompt intended for manual frontier-model requests. */
+    fun coachPrompt(context: Context, id: String): String {
+        val filename = coachFiles[id] ?: error("Unknown AI Coach prompt: $id")
+        return readAsset(context, "ai_knowledge/coach/$filename")
+    }
+
     fun automationPrompt(context: Context, period: String): String {
         val filename = automationFiles[period] ?: error("Unknown Vigil automation type: $period")
         return readAsset(context, "ai_knowledge/automations/$filename")
