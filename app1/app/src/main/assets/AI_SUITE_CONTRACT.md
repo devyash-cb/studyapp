@@ -13,15 +13,24 @@ This document describes implemented request paths and explicit approval boundari
 
 ## AI Coach workspace
 
-The Coach workspace includes:
-- Coach conversation/request composer.
-- Active task queue context.
-- Approval queue for proposed task changes.
-- Coach tools for preparing revision priorities and follow-up practice.
-- Recent AI reports and copy actions.
-- Structured syllabus progress proposal using `vigil.syllabus-progress.v1`.
+The rebuilt Coach workspace has five manual export cards:
+- Planner task proposals
+- Daily report
+- Syllabus and backlog updates
+- Weekly report
+- Monthly report
 
-Coach can explain or propose changes; it does not silently edit the planner or mark tasks complete.
+Each card creates a local `.json` or `.md` attachment containing its task instructions plus relevant current local evidence. The context includes current planner tasks, current chapters/topics/backlogs, recent seven-day focus sessions and task activity, period-specific report data, app usage and separate website/domain usage. API keys are excluded.
+
+The app opens Android's share chooser with the generated file and instructions. A receiving AI app controls its own new-chat and attachment behaviour; Vigil cannot force another app to create a chat or paste the file.
+
+The Coach import panel accepts pasted JSON or a selected JSON file:
+- Planner v1 proposals are validated and staged in `AiDraftApproval`.
+- `vigil.syllabus-progress.v1` and `vigil.study-structure.v1` proposals are validated and staged in `AiStudyStructureDraftStore`.
+- `vigil.ai-report.v1` outputs are saved in local `AiReportHistory`.
+- `vigil.ai-coach-import.v1` can combine task, syllabus, structure and report payloads.
+
+Planner and syllabus/backlog updates remain subject to explicit approval. Reports are stored locally. The previous Coach screen source is preserved, uncompiled, at `app1/legacy/AiCoachScreen.kt.disabled`.
 
 ## Request review and approval
 
