@@ -1,20 +1,16 @@
 # VIGIL — Developer Guide
 
-> **Source of truth:** updated against the complete current open PR #13, including all 22 commits on its head branch.
+> **Source of truth:** updated after squash-merging PR #13 and inspecting the current `ai/updts` branch.
 >
 > **Repository:** devyash-cb/studyapp  
-> **Active PR:** [#13 — Rebuild AI Coach UI and separate automation memory](https://github.com/devyash-cb/studyapp/pull/13)  
-> **Branch:** `polish/ai-coach`  
+> **Merged PR:** [#13 — Rebuild AI Coach UI and separate automation memory](https://github.com/devyash-cb/studyapp/pull/13)  
+> **Current working branch:** `ai/updts`  
 > **Base:** `main`  
-> **Inspected PR head:** `fa4593818cef48b942bb9f4a00eaa4fac111e760`  
-> **track.json:** version 85  
-> **Changed files in PR #13:** 7  
-> **Commits in PR #13:** 22  
-> **Merge state:** PR #13 is open and has not been merged. Keep documentation and follow-up work on this existing PR branch unless explicitly instructed otherwise.
+> **PR #13 squash merge commit:** `483c7119438c6e3547733ea2a650e4c940af2013`
 >
-> The guide is maintained against the PR branch, not the default branch. Source code is authoritative. CI compilation, live provider/API behavior and physical Android-device verification must be recorded separately.
-
-This is an implementation and maintenance guide, not a claim that every Android/device behaviour has been physically verified. Source code is authoritative when this guide and UI copy disagree. Update this file whenever a feature, screen, callback, permission, storage key, schema, service or build workflow changes.
+> This guide describes the current working branch. Source code is authoritative. CI compilation, live provider/API behaviour and physical Android-device verification must be recorded separately.
+>
+> This is an implementation and maintenance guide, not a claim that every Android/device behaviour has been physically verified. Update this file whenever a feature, screen, callback, permission, storage key, schema, service or build workflow changes.
 
 ---
 
@@ -2222,3 +2218,43 @@ This is the current status checklist for the open PR #13 branch `polish/ai-coach
 - Build #113 compiled and uploaded the debug APK successfully. No claim is made that accessibility overlays, floating timer placement, speech input, OEM background execution or notification permission behaviour have been verified on a physical phone.
 - After the next successful build, test: AI notebook update and persistence after app restart; recurring behaviour observations; planner task-list inclusion; PDF and image attachment; usage checkbox off/on; High-tier fallback across multiple deliberately invalid/valid accounts; scheduled prompt preview against a real run; cancellation of queued and failed retries; app-specific icons on Android notification shade; Markdown and Raw actions; blocker tiers 1/2/3, cooldown, websites/YouTube, focus lock and window mode; start a timer and switch through several apps; drag the floating chip; pause/resume and enter a break; verify it disappears after the session ends; test the in-app uninstall phrase and cancel Android's uninstall dialog.
 - Scheduled retries remain subject to Android AlarmManager/Doze and force-stop restrictions documented above. Cancellation applies to queued/failed jobs, not an in-flight provider request.
+
+
+## 2026-12-28 — Universal AI tool protocol and on-demand knowledge retrieval
+
+### Universal instructions
+- The five Tier 1 files under `app1/app/src/main/assets/ai_knowledge/tier1/` are injected into every provider-backed AI request by `AiKnowledgeBase.addTierOne`.
+- `00_CORE.md` is the universal behaviour and tool catalogue. It describes only general capabilities and exact model-emitted tool markers; it contains no automation-specific workflow instructions.
+- Automation-specific instructions remain in the four separate files under `ai_knowledge/automations/` and are loaded by `VigilAiAutomation` for their corresponding scheduled/manual automation request. They are not part of ordinary-chat task instructions.
+
+### Model-callable tools and exact interfaces
+- Knowledge retrieval: `<vigil_fetch id="DOCUMENT_ID" />`. The app matches the ID against the local allowlist in `AiKnowledgeBase.tierTwoFiles`, reads the bundled Markdown file and sends a follow-up request with its contents.
+- Planner proposal: `<planner draft name="OPTIONAL_NAME">JSON</planner draft>`. `AiOutputValidator.parseTaskDraft` validates the JSON; `AiChatWorker` stages valid tasks in `AiDraftApproval`. Planner tasks are not imported until user approval.
+- Syllabus progress proposal: return a JSON object with root `"schema":"vigil.syllabus-progress.v1"`. `AiStudyStructureDraftStore.capture` recognises the schema, normalises it to the study-structure draft format, validates it and stages it for user approval.
+- Study structure proposal: `<vigil_structure_update>JSON</vigil_structure_update>`, with root `"schema":"vigil.study-structure.v1"`. `AiStudyStructureDraftStore.capture` validates and stages chapter/topic/backlog operations for approval.
+- Notebook update: `<ai note update notebook="NOTEBOOK_ID">DURABLE_INFORMATION</ai note update>`. `VigilAiAutomation.applyNoteUpdate` merges the supplied information with the selected notebook using a High-tier request, validates the resulting size and saves the replacement locally. Supported IDs are `general_chat`, `daily`, `next_day_plan`, `weekly`, and `monthly`.
+- PDF/image analysis is an app-provided request path for user attachments, not a model-emitted tool marker. It must not be described as a callable response tool.
+
+### Knowledge library catalogue
+The on-demand Tier 2 allowlist currently contains:
+- `chapter_catalogue`
+- `planner_task_schema`
+- `syllabus_progress_schema`
+- `study_data_dictionary`
+- `test_analysis_reference`
+- `scheduling_rules`
+- `backlog_mastery_reference`
+- `study_structure_change_schema`
+- `report_metrics_reference`
+
+The corresponding Markdown files are independent bundled assets in `ai_knowledge/tier2/`. Detailed JSON contracts remain in their own schema documents; the universal prompt describes how to request and use them.
+
+### Retrieval execution
+- `AiKnowledgeBase.execute` sends the universal instructions with the initial request, detects one or more `vigil_fetch` markers, loads all newly requested allowlisted documents and sends a follow-up containing the retrieved references.
+- Retrieval continues when the model requests additional not-yet-loaded documents. There is no fixed per-round file count or fixed retrieval-round count.
+- Already loaded documents are not fetched repeatedly. Unknown IDs are not treated as file paths and are reported to the model.
+- The local allowlist and per-file size validation remain security boundaries; removing arbitrary request-count limits does not remove path validation.
+
+### Verification boundary
+- Source-level implementation updated on `ai/updts`.
+- Android compilation and physical-device behaviour still require CI/device verification; do not describe this change as build-verified until a successful build is observed.
