@@ -2258,3 +2258,36 @@ The corresponding Markdown files are independent bundled assets in `ai_knowledge
 ### Verification boundary
 - Source-level implementation updated on `ai/updts`.
 - Android compilation and physical-device behaviour still require CI/device verification; do not describe this change as build-verified until a successful build is observed.
+
+
+## 2026-12-28 — AI Coach export/import workspace (track 115)
+
+### Verified reference documents
+Created five bundled references under `app1/app/src/main/assets/ai_knowledge/coach/`:
+- `planner_tasks.md` — PlannerStore model, AI draft validator, task approval lifecycle and logical-day rollover.
+- `daily_report.md` — daily logical-period evidence and report JSON output.
+- `syllabus_backlog_updates.md` — chapter/topic progress, full structure/backlog operations, schemas and approval lifecycle.
+- `weekly_report.md` — seven-logical-day evidence, metrics and report output.
+- `monthly_report.md` — calendar-month evidence, exam readiness and report output.
+
+These were checked against the current Kotlin implementations, including `PlannerStore`, `AiOutputValidator`, `AiDraftApproval`, `AiContextBuilder.buildAutomation`, `StudyPlanningStore`, `StudyTopicStore`, `StudyBacklogStore`, `AiStudyStructureDraftStore`, `UsageTracker`, `StudyEventLedger` and `VigilAiAutomation`.
+
+### Knowledge retrieval
+- Added IDs `planner_tasks`, `daily_report`, `syllabus_backlog_updates`, `weekly_report`, `monthly_report` to `AiKnowledgeBase` allowlist.
+- Updated the Tier 1 retrieval protocol and catalogue to list all five coach documents.
+
+### New AI Coach workflow
+- Replaced the previous AI Coach UI with five export cards: Planner Tasks, Daily Report, Syllabus & Backlog, Weekly Report and Monthly Report.
+- Each action creates a local JSON or Markdown file and opens Android's share chooser with the attachment and instructions.
+- The exported context includes current planner tasks, current chapters/topics/backlogs, seven-day focus/session and task evidence, period-specific data, app totals and separate website/domain totals. API keys are not included.
+- Added JSON text input and document picker.
+- Import supports planner v1 drafts, syllabus-progress v1, study-structure v1, report v1, and a combined `vigil.ai-coach-import.v1` envelope.
+- Planner and syllabus/backlog changes are staged for explicit approval. Reports are saved to local `AiReportHistory`.
+- The original Coach composable is preserved, uncompiled, in `app1/legacy/AiCoachScreen.kt.disabled`.
+- Added a non-exported AndroidX FileProvider limited to `cache/ai_coach_exports/`.
+
+### Important integration limitation
+Android's share sheet can send the file and instructions to ChatGPT, Gemini, Claude or another compatible app. The receiving app controls its own new-chat flow and whether the file is attached/opened; Vigil cannot programmatically force a third-party app to create a chat and paste an attachment.
+
+### Verification status
+Source changes are committed to `ai/updts`. No successful Android build has yet been verified for track 115. A CI build and device test are still required, especially FileProvider sharing, attachment handling in target AI apps, JSON import validation, and approval flows.
