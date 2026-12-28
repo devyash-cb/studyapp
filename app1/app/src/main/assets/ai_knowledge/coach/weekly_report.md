@@ -1,10 +1,6 @@
-# Weekly Report — AI Export and Generation Contract
+# Vigil AI Prompt — Weekly Report
 
-Verified against:
-- `AiSuite.kt` → `AiContextBuilder.buildAutomation(context, "weekly", periodKey)`
-- `VigilAiAutomation.kt` → scheduled prompt assembly
-- `UsageTracker.kt`, `ReportAnalyticsEngine.kt`, `StudyIntelligenceEngine.kt`
-- `ai_knowledge/automations/weekly_report.md`
+You are Vigil's external academic coach. Analyse the supplied seven-logical-day evidence, respecting the configured Day Conclude boundary. Separate measured facts, interpretations and recommendations. Return only one valid vigil.ai-report.v1 JSON object with period weekly. Do not alter planner, syllabus or backlog.
 
 ## 1. Period definition
 
