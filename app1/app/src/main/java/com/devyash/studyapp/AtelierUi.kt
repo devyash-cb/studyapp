@@ -6890,6 +6890,66 @@ private fun AiCoachScreen(activity: MainActivity) {
     }
 }
 
+private val AI_MD_INLINE_TOKEN = Regex("""(\*\*.+?\*\*|~~.+?~~|==.+?==|\*[^*]+\*|`[^`]+`|\[[^]]+\]\(https?://[^)]+\))""")
+private val AI_MD_TABLE_SEPARATOR = Regex("""[|\s:-]+""")
+private val AI_MD_LIST_PREFIX = Regex("""^[-*•]\s+|^\[[ xX]\]\s+""")
+
+private fun aiInlineMarkdown(value: String, palette: AtelierPalette): androidx.compose.ui.text.AnnotatedString =
+    androidx.compose.ui.text.buildAnnotatedString {
+        val token = AI_MD_INLINE_TOKEN
+        var cursor = 0
+        token.findAll(value).forEach { match ->
+            append(value.substring(cursor, match.range.first))
+            val part = match.value
+            when {
+                part.startsWith("**") -> { pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, color = palette.ink)); append(part.removePrefix("**").removeSuffix("**")); pop() }
+                part.startsWith("~~") -> { pushStyle(androidx.compose.ui.text.SpanStyle(textDecoration = TextDecoration.LineThrough, color = palette.muted)); append(part.removePrefix("~~").removeSuffix("~~")); pop() }
+                part.startsWith("==") -> { pushStyle(androidx.compose.ui.text.SpanStyle(background = palette.accentSoft, color = palette.ink, fontWeight = FontWeight.SemiBold)); append(part.removePrefix("==").removeSuffix("==")); pop() }
+                part.startsWith("`") -> { pushStyle(androidx.compose.ui.text.SpanStyle(fontFamily = Technical, color = palette.accent, background = palette.surface2)); append(part.removeSurrounding("`")); pop() }
+                part.startsWith("*") -> { pushStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)); append(part.removePrefix("*").removeSuffix("*")); pop() }
+                else -> {
+                    val label = part.substringAfter("[").substringBefore("]")
+                    val url = part.substringAfter("](").removeSuffix(")")
+                    pushStringAnnotation(tag = "URL", annotation = url)
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = palette.accent, textDecoration = TextDecoration.Underline))
+                    append(label)
+                    pop()
+                    pop()
+                }
+            }
+            cursor = match.range.last + 1
+        }
+        append(value.substring(cursor))
+    }
+
+@Composable
+private fun AiMarkdownText(
+    value: String,
+    palette: AtelierPalette,
+    modifier: Modifier = Modifier,
+    style: TextStyle
+) {
+    val annotated = remember(value, palette) { aiInlineMarkdown(value, palette) }
+    val context = LocalContext.current
+    var layoutResult by remember(annotated) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    BasicText(
+        text = annotated,
+        modifier = modifier.pointerInput(annotated) {
+            detectTapGestures { position ->
+                val offset = layoutResult?.getOffsetForPosition(position) ?: return@detectTapGestures
+                val link = annotated.getStringAnnotations("URL", offset, offset + 1).firstOrNull()
+                    ?: return@detectTapGestures
+                runCatching {
+                    val uri = Uri.parse(link.item)
+                    if (uri.scheme == "https") context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                }
+            }
+        },
+        style = style,
+        onTextLayout = { layoutResult = it }
+    )
+}
+
 @Composable
 private fun AiMarkdownImage(url: String, alt: String) {
     val c = LocalAtelier.current
