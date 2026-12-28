@@ -60,8 +60,3 @@ The app stores the title/body in local AI report history. A report is not a plan
 - State missing data as unavailable, not zero.
 - Avoid shaming language.
 
-## 6. Source-of-truth code
-
-- `AiContextBuilder.buildAutomation`: period-scoped source JSON.
-- `VigilAiAutomation.buildScheduledPrompt`: combines automation instructions, local notes, prior report and source JSON.
-- `AiReportHistory.save/recent`: local AI report history.
