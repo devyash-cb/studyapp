@@ -63,26 +63,52 @@ object AiKnowledgeBase {
         return readAsset(context, "ai_knowledge/automations/$filename")
     }
 
+    /**
+     * Executes model-requested local knowledge retrieval until the model no longer
+     * requests a new document. The allowlist remains the security boundary; there
+     * is no arbitrary per-round file count or round count.
+     */
     fun execute(context: Context, userPrompt: String, send: (String) -> String): String {
         val base = addTierOne(context, "USER REQUEST AND APP CONTEXT:\n$userPrompt")
+        val loadedIds = linkedSetOf<String>()
         var response = send(base)
-        repeat(2) {
-            val requested = requestPattern.findAll(response).map { it.groupValues[1].lowercase() }
-                .distinct().take(3).toList()
+
+        while (true) {
+            val requested = requestPattern.findAll(response)
+                .map { it.groupValues[1].lowercase() }
+                .distinct()
+                .toList()
             if (requested.isEmpty()) return response
-            val docs = requested.mapNotNull { id ->
+
+            val previous = requestPattern.replace(response, "").trim()
+            val freshIds = requested.filterNot { it in loadedIds }
+            val docs = freshIds.mapNotNull { id ->
                 val filename = tierTwoFiles[id] ?: return@mapNotNull null
                 runCatching { id to readAsset(context, "ai_knowledge/tier2/$filename") }.getOrNull()
             }
-            val previous = requestPattern.replace(response, "").trim()
+
+            val unavailable = freshIds.filterNot { id -> docs.any { it.first == id } }
             if (docs.isEmpty()) {
-                return previous + "\n\n[The requested Tier 2 reference is missing from this app build. Check bundled ai_knowledge/tier2 assets.]"
+                val reason = buildList {
+                    if (unavailable.isNotEmpty()) add("Unavailable or unsupported document IDs: ${unavailable.joinToString()}.")
+                    val repeated = requested.filter { it in loadedIds }
+                    if (repeated.isNotEmpty()) add("These documents were already supplied: ${repeated.joinToString()}. Use the supplied contents instead of requesting them again.")
+                }.joinToString(" ")
+                return previous + if (reason.isBlank()) "" else "\n\n[Knowledge retrieval: $reason]"
             }
+
+            loadedIds.addAll(docs.map { it.first })
             val references = docs.joinToString("\n\n") { (id, body) ->
-                "BEGIN TIER 2 FILE: $id\n$body\nEND TIER 2 FILE: $id"
+                "BEGIN KNOWLEDGE DOCUMENT: $id\n$body\nEND KNOWLEDGE DOCUMENT: $id"
             }
-            response = send("$base\n\nPREVIOUS MODEL RESPONSE:\n$previous\n\nRETRIEVED TIER 2 REFERENCES:\n$references\n\nContinue the original task using these references. Do not request the same file again.")
+            val unavailableNotice = if (unavailable.isEmpty()) "" else
+                "\n\nUNAVAILABLE DOCUMENT IDS (do not request again): ${unavailable.joinToString()}"
+            response = send(
+                "$base\n\nPREVIOUS MODEL RESPONSE:\n$previous" +
+                    "\n\nRETRIEVED KNOWLEDGE DOCUMENTS:\n$references" +
+                    unavailableNotice +
+                    "\n\nContinue the original task using all supplied documents. Do not request a document that has already been supplied."
+            )
         }
-        return requestPattern.replace(response, "").trim()
     }
 }
