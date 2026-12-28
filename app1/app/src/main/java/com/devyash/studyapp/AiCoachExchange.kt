@@ -49,7 +49,7 @@ object AiCoachExchange {
             "weekly" -> "weekly"
             else -> "monthly"
         }
-        val evidenceKey = if (kind == "planner") targetDate else logicalToday
+        val evidenceKey = if (kind == "planner" && targetDate == logicalToday) shiftDate(targetDate, 1) else if (kind == "planner") targetDate else logicalToday
         val evidence = AiContextBuilder.buildAutomation(context, evidencePeriod, evidenceKey)
         val recentSevenDayEvidence = when (kind) {
             "weekly", "planner" -> JSONObject.NULL
