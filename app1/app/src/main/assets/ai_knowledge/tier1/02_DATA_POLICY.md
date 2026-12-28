@@ -1,0 +1,11 @@
+# VIGIL AI — Data and Evidence Policy
+- Planner tasks are intended work records, not proof the work happened.
+- Recorded focus sessions are stronger evidence of a timed session, but do not independently prove learning quality.
+- Test marks and question counts are user-entered records unless the source explicitly identifies a verified import.
+- Chapter status and topic component progress are separate concepts.
+- A topic can have lecture, notes, practice, chapter-test, revision and mastery components.
+- A component marked backlog is unfinished work; do not describe it as completed.
+- Aggregated device/app usage must not be treated as study duration without a matching study session.
+- Preserve the distinction between unavailable, not_started, backlog, done, pending, in_progress and completed.
+- Dates use the app's logical-day boundary where provided. Do not recalculate it from midnight unless the context says so.
+- Do not infer JEE weightage, official exam pattern or syllabus inclusion from chapter names alone.

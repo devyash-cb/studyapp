@@ -1,5 +1,6 @@
 package com.devyash.studyapp
 
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -7,6 +8,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
+import android.widget.ScrollView
+import android.widget.TextView
+import android.view.ViewGroup
+import android.graphics.Typeface
 import org.json.JSONObject
 import org.json.JSONArray
 import androidx.activity.ComponentActivity
@@ -50,6 +55,7 @@ class MainActivity : SingleWindowActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashReporter.setCurrentPage(this, currentPage)
         val appearance = getSharedPreferences("vigil_appearance", MODE_PRIVATE)
         darkTheme = appearance.getBoolean("espresso", false)
         if (!appearance.contains("theme")) {
@@ -57,9 +63,13 @@ class MainActivity : SingleWindowActivity() {
         }
         applySystemBars()
         handleLaunchIntent(intent)
-        VigilAiAutomation.scheduleAll(applicationContext)
-        VigilAiAutomation.processQueue(applicationContext)
-        Thread { AppIconCache.prewarm(applicationContext) }.start()
+        Thread(Runnable {
+            runCatching {
+                VigilAiAutomation.scheduleAll(applicationContext)
+                VigilAiAutomation.processQueue(applicationContext)
+            }
+        }, "Vigil-startup-maintenance").start()
+        Thread(Runnable { AppIconCache.prewarm(applicationContext) }, "Vigil-icon-prewarm").start()
         setContent {
             VigilAtelierTheme(darkTheme) {
                 VigilAtelierApp(
@@ -73,6 +83,45 @@ class MainActivity : SingleWindowActivity() {
                 )
             }
         }
+        window.decorView.post { showPendingCrashReport() }
+    }
+
+    private fun showPendingCrashReport() {
+        val report = CrashReporter.readReport(this) ?: return
+        val body = TextView(this).apply {
+            text = report
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(24, 12, 24, 20)
+        }
+        val copyButton = android.widget.Button(this).apply {
+            text = "COPY FULL REPORT"
+            setOnClickListener {
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Vigil crash report", report))
+                Toast.makeText(this@MainActivity, "Crash report copied", Toast.LENGTH_SHORT).show()
+            }
+        }
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(copyButton, android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            val scroll = ScrollView(this@MainActivity).apply {
+                addView(body, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            addView(scroll, android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+            setPadding(20, 8, 20, 0)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Vigil recovered a crash report")
+            .setMessage("The previous app session crashed. This report is saved locally and will remain available until app data is cleared.")
+            .setView(content)
+            .setPositiveButton("Close", null)
+            .show()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -92,6 +141,7 @@ class MainActivity : SingleWindowActivity() {
             pendingMarksTaskId = marksId
             intent.removeExtra("open_marks_task_id")
         }
+        CrashReporter.setCurrentPage(this, currentPage)
     }
 
     fun consumePendingMarksTaskId() {
@@ -100,6 +150,7 @@ class MainActivity : SingleWindowActivity() {
 
     fun openMarksForTask(taskId: String) {
         currentPage = "Planner"
+        CrashReporter.setCurrentPage(this, currentPage)
         pendingMarksTaskId = taskId
         refreshUi()
     }
@@ -107,8 +158,12 @@ class MainActivity : SingleWindowActivity() {
     override fun onResume() {
         super.onResume()
         UsageTracker.closeSiteSession(this)
-        VigilAiAutomation.scheduleAll(applicationContext)
-        VigilAiAutomation.processQueue(applicationContext)
+        Thread(Runnable {
+            runCatching {
+                VigilAiAutomation.scheduleAll(applicationContext)
+                VigilAiAutomation.processQueue(applicationContext)
+            }
+        }, "Vigil-resume-maintenance").start()
         StudyPlanningStore.rollover(this)
         StudyBacklogStore.reconcileWithCompletedTasks(this)
         SmartFocusNotifications.evaluate(this, force = true)
@@ -118,6 +173,7 @@ class MainActivity : SingleWindowActivity() {
 
     fun navigateTo(page: String) {
         currentPage = page
+        CrashReporter.setCurrentPage(this, page)
         refreshUi()
     }
 

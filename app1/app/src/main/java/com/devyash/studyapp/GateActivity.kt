@@ -40,7 +40,7 @@ class GateActivity : SingleWindowActivity() {
         UsageTracker.closeSiteSession(this)
         tier = intent.getIntExtra("tier", 1)
         cooldownMode = intent.getBooleanExtra("cooldown_mode", false)
-        layers = loadLayers().take(VigilSettingsStore.frictionLayers(this))
+        layers = loadLayers().take(if (tier == 2) 30 else 1)
         pauseSeconds = VigilSettingsStore.frictionPauseSeconds(this)
         applySystemBars()
         setContent {

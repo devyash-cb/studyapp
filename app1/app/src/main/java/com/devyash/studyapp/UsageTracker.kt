@@ -396,12 +396,43 @@ object UsageTracker {
     /** Historical app/site session rows for report ranges; nested website rows remain separate. */
     fun recentHistory(context: Context, since: Long, limit: Int = 1000): List<UsageActivity> {
         val labels = SitePolicy.customEntries(context).associate { it.first to it.second }
-        return db(context).recent(since, limit.coerceIn(1, 5000)).map { item ->
+        val rows = db(context).recent(since, limit.coerceIn(1, 5000)).map { item ->
             if (item.kind == "site") {
                 val displayName = labels[item.title].orEmpty()
-                if (displayName.isBlank()) item else item.copy(title = "${item.title} ($displayName)")
+                if (displayName.isBlank()) item else item.copy(title = item.title + " (" + displayName + ")")
             } else item
+        }.toMutableList()
+
+        // Include sessions still open at the automation boundary; otherwise the last
+        // foreground app/site would be absent from the end-of-day report.
+        val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        prefs.getString(APP_PKG, null)?.let { packageName ->
+            val started = prefs.getLong(APP_START, now)
+            if (now > started) {
+                val from = maxOf(started, since)
+                val wall = (now - from).coerceAtLeast(0L)
+                val elapsedStart = prefs.getLong(APP_START_ELAPSED, 0L)
+                val elapsed = if (started >= since && elapsedStart > 0L)
+                    (SystemClock.elapsedRealtime() - elapsedStart).coerceAtLeast(0L) else wall
+                val label = prefs.getString(APP_LABEL, packageName) ?: packageName
+                rows.add(UsageActivity("Opened " + label, minOf(wall, elapsed), from, "app"))
+            }
         }
+        prefs.getString(SITE_DOMAIN, null)?.let { domain ->
+            val started = prefs.getLong(SITE_START, now)
+            if (now > started) {
+                val from = maxOf(started, since)
+                val wall = (now - from).coerceAtLeast(0L)
+                val elapsedStart = prefs.getLong(SITE_START_ELAPSED, 0L)
+                val elapsed = if (started >= since && elapsedStart > 0L)
+                    (SystemClock.elapsedRealtime() - elapsedStart).coerceAtLeast(0L) else wall
+                val displayName = labels[domain].orEmpty()
+                val title = if (displayName.isBlank()) domain else domain + " (" + displayName + ")"
+                rows.add(UsageActivity(title, minOf(wall, elapsed), from, "site"))
+            }
+        }
+        return rows.sortedByDescending { it.startedAt }.take(limit.coerceIn(1, 5000))
     }
 
     fun recentToday(context: Context, limit: Int = 12): List<UsageActivity> {

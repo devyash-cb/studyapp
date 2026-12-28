@@ -92,6 +92,8 @@ object StudyPlanningStore {
         cachedChaptersRaw=raw
         parsed
     }
+    fun replaceChapters(c:Context,items:List<SyllabusChapter>) = writeChapters(c,items)
+
     fun saveChapter(c:Context,s:String,ch:String,w:Double?,classLevel:Int=0) {
         require(s.isNotBlank()&&ch.isNotBlank())
         require(w==null||w in 0.0..100.0)
@@ -218,7 +220,7 @@ object SmartFocusNotifications {
                     @Suppress("DEPRECATION") val builder=if(Build.VERSION.SDK_INT>=26)android.app.Notification.Builder(c,CHANNEL) else android.app.Notification.Builder(c)
                     manager.notify(
                         reqCode,
-                        builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                        builder.setSmallIcon(R.drawable.vigil_notification)
                             .setContentTitle("Vigil · Test result out")
                             .setContentText("Record marks & subject-wise data for ${testTask.title}")
                             .setContentIntent(pending)
@@ -239,7 +241,7 @@ object SmartFocusNotifications {
         val intent=Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pending=PendingIntent.getActivity(c,771,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         @Suppress("DEPRECATION") val builder=if(Build.VERSION.SDK_INT>=26)android.app.Notification.Builder(c,CHANNEL) else android.app.Notification.Builder(c)
-        manager.notify(771,builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Vigil · Study block").setContentText(task.title).setContentIntent(pending).setAutoCancel(true).build())
+        manager.notify(771,builder.setSmallIcon(R.drawable.vigil_notification).setContentTitle("Vigil · Study block").setContentText(task.title).setContentIntent(pending).setAutoCancel(true).build())
         state.edit().putString("last_task",key).apply()
     }
 }

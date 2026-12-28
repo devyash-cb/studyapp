@@ -37,7 +37,7 @@ class BootReceiver : BroadcastReceiver() {
             }
             manager.notify(
                 73,
-                builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                builder.setSmallIcon(R.drawable.vigil_notification)
                     .setContentTitle("Vigil emergency pause")
                     .setContentText("Blocking paused after three restarts in 30 minutes. Open Vigil to resume.")
                     .build()
