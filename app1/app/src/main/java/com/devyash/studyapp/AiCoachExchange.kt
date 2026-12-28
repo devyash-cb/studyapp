@@ -4,71 +4,106 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 object AiCoachExchange {
     data class ShareFile(val file: File, val uri: android.net.Uri, val mime: String, val title: String, val prompt: String)
 
-    fun create(context: Context, kind: String): ShareFile {
+    fun shiftDate(value: String, days: Int): String {
+        val parser = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
+        val parsed = parser.parse(value) ?: error("Invalid logical date: $value")
+        return parser.format(Calendar.getInstance().apply {
+            time = parsed
+            add(Calendar.DAY_OF_YEAR, days)
+        }.time)
+    }
+
+    fun create(context: Context, kind: String, planningDate: String? = null): ShareFile {
         require(kind in setOf("planner", "daily", "syllabus", "weekly", "monthly"))
-        val today = StudyPlanningStore.today(context)
-        val period = when (kind) { "daily" -> "daily"; "weekly" -> "weekly"; "monthly" -> "monthly"; else -> "weekly" }
-        val evidence = AiContextBuilder.buildAutomation(context, period, today)
-        val recentSevenDayEvidence = if (period == "weekly") evidence
-            else AiContextBuilder.buildAutomation(context, "weekly", today)
-        val syllabus = JSONObject(AiStructureContextBuilder.build(context))
-        val tasks = JSONObject(PlannerStore.exportJson(context))
-        val prompt = when (kind) {
-            "planner" -> "Use the attached Vigil data to propose a realistic planner update. Return JSON only using planner task JSON v1: {\"version\":1,\"tasks\":[...]}. Keep every proposed task status=pending. Respect protected time and availability. Do not invent progress."
-            "syllabus" -> "Review the attached current syllabus, topic progress and backlogs. Return only a valid vigil.syllabus-progress.v1 JSON object for progress-only changes, or a vigil.study-structure.v1 object inside <vigil_structure_update> for chapter/topic/backlog structure changes. Include only evidence-backed changes; never infer mastery."
-            "daily" -> "Generate a complete Daily Report for logical date $today. Return JSON only: {\"schema\":\"vigil.ai-report.v1\",\"period\":\"daily\",\"title\":\"Daily Report — $today\",\"body\":\"Markdown report\"}. Do not modify tasks or syllabus."
-            "weekly" -> "Generate a seven-logical-day Weekly Report ending $today. Return JSON only using schema vigil.ai-report.v1, period weekly, title and body fields. Compare with the previous seven days only where comparable data exists. Do not modify tasks or syllabus."
-            else -> "Generate a calendar-month Monthly Report for the month containing $today. Return JSON only using schema vigil.ai-report.v1, period monthly, title and body fields. Compare with the previous month only where comparable data exists. Do not modify tasks or syllabus."
+        val logicalToday = StudyPlanningStore.today(context)
+        val targetDate = if (kind == "planner") planningDate ?: logicalToday else logicalToday
+        val targetDayLabel = when (targetDate) {
+            logicalToday -> "today"
+            shiftDate(logicalToday, 1) -> "tomorrow"
+            else -> targetDate
+        }
+        val promptId = when (kind) {
+            "planner" -> "planner_tasks"
+            "daily" -> "daily_report"
+            "syllabus" -> "syllabus_backlog_updates"
+            "weekly" -> "weekly_report"
+            else -> "monthly_report"
+        }
+        val prompt = AiKnowledgeBase.coachPrompt(context, promptId)
+            .replace("{{PLAN_DATE}}", targetDate)
+            .replace("{{PLAN_DAY_LABEL}}", targetDayLabel)
+            .replace("{{LOGICAL_TODAY}}", logicalToday)
+
+        val evidencePeriod = when (kind) {
+            "planner", "syllabus" -> "next_day_plan"
+            "daily" -> "daily"
+            "weekly" -> "weekly"
+            else -> "monthly"
+        }
+        val evidenceKey = if (kind == "planner") targetDate else logicalToday
+        val evidence = AiContextBuilder.buildAutomation(context, evidencePeriod, evidenceKey)
+        val recentSevenDayEvidence = when (kind) {
+            "weekly", "planner" -> JSONObject.NULL
+            else -> AiContextBuilder.buildAutomation(context, "weekly", logicalToday)
         }
         val root = JSONObject()
             .put("schema", "vigil.ai-coach-share.v1")
             .put("requestType", kind)
             .put("generatedAt", System.currentTimeMillis())
-            .put("logicalToday", today)
-            .put("instructions", prompt)
-            .put("currentPlanner", tasks)
-            .put("currentSyllabusAndBacklogs", syllabus)
+            .put("logicalToday", logicalToday)
+            .put("selectedPlanningDate", if (kind == "planner") targetDate else JSONObject.NULL)
+            .put("selectedPlanningDay", if (kind == "planner") targetDayLabel else JSONObject.NULL)
+            .put("dayConcludeMinute", VigilSettingsStore.dayConcludeMinute(context))
+            .put("currentPlanner", JSONObject(PlannerStore.exportJson(context)))
+            .put("currentSyllabusAndBacklogs", JSONObject(AiStructureContextBuilder.build(context)))
             .put("recentSevenDayEvidence", recentSevenDayEvidence)
             .put("periodEvidence", evidence)
-            .put("usagePolicy", "Website/domain usage is nested browser detail; do not add it to app totals. App use is not proof of study.")
-        val isJson = kind == "planner" || kind == "syllabus"
+            .put("usagePolicy", "Website/domain usage is a breakdown of browser use, not additional time to add to app totals. App use is not proof of studying. Use only supplied records; distinguish missing data from zero.")
+
         val title = when (kind) {
-            "planner" -> "Planner task update"
-            "daily" -> "Daily report"
+            "planner" -> "Plan $targetDayLabel · $targetDate"
+            "daily" -> "Daily report · $logicalToday"
             "syllabus" -> "Syllabus and backlog update"
-            "weekly" -> "Weekly report"
-            else -> "Monthly report"
+            "weekly" -> "Weekly report · $logicalToday"
+            else -> "Monthly report · $logicalToday"
         }
-        val content = if (isJson) root.toString(2) else buildString {
-            appendLine("# Vigil AI Coach — $title")
+        val content = buildString {
+            appendLine("# VIGIL AI COACH — $title")
             appendLine()
-            appendLine(prompt)
+            appendLine("> This file contains the task-specific prompt followed by the local Vigil data. Follow the prompt and return the exact structured response requested.")
             appendLine()
-            appendLine("## Local evidence (JSON)")
+            appendLine("## AI prompt")
+            appendLine()
+            appendLine(prompt.trim())
+            appendLine()
+            appendLine("## Request metadata and Vigil data")
+            appendLine()
             appendLine("```json")
             appendLine(root.toString(2))
             appendLine("```")
         }
         val folder = File(context.cacheDir, "ai_coach_exports").apply { mkdirs() }
-        val extension = if (isJson) "json" else "md"
-        val file = File(folder, "vigil_${kind}_${today}.$extension")
+        val dateSuffix = if (kind == "planner") targetDate else logicalToday
+        val file = File(folder, "vigil_${kind}_${dateSuffix}.md")
         file.writeText(content, Charsets.UTF_8)
         val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-        return ShareFile(file, uri, if (isJson) "application/json" else "text/markdown", title, prompt)
+        return ShareFile(file, uri, "text/markdown", title, prompt)
     }
 
     fun shareIntent(context: Context, item: ShareFile): Intent = Intent(Intent.ACTION_SEND).apply {
         type = item.mime
         putExtra(Intent.EXTRA_STREAM, item.uri)
         putExtra(Intent.EXTRA_SUBJECT, "Vigil — ${item.title}")
-        putExtra(Intent.EXTRA_TEXT, item.prompt + "\n\nPlease use the attached Vigil data file and return the requested structured response.")
+        putExtra(Intent.EXTRA_TEXT, "Please read the attached Vigil AI Coach Markdown file. It contains the full task prompt and relevant local data. Follow its output schema and return the requested JSON response.")
         clipData = ClipData.newUri(context.contentResolver, item.file.name, item.uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
