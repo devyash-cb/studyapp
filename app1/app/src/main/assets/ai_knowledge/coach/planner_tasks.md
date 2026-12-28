@@ -36,7 +36,7 @@ Return:
 }
 ```
 
-Rules verified in `AiOutputValidator.parseTaskDraft`:
+Output constraints:
 - AI draft: 1–100 tasks.
 - `title`: required, 1–120 characters.
 - `subject`: optional, max 60; `chapter`: optional, max 100.
@@ -71,11 +71,5 @@ Never say a task was added before approval. A JSON export/import is a separate p
 
 ## 5. Recommended AI output
 
-For a planning request, return only the JSON v1 draft (no prose or Markdown fences) so Vigil can import it. Set every proposed task's plannedDate to {{PLAN_DATE}}. The requested day label is {{PLAN_DAY_LABEL}} and the current logical date is {{LOGICAL_TODAY}}. Keep all proposed tasks pending. Explain assumptions and any unavailable scheduling data. Do not include unrelated syllabus or report updates in the planner payload.
+Return only the JSON v1 object (no prose or Markdown fences) so Vigil can import it. Set every proposed task's plannedDate to {{PLAN_DATE}}. The requested day label is {{PLAN_DAY_LABEL}} and the current logical date is {{LOGICAL_TODAY}}. Keep every task pending. Put brief scheduling assumptions in task notes only when useful. Do not include unrelated syllabus or report updates.
 
-## 6. Source-of-truth code
-
-- `PlannerStore.all/save/add/update/remove/importJson`: local task persistence and normal JSON import.
-- `AiOutputValidator.parseTaskDraft`: stricter AI proposal validation.
-- `AiDraftApproval.save/approve/approveSelected/discard`: AI draft approval queue.
-- `StudyPlanningStore.today` and rollover logic: logical-day boundaries.
