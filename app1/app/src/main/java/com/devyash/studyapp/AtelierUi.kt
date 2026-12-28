@@ -6821,6 +6821,7 @@ private fun AiCoachScreen(activity: MainActivity) {
     val revision = LocalAtelierRevision.current
     var jsonInput by remember { mutableStateOf("") }
     var selectedName by remember { mutableStateOf("") }
+    var planDayOffset by remember { mutableStateOf(1) }
     var status by remember { mutableStateOf("") }
     val pendingTasks = remember(revision) { AiDraftApproval.pending(activity) }
     val pendingStructure = remember(revision) { AiStudyStructureDraftStore.pendingSummary(activity) }
@@ -6831,9 +6832,9 @@ private fun AiCoachScreen(activity: MainActivity) {
         }.onSuccess { jsonInput = it; selectedName = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected JSON"; status = "Loaded $selectedName" }
          .onFailure { status = it.message ?: "Could not read file." }
     }
-    fun sendToAi(kind: String) {
+    fun sendToAi(kind: String, planningDate: String? = null) {
         runCatching {
-            val file = AiCoachExchange.create(activity, kind)
+            val file = AiCoachExchange.create(activity, kind, planningDate)
             activity.startActivity(Intent.createChooser(AiCoachExchange.shareIntent(activity, file), "Send ${file.title} to an AI app"))
             status = "Prepared ${file.file.name}. Choose an AI app from the share sheet."
         }.onFailure { status = it.message ?: "Could not prepare share file." }
@@ -6841,7 +6842,19 @@ private fun AiCoachScreen(activity: MainActivity) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         SectionTitle("AI COACH WORKSPACE", "Export local context to an AI app, then import its structured response.")
         AText("Exports include current planner tasks, syllabus and backlog, recent focus sessions, period usage and relevant instructions. API keys are excluded.", size = 10, color = c.muted)
-        AtelierCard { AText("PLANNER TASKS", size = 10, color = c.accent, weight = FontWeight.Bold, family = Technical); AText("Create or revise tasks using current planner, recent activity, syllabus, backlog and availability.", size = 11, color = c.ink2); AtelierButton("Send to AI", accent = true, onClick = { sendToAi("planner") }) }
+        val logicalToday = StudyPlanningStore.today(activity)
+        val selectedPlanDate = AiCoachExchange.shiftDate(logicalToday, planDayOffset)
+        val selectedPlanLabel = if (planDayOffset == 0) "Today" else "Tomorrow"
+        AtelierCard {
+            AText("PLAN MY DAY", size = 10, color = c.accent, weight = FontWeight.Bold, family = Technical)
+            AText("Choose which logical day the external AI should plan. The selected date and Today/Tomorrow label are included in the prompt.", size = 11, color = c.ink2)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AtelierButton("Today · $logicalToday", modifier = Modifier.weight(1f), compact = true, accent = planDayOffset == 0, onClick = { planDayOffset = 0 })
+                AtelierButton("Tomorrow · ${AiCoachExchange.shiftDate(logicalToday, 1)}", modifier = Modifier.weight(1f), compact = true, accent = planDayOffset == 1, onClick = { planDayOffset = 1 })
+            }
+            AText("Selected: $selectedPlanLabel · $selectedPlanDate", size = 10, color = c.sage, weight = FontWeight.SemiBold)
+            AtelierButton("Export plan prompt", accent = true, onClick = { sendToAi("planner", selectedPlanDate) })
+        }
         AtelierCard { AText("DAILY REPORT", size = 10, color = c.accent, weight = FontWeight.Bold, family = Technical); AText("Review the logical day: tasks, focus sessions, breaks, app/site usage and progress.", size = 11, color = c.ink2); AtelierButton("Send to AI", accent = true, onClick = { sendToAi("daily") }) }
         AtelierCard { AText("SYLLABUS & BACKLOG", size = 10, color = c.accent, weight = FontWeight.Bold, family = Technical); AText("Review chapters, topic progress and explicit backlog categories; propose evidence-backed changes.", size = 11, color = c.ink2); AtelierButton("Send to AI", accent = true, onClick = { sendToAi("syllabus") }) }
         AtelierCard { AText("WEEKLY REPORT", size = 10, color = c.accent, weight = FontWeight.Bold, family = Technical); AText("Analyse seven logical days and recommend realistic next-week priorities.", size = 11, color = c.ink2); AtelierButton("Send to AI", accent = true, onClick = { sendToAi("weekly") }) }
