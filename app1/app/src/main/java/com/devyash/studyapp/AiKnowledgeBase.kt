@@ -23,7 +23,7 @@ object AiKnowledgeBase {
         "study_structure_change_schema" to "study_structure_change_schema.md",
         "report_metrics_reference" to "report_metrics_reference.md"
     )
-    private val coachFiles = mapOf(
+    private val coachPromptFiles = mapOf(
         "planner_tasks" to "planner_tasks.md",
         "daily_report" to "daily_report.md",
         "syllabus_backlog_updates" to "syllabus_backlog_updates.md",
@@ -67,7 +67,7 @@ object AiKnowledgeBase {
 
     /** Returns the complete task prompt intended for manual frontier-model requests. */
     fun coachPrompt(context: Context, id: String): String {
-        val filename = coachFiles[id] ?: error("Unknown AI Coach prompt: $id")
+        val filename = coachPromptFiles[id] ?: error("Unknown AI Coach prompt: $id")
         return readAsset(context, "ai_knowledge/coach/$filename")
     }
 
@@ -97,10 +97,8 @@ object AiKnowledgeBase {
             val freshIds = requested.filterNot { it in loadedIds }
             val docs = freshIds.mapNotNull { id ->
                 val tierTwoName = tierTwoFiles[id]
-                val coachName = coachFiles[id]
                 val assetPath = when {
                     tierTwoName != null -> "ai_knowledge/tier2/$tierTwoName"
-                    coachName != null -> "ai_knowledge/coach/$coachName"
                     else -> return@mapNotNull null
                 }
                 runCatching { id to readAsset(context, assetPath) }.getOrNull()
