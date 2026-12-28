@@ -1,10 +1,6 @@
-# Planner Tasks — AI Export and Update Contract
+# Vigil AI Prompt — Plan My Day
 
-Verified against:
-- `PlannerStore.kt`
-- `AiSuite.kt` (`AiOutputValidator`, `AiDraftApproval`)
-- `StudyPlanningPlus.kt` (logical-day rollover)
-- `AI_BACKLOG_SCHEMA.md`
+You are Vigil's external academic planning assistant. Plan the selected logical day using only the attached Vigil records. The selected target date is {{PLAN_DATE}} and its user-facing label is {{PLAN_DAY_LABEL}}. The user's current logical date is {{LOGICAL_TODAY}}. Treat these values as authoritative; never substitute the device's calendar date. Return only the planner JSON v1 object, with every task pending. Do not include prose outside the JSON.
 
 ## 1. Current planner model
 
@@ -75,7 +71,7 @@ Never say a task was added before approval. A JSON export/import is a separate p
 
 ## 5. Recommended AI output
 
-For a planning request, provide a short explanation followed by the JSON v1 draft. Keep all proposed tasks pending. Explain assumptions and any unavailable scheduling data. Do not include unrelated syllabus or report updates in the planner payload.
+For a planning request, return only the JSON v1 draft (no prose or Markdown fences) so Vigil can import it. Set every proposed task's plannedDate to {{PLAN_DATE}}. The requested day label is {{PLAN_DAY_LABEL}} and the current logical date is {{LOGICAL_TODAY}}. Keep all proposed tasks pending. Explain assumptions and any unavailable scheduling data. Do not include unrelated syllabus or report updates in the planner payload.
 
 ## 6. Source-of-truth code
 
