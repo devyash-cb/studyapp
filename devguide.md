@@ -2291,3 +2291,7 @@ Android's share sheet can send the file and instructions to ChatGPT, Gemini, Cla
 
 ### Verification status
 Source changes are committed to `ai/updts`. No successful Android build has yet been verified for track 115. A CI build and device test are still required, especially FileProvider sharing, attachment handling in target AI apps, JSON import validation, and approval flows.
+
+
+### Build 115 correction
+The first CI attempt for the rebuilt Coach screen exposed that the shared Markdown renderer helpers were located in the removed screen block. Their original implementations were restored as shared top-level helpers in `AtelierUi.kt`; the old page itself remains archived in `app1/legacy/AiCoachScreen.kt.disabled`. Track 116 triggers a fresh compilation. Its result must be checked before calling the feature build-verified.
