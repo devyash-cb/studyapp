@@ -55,9 +55,3 @@ Vigil saves this as a local AI report. A report does not update the planner, syl
 - Do not mark tasks complete or modify syllabus/backlog from a report.
 - Keep recommendations specific, evidence-based and feasible.
 
-## 6. Source-of-truth code
-
-- `AiContextBuilder.buildAutomation`: calendar-month period and local evidence.
-- `VigilAiAutomation.buildScheduledPrompt`: report instructions, notebook, previous report and data.
-- `VigilReportAnalytics.build`: local visual-report aggregates (different schema; do not confuse it with the period automation JSON).
-- `AiReportHistory.save/recent`: local AI report history.
