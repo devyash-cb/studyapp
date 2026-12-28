@@ -132,9 +132,19 @@ $addition"""
         val old=history(c,null,199).filterNot{it.optString("id")==o.optString("id")}.reversed();val a=JSONArray()
         (old+o).takeLast(200).forEach{a.put(it)};write(c,HISTORY,a)
     }
-    fun scheduleAll(c:Context){
+    /** Manual external-file Coach mode: cancel legacy alarms and clear queued API work. */
+    @Synchronized fun scheduleAll(c:Context){
         val am=c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        schedule(c,am,"daily",nextDaily(c));schedule(c,am,"weekly",nextWeekly(c));schedule(c,am,"monthly",nextMonthly(c))
+        listOf("daily","weekly","monthly").forEach { kind ->
+            val intent=Intent(c,VigilAutomationReceiver::class.java).setAction("com.devyash.vigil.AI_"+kind.uppercase())
+            val pending=PendingIntent.getBroadcast(c,kind.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            am.cancel(pending);pending.cancel()
+        }
+        val queueIntent=Intent(c,VigilAutomationReceiver::class.java).setAction(QUEUE_ACTION)
+        val queuePending=PendingIntent.getBroadcast(c,7001,queueIntent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        am.cancel(queuePending);queuePending.cancel()
+        write(c,QUEUE,JSONArray())
+        prefs(c).edit().remove("queue_next_allowed_at").putBoolean("external_file_coach_mode",true).apply()
     }
     private fun schedule(c:Context,am:AlarmManager,kind:String,at:Long){
         val i=Intent(c,VigilAutomationReceiver::class.java).setAction("com.devyash.vigil.AI_"+kind.uppercase())
@@ -166,21 +176,8 @@ $addition"""
         val calendar=Calendar.getInstance().apply{time=parsed;add(Calendar.DAY_OF_YEAR,days)}
         return parser.format(calendar.time)
     }
-    fun trigger(c:Context,kind:String){
-        // At the conclude alarm StudyPlanningStore.today() has already advanced to
-        // the next logical date. Reports describe the day that just ended.
-        val nextLogicalDay=StudyPlanningStore.today(c)
-        val concludedDay=shiftLogicalDate(nextLogicalDay,-1)
-        when(kind){
-            "daily" -> {
-                enqueue(c,"daily",concludedDay)
-                enqueue(c,"next_day_plan",nextLogicalDay)
-            }
-            "weekly" -> enqueue(c,"weekly",concludedDay)
-            "monthly" -> enqueue(c,"monthly",concludedDay)
-        }
-        scheduleAll(c);processQueue(c)
-    }
+    /** Scheduled model calls are disabled; manual Coach exports are user initiated. */
+    fun trigger(c:Context,kind:String) { scheduleAll(c) }
     private fun online(c:Context):Boolean{val cm=c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager;val n=cm.activeNetwork?:return false;val cap=cm.getNetworkCapabilities(n)?:return false;return cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}
     const val QUEUE_ACTION="com.devyash.vigil.AI_QUEUE_STEP"
     private const val SPACING_MS=10L*60L*1000L
@@ -200,7 +197,12 @@ $addition"""
         updateJob(c,id){o->o.put("status",status).put("error",error).put("nextRunAt",nextRunAt)}
     }
     @Volatile private var queueWorkerRunning=false
-    fun processQueue(c:Context){
+    fun processQueue(c:Context) {
+        // Intentionally disabled: no background queue may send study data to an AI provider.
+        scheduleAll(c)
+        return
+    }
+    private fun legacyProcessQueueDisabled(c:Context){
         if(!online(c)){scheduleQueueStep(c,System.currentTimeMillis()+SPACING_MS);return}
         val now=System.currentTimeMillis()
         val gate=prefs(c).getLong("queue_next_allowed_at",0L)
@@ -302,5 +304,5 @@ $addition"""
         nm.notify((System.currentTimeMillis()%Int.MAX_VALUE).toInt(),b.setSmallIcon(R.drawable.vigil_notification).setContentTitle(title).setContentText(msg).build())
     }
 }
-class VigilAutomationReceiver:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){if(i.action==VigilAiAutomation.QUEUE_ACTION){VigilAiAutomation.processQueue(c);return};val kind=i.action?.substringAfterLast('_')?.lowercase()?:return;if(kind=="boot_completed"){VigilAiAutomation.scheduleAll(c);VigilAiAutomation.processQueue(c)}else VigilAiAutomation.trigger(c,kind)}}
-class VigilNetworkReceiver:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){VigilAiAutomation.processQueue(c)}}
+class VigilAutomationReceiver:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){VigilAiAutomation.scheduleAll(c)}}
+class VigilNetworkReceiver:BroadcastReceiver(){override fun onReceive(c:Context,i:Intent){VigilAiAutomation.scheduleAll(c)}}
