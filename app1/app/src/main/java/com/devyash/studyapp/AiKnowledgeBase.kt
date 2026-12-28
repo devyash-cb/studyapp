@@ -23,6 +23,13 @@ object AiKnowledgeBase {
         "study_structure_change_schema" to "study_structure_change_schema.md",
         "report_metrics_reference" to "report_metrics_reference.md"
     )
+    private val coachFiles = mapOf(
+        "planner_tasks" to "planner_tasks.md",
+        "daily_report" to "daily_report.md",
+        "syllabus_backlog_updates" to "syllabus_backlog_updates.md",
+        "weekly_report" to "weekly_report.md",
+        "monthly_report" to "monthly_report.md"
+    )
     private val automationFiles = mapOf(
         "daily" to "daily_report.md",
         "next_day_plan" to "next_day_plan.md",
@@ -83,8 +90,14 @@ object AiKnowledgeBase {
             val previous = requestPattern.replace(response, "").trim()
             val freshIds = requested.filterNot { it in loadedIds }
             val docs = freshIds.mapNotNull { id ->
-                val filename = tierTwoFiles[id] ?: return@mapNotNull null
-                runCatching { id to readAsset(context, "ai_knowledge/tier2/$filename") }.getOrNull()
+                val tierTwoName = tierTwoFiles[id]
+                val coachName = coachFiles[id]
+                val assetPath = when {
+                    tierTwoName != null -> "ai_knowledge/tier2/$tierTwoName"
+                    coachName != null -> "ai_knowledge/coach/$coachName"
+                    else -> return@mapNotNull null
+                }
+                runCatching { id to readAsset(context, assetPath) }.getOrNull()
             }
 
             val unavailable = freshIds.filterNot { id -> docs.any { it.first == id } }
