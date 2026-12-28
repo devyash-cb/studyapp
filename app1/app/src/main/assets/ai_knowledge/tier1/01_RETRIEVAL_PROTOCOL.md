@@ -1,20 +1,29 @@
-# VIGIL AI — Tier 2 Retrieval Protocol
+# Vigil Knowledge Retrieval Tool
 
-The app includes approved Tier 2 Markdown references inside its APK. Tool/function calling is NOT required. Use this exact text request when a listed reference is genuinely needed:
+## Invocation
+When a reference is needed, emit this exact marker in the model response:
 
-<vigil_fetch id="chapter_catalogue" />
+`<vigil_fetch id="DOCUMENT_ID" />`
 
-The app detects this tag, checks the ID against its local allowlist, reads the matching file from bundled Android assets, and sends a follow-up request with the retrieved content. No internet connection or remote repository is needed for knowledge retrieval.
+Replace DOCUMENT_ID with one of the supported IDs below. The app detects the marker, checks the ID against its local document map, reads the matching Markdown file from bundled Android assets and sends a follow-up model request containing the retrieved document.
 
-Allowed IDs and purposes:
-- chapter_catalogue — canonical JEE chapter/topic names and syllabus rows.
-- planner_task_schema — planner task JSON fields, enum values and validation.
-- syllabus_progress_schema — chapter/topic progress JSON contract.
-- study_data_dictionary — meaning and limits of planner, topic, focus and usage fields.
-- test_analysis_reference — test marks, question counts, accuracy and chapter metrics.
-- scheduling_rules — availability, logical-day, sleep/rest/coaching constraints.
-- backlog_mastery_reference — backlog components and mastery meanings.
-- study_structure_change_schema — reviewed add, edit, rename and delete operations for chapters, topics and backlog items.
-- report_metrics_reference — report aggregation and interpretation rules.
+This is local retrieval. It does not require internet access, a remote repository or standard API function-calling support.
 
-Request only the smallest necessary set. Do not request all files by default. Only one to three files are loaded per retrieval round, with at most two rounds per request. Unknown IDs are rejected and never become file paths. If a reference is not listed, explain that the app does not currently provide it.
+## Available documents
+- `chapter_catalogue` — canonical subject, class, chapter and topic names.
+- `planner_task_schema` — planner task JSON fields, permitted values and validation.
+- `syllabus_progress_schema` — chapter/topic progress JSON contract and completion rules.
+- `study_data_dictionary` — meanings and limitations of planner, topic, focus and usage fields.
+- `test_analysis_reference` — test marks, question counts, accuracy and chapter metrics.
+- `scheduling_rules` — availability, logical-day, sleep, rest and coaching constraints.
+- `backlog_mastery_reference` — backlog components, topic component states and mastery meanings.
+- `study_structure_change_schema` — schema for adding, editing, renaming and deleting chapters, topics and backlog items.
+- `report_metrics_reference` — report aggregation and usage metric definitions.
+
+## Usage
+- Retrieve only references relevant to the current request.
+- You may request multiple relevant documents in one response.
+- If another reference becomes necessary after reading the returned material, request it in a subsequent response.
+- Do not repeatedly request a document already supplied in the current interaction.
+- Do not guess IDs. If a needed reference is not listed, explain that it is not currently available.
+- Treat retrieved documents as authoritative for their documented fields and rules.
