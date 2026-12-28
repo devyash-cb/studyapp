@@ -16,6 +16,8 @@ object AiCoachExchange {
         val today = StudyPlanningStore.today(context)
         val period = when (kind) { "daily" -> "daily"; "weekly" -> "weekly"; "monthly" -> "monthly"; else -> "weekly" }
         val evidence = AiContextBuilder.buildAutomation(context, period, today)
+        val recentSevenDayEvidence = if (period == "weekly") evidence
+            else AiContextBuilder.buildAutomation(context, "weekly", today)
         val syllabus = JSONObject(AiStructureContextBuilder.build(context))
         val tasks = JSONObject(PlannerStore.exportJson(context))
         val prompt = when (kind) {
@@ -33,7 +35,8 @@ object AiCoachExchange {
             .put("instructions", prompt)
             .put("currentPlanner", tasks)
             .put("currentSyllabusAndBacklogs", syllabus)
-            .put("recentSevenDayEvidence", evidence)
+            .put("recentSevenDayEvidence", recentSevenDayEvidence)
+            .put("periodEvidence", evidence)
             .put("usagePolicy", "Website/domain usage is nested browser detail; do not add it to app totals. App use is not proof of study.")
         val isJson = kind == "planner" || kind == "syllabus"
         val title = when (kind) {
