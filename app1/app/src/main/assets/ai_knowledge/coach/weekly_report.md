@@ -53,9 +53,3 @@ The app stores the report locally in AI report history. Recommendations do not b
 - Do not infer mastery from coverage, time or test scores.
 - Do not modify planner, syllabus or backlog records in a report.
 
-## 6. Source-of-truth code
-
-- `AiContextBuilder.buildAutomation`: period filtering and JSON data.
-- `ReportAnalyticsEngine.coachSummary`: deterministic timer/planner metrics.
-- `StudyIntelligenceEngine.weeklyReport/chapterMetrics`: deterministic planner/test aggregates.
-- `AiReportHistory.save/recent`: local report history.
