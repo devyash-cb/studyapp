@@ -166,3 +166,27 @@ The app is local-first. A provider receives data only after a user explicitly re
 - The Edit Chapter dialog includes class selection in addition to subject, chapter name, weightage and topic maintenance.
 - The custom Choose Date modal uses a dark elevated surface, previous/next month navigation, a combined month/year selector, an eight-year selection grid, a twelve-month grid, circular day cells, disabled out-of-range dates and a Cancel action. It remains a native Compose dialog and preserves each caller's date bounds.
 - PR #11 is now the single active work PR targeting `main`; PR #10 was closed without merging. Future implementation changes for this batch continue on the PR #11 branch.
+
+
+## AI Coach workspace rebuild — build 115
+
+The AI Coach workspace now presents five manual export cards:
+- Planner task proposals
+- Daily report
+- Syllabus and backlog updates
+- Weekly report
+- Monthly report
+
+Each card generates a local `.json` or `.md` file and opens Android's share sheet with the file and task instructions. The receiving AI app controls whether it opens a new chat or attaches/displays the file; Vigil cannot force another app to create a chat or paste content.
+
+Every export includes current planner data, current syllabus/topic/backlog data, recent seven-day focus/session and task evidence, period-specific evidence, app usage and website/domain usage. Website totals are nested browser detail and must not be added to browser app totals. API keys are excluded.
+
+The import panel accepts pasted JSON or a selected JSON file:
+- Planner v1 tasks are validated and staged in the task approval queue.
+- Syllabus progress and study-structure/backlog updates are validated and staged for explicit approval.
+- `vigil.ai-report.v1` reports are saved to local AI report history.
+- A combined `vigil.ai-coach-import.v1` object can contain tasks, syllabus progress, study structure and reports.
+
+Five verified reference documents are bundled under `app/src/main/assets/ai_knowledge/coach/` and exposed through the local knowledge allowlist: `planner_tasks.md`, `daily_report.md`, `syllabus_backlog_updates.md`, `weekly_report.md`, and `monthly_report.md`.
+
+The previous AI Coach composable source is preserved at `app1/legacy/AiCoachScreen.kt.disabled`; it is not compiled. The rebuilt page is currently implemented in `AtelierUi.kt`. Share files are created in the app cache and exposed through a non-exported AndroidX FileProvider.
