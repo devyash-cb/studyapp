@@ -34,6 +34,7 @@ object AiCoachExchange {
     }
 
     fun create(context: Context, kind: String, planningDate: String? = null): ShareFile {
+        require(VigilUserSession.isTracked(context)) { "Select Yash at screen unlock before sharing tracked study data with AI." }
         require(kind in setOf("planner", "daily", "syllabus", "weekly", "monthly"))
         val logicalToday = StudyPlanningStore.today(context)
         val targetDate = if (kind == "planner") planningDate ?: logicalToday else logicalToday
