@@ -2327,3 +2327,31 @@ The first CI attempt for the rebuilt Coach screen exposed that the shared Markdo
 - Older complete-profile backups without `usageHistory` remain accepted; existing usage history is left untouched.
 - Provider API keys remain excluded because they are encrypted with the original device's Android Keystore key. Re-enter them on the new device.
 - Usage-history import is transactional and validates row counts, timestamps and durations before commit.
+
+
+## 25. Assistive Ball, screen-region handoff and blocker/browser refinements (2027-01-02)
+
+### Assistive Ball architecture
+- `AssistiveBallController.kt` is owned by `SiteGuardService`, not MainActivity. It can therefore remain visible when the Vigil Activity is not in Recents, as long as Android keeps the Accessibility service enabled and the app is not force-stopped/restricted.
+- The user grants Android's Display over other apps permission during first-run setup. The controller uses a single `TYPE_APPLICATION_OVERLAY` window and stores position, size and border width in `vigil_assistive_ball`.
+- Ball size is adjustable from 42–84 dp; border width is adjustable from 1–8 dp. Drag position is clamped to the screen. A short, bounded fling animation (maximum 42 frames) applies friction and a damped edge bounce; it does not run continuously.
+- The compact timer display updates through the existing one-second accessibility-service audit. It shows HH:MM:SS while a timer is active. Border state is green for study, orange for break, red for unexpected break, grey for paused and indigo for screen selection.
+- Tap menu exposes timer pause/resume, planned break, unexpected break, end unexpected break, finish, start timer, open Vigil, open PW website and open the study browser.
+- Android window layering is system-controlled. Application overlays cannot be guaranteed above every system/security/accessibility overlay. If a platform overlay is above Vigil's ball, Vigil cannot override that Android policy.
+
+### Screen-region capture and Google Search handoff
+- Holding the ball for three seconds calls `AccessibilityService.takeScreenshot` (Android 11+). A full-screen selection overlay lets the user drag a rectangle; the cropped bitmap is passed to a prompt chooser.
+- Prompt choices are Explain it, Solve it and Answer only. The selected crop is saved temporarily under `cache/assistive_captures`, shared with Google Search using an image share intent, and deleted after 30 minutes on a best-effort basis.
+- This is a handoff, not an automated AI Mode submission. Google Search may open its image/Lens flow or another supported share destination; Android and Google's app do not expose a stable public contract for forcing AI Mode, pasting the prompt into it and pressing Send.
+- The crop is local to the device until the user chooses the external destination. It is not sent by Vigil to Vigil's own servers.
+
+### Blocker and YouTube
+- The blocker is rendered as a full-screen ComposeView using the Accessibility overlay window type; it does not intentionally launch Vigil's MainActivity. If Android rejects the floating blocker window, Vigil returns to Home and reports the failure rather than opening the main Activity as a fallback.
+- The restricted YouTube browser runs its education-filter JavaScript after page load and uses a MutationObserver to keep filtering dynamically loaded cards and Shorts surfaces.
+- Native YouTube accessibility text checks deny Shorts, configured blocked channels and unmatched non-educational windows. Native-app page structure is not a stable filtering API; the controlled study browser remains the more reliable filtering surface.
+
+### Known limitations in this implementation
+- Custom PNG/JPEG icon upload and crop UI are not yet included.
+- The ball uses an application-overlay window and therefore cannot be guaranteed above Android system/security overlays or Vigil's higher-priority accessibility overlays.
+- Google Search AI Mode cannot be forced to submit automatically; the implementation provides the selected image and prompt through Android's share handoff.
+- Physical-device validation is required for vendor-specific overlay behaviour, screenshot capture, accessibility lifecycle and YouTube page changes.
