@@ -2295,3 +2295,35 @@ Source changes are committed to `ai/updts`. No successful Android build has yet 
 
 ### Build 115 correction
 The first CI attempt for the rebuilt Coach screen exposed that the shared Markdown renderer helpers were located in the removed screen block. Their original implementations were restored as shared top-level helpers in `AtelierUi.kt`; the old page itself remains archived in `app1/legacy/AiCoachScreen.kt.disabled`. Track 116 triggers a fresh compilation. Its result must be checked before calling the feature build-verified.
+
+
+## 24. First-run permissions, unlock identity and device backup (2027-01-02)
+
+### First-run setup
+- A fresh install opens the **Welcome to Vigil** setup page before the Dashboard.
+- Accessibility opens Android Accessibility Settings. It is required for SiteGuardService app/browser observation, app blocking and accessibility overlays.
+- Notification permission is requested on Android 13+.
+- Vigil's current blocker and timer overlays use `TYPE_ACCESSIBILITY_OVERLAY`; a separate Display over other apps permission is not required.
+- Usage access is not required because usage sessions are observed by the enabled accessibility service.
+- Device Administrator is deliberately not requested. Vigil does not need device-admin powers, and Android's normal force-stop/uninstall controls remain available.
+- The user may continue without granting permissions; blocking and unlock identity selection will remain unavailable until Accessibility is enabled.
+
+### Screen-unlock identity
+- SiteGuardService registers for screen-off, screen-on and `ACTION_USER_PRESENT`. It also checks accessibility events as a fallback to show the selector after unlock.
+- The full-screen accessibility overlay asks **Yash**, **Lakshya** or **GUEST** on every unlock.
+- Screen-off closes any active usage sessions and clears the active profile. A service restart also clears stale active identity before asking again.
+- Only the Yash profile records app and website usage and timer app/domain observations. Selecting Lakshya or GUEST stops usage capture and pauses an active focus timer.
+- AI prompt generation, AI Coach exports, test-PDF AI analysis and full personal backup export/restore require the Yash profile.
+- The first Yash selection records `yash_tracking_started_at`. Usage reports and AI evidence exclude usage rows before that timestamp because earlier rows cannot reliably be attributed to Yash. The timestamp is carried in the usage-history backup.
+
+### Service resilience and limits
+- The Accessibility service is managed by Android independently of MainActivity. Closing the app's visible Activity does not itself disable the accessibility service.
+- BootReceiver handles device boot and app replacement; on service reconnection, the identity session is reset and the unlock chooser is restored when the device is unlocked.
+- Android can still force-stop, disable, restrict or uninstall an app. Vigil must not attempt to prevent system controls or claim guaranteed always-on operation. If Accessibility is disabled, the user must re-enable it in Android Settings.
+
+### Full device backup
+- Settings → Backup → **Export complete profile JSON** writes the supported complete-profile backup plus `usageHistory` from `vigil_usage.db` (app sessions and website sessions).
+- **Import complete profile JSON** restores the supported profile/settings/study/session/AI inbox data and replaces the usage-history tables from the backup.
+- Older complete-profile backups without `usageHistory` remain accepted; existing usage history is left untouched.
+- Provider API keys remain excluded because they are encrypted with the original device's Android Keystore key. Re-enter them on the new device.
+- Usage-history import is transactional and validates row counts, timestamps and durations before commit.
