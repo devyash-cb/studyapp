@@ -694,7 +694,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             )
             assistiveBall?.show()
         }
-        assistiveBall?.refresh(state.active, if (state.active) state.phase else "idle")
+        assistiveBall?.refresh(state.active, if (state.active) state.phase else "idle", kotlin.math.abs(FocusTimerStore.displaySeconds(state)))
         if (!state.active) {
             removeTimerFloatingOverlay()
             return
