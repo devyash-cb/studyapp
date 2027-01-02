@@ -3,6 +3,13 @@ package com.devyash.studyapp
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -159,6 +166,22 @@ internal class AssistiveBallController(
             cornerRadius = if (running) dp(18).toFloat() else dp(size()).toFloat()
             setStroke(dp(border()), if (phase == "select") Color.WHITE else color)
         }
+        applyCustomIcon(view)
+    }
+
+    private fun applyCustomIcon(view: TextView) {
+        val raw = prefs.getString("custom_icon_uri", null)
+        if (raw.isNullOrBlank()) {
+            view.setCompoundDrawables(null, null, null, null)
+            if (!FocusTimerStore.snapshot(context).active) view.text = "V"
+            return
+        }
+        val drawable = runCatching {
+            val bitmap = context.contentResolver.openInputStream(Uri.parse(raw))?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            if (bitmap == null) null else CircleCropIcon(bitmap, dp((size() * 0.66f).toInt()).coerceAtLeast(dp(24)))
+        }.getOrNull()
+        if (drawable != null) { view.text = ""; view.setCompoundDrawables(null, drawable, null, null) }
+        else { prefs.edit().remove("custom_icon_uri").apply(); view.text = "V" }
     }
 
     private fun fling(view: View, p: WindowManager.LayoutParams, initialX: Float, initialY: Float) {
@@ -223,6 +246,8 @@ internal class AssistiveBallController(
         item("Open PW") { onTimerAction("open_pw") }
         if (!state.active) item("Open study browser") { onOpenStudyBrowser() }
         item("Ball size & border") { showAppearanceMenu() }
+        item("Choose custom PNG/JPEG icon") { runCatching { context.startActivity(Intent(context, AssistiveIconPickerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Toast.makeText(context, "Could not open image picker.", Toast.LENGTH_SHORT).show() } }
+        if (prefs.getString("custom_icon_uri", null) != null) item("Use default Vigil icon") { prefs.edit().remove("custom_icon_uri").apply(); refresh(state.active, state.phase) }
         val screen = context.resources.displayMetrics
         val p = WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -288,4 +313,16 @@ internal class AssistiveBallController(
         ball?.let { runCatching { wm.removeView(it) } }
         ball=null;params=null
     }
+}
+
+
+private class CircleCropIcon(bitmap: Bitmap, private val dimension: Int) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+    private val rect = RectF()
+    override fun draw(canvas: Canvas) { rect.set(bounds); val side = minOf(rect.width(), rect.height()); canvas.drawCircle(rect.centerX(), rect.centerY(), side / 2f, paint) }
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
+    @Deprecated("Deprecated by Android") override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    override fun getIntrinsicWidth(): Int = dimension
+    override fun getIntrinsicHeight(): Int = dimension
 }
