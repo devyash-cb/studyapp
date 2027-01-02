@@ -120,6 +120,8 @@ class BrowserActivity : SingleWindowActivity() {
             }
             const title = document.querySelector("h1.ytd-watch-metadata")?.innerText || "";
             const player = document.querySelector("#player");
+            if (player) { player.style.visibility = ""; player.style.pointerEvents = ""; }
+            document.getElementById("vigil-study-block")?.remove();
             if (path.startsWith("/watch") && title && (deny.test(title) || !allow.test(title))) {
               if (player) { player.style.visibility = "hidden"; player.style.pointerEvents = "none"; }
               let notice = document.getElementById("vigil-study-block");
