@@ -40,7 +40,14 @@ class AssistiveIconPickerActivity : Activity() {
         if (requestCode != 7301 || resultCode != RESULT_OK || data?.data == null) { finish(); return }
         chosen = data.data
         runCatching { contentResolver.takePersistableUriPermission(chosen!!, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        bitmap = runCatching { contentResolver.openInputStream(chosen!!)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
+        bitmap = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(chosen!!)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1200) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            contentResolver.openInputStream(chosen!!)?.use { BitmapFactory.decodeStream(it, null, options) }
+        }.getOrNull()
         if (bitmap == null) { Toast.makeText(this, "Could not read that image.", Toast.LENGTH_SHORT).show(); finish(); return }
         showCropEditor()
     }
