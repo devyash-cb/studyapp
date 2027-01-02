@@ -1,0 +1,236 @@
+package com.devyash.studyapp
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.provider.Settings
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import android.os.Handler
+import android.os.Looper
+import kotlin.math.abs
+
+/**
+ * Lightweight floating control owned by the enabled accessibility service.
+ * It uses one window and updates only when the service asks it to refresh.
+ */
+internal class AssistiveBallController(
+    private val context: Context,
+    private val onScreenSelect: () -> Unit,
+    private val onOpenVigil: () -> Unit,
+    private val onOpenStudyBrowser: () -> Unit,
+    private val onTimerAction: (String) -> Unit
+) {
+    private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val prefs = context.getSharedPreferences("vigil_assistive_ball", Context.MODE_PRIVATE)
+    private val handler = Handler(Looper.getMainLooper())
+    private var ball: TextView? = null
+    private var menu: LinearLayout? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var startX = 0
+    private var startY = 0
+    private var moved = false
+    private var holdTriggered = false
+    private var holdTask: Runnable? = null
+
+    private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
+    private fun size() = prefs.getInt("size_dp", 54).coerceIn(42, 84)
+    private fun border() = prefs.getInt("border_dp", 3).coerceIn(1, 8)
+
+    fun show() {
+        if (ball != null || !Settings.canDrawOverlays(context)) return
+        val view = TextView(context).apply {
+            text = "V"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            elevation = dp(12).toFloat()
+            contentDescription = "Vigil assistive ball. Tap for controls. Hold for screen selection."
+        }
+        val p = WindowManager.LayoutParams(
+            dp(size()), dp(size()), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs.getInt("x", dp(18)).coerceAtLeast(0)
+            y = prefs.getInt("y", dp(180)).coerceAtLeast(0)
+        }
+        view.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY
+                    startX = p.x; startY = p.y
+                    moved = false; holdTriggered = false
+                    val task = Runnable {
+                        if (!moved) {
+                            holdTriggered = true
+                            closeMenu()
+                            onScreenSelect()
+                        }
+                    }
+                    holdTask = task
+                    handler.postDelayed(task, 3_000L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (e.rawX - downX).toInt()
+                    val dy = (e.rawY - downY).toInt()
+                    if (abs(dx) + abs(dy) > dp(7)) {
+                        moved = true
+                        holdTask?.let(handler::removeCallbacks)
+                        p.x = (startX + dx).coerceIn(0, (context.resources.displayMetrics.widthPixels - v.width).coerceAtLeast(0))
+                        p.y = (startY + dy).coerceIn(0, (context.resources.displayMetrics.heightPixels - v.height).coerceAtLeast(0))
+                        runCatching { wm.updateViewLayout(v, p) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    holdTask?.let(handler::removeCallbacks)
+                    prefs.edit().putInt("x", p.x).putInt("y", p.y).apply()
+                    if (!moved && !holdTriggered && e.actionMasked == MotionEvent.ACTION_UP) toggleMenu()
+                    true
+                }
+                else -> true
+            }
+        }
+        params = p
+        runCatching { wm.addView(view, p); ball = view }.onFailure {
+            Toast.makeText(context, "Vigil ball could not be displayed. Check overlay permission.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun refresh(timerActive: Boolean, phase: String) {
+        val view = ball ?: return
+        val running = timerActive
+        view.text = if (running) "⏱" else "V"
+        val color = when (phase) {
+            "unexpected" -> Color.rgb(239, 68, 68)
+            "break" -> Color.rgb(245, 158, 11)
+            "study", "overtime" -> Color.rgb(16, 185, 129)
+            "select" -> Color.rgb(99, 102, 241)
+            else -> Color.rgb(99, 102, 241)
+        }
+        view.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.rgb(18, 24, 39))
+            setStroke(dp(border()), color)
+        }
+    }
+
+    private fun toggleMenu() {
+        if (menu != null) { closeMenu(); return }
+        val state = FocusTimerStore.snapshot(context)
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(17, 23, 37))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(77, 88, 119))
+            }
+            elevation = dp(18).toFloat()
+        }
+        fun item(label: String, action: () -> Unit) {
+            val row = TextView(context).apply {
+                text = label; textSize = 14f; setTextColor(Color.WHITE)
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                setOnClickListener { closeMenu(); action() }
+            }
+            root.addView(row, LinearLayout.LayoutParams(dp(220), -2))
+        }
+        if (state.active) {
+            item("⏸  " + if (state.paused) "Resume timer" else "Pause timer") { onTimerAction("toggle_pause") }
+            when (state.phase) {
+                "unexpected" -> item("✓  End unexpected break") { onTimerAction("end_unexpected") }
+                "break" -> item("▶  Resume study") { onTimerAction("resume_study") }
+                else -> {
+                    item("☕  Take a break") { onTimerAction("break") }
+                    item("!  Unexpected break") { onTimerAction("unexpected") }
+                }
+            }
+            item("Finish timer") { onTimerAction("finish") }
+        } else {
+            item("▶  Start timer") { onTimerAction("start") }
+        }
+        item("Open Vigil") { onOpenVigil() }
+        item("Open PW") { onTimerAction("open_pw") }
+        if (!state.active) item("Open study browser") { onOpenStudyBrowser() }
+        item("Ball size & border") { showAppearanceMenu() }
+        val screen = context.resources.displayMetrics
+        val p = WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (prefs.getInt("x", dp(18)) + dp(size()) + dp(8)).coerceAtMost(screen.widthPixels - dp(240))
+            y = prefs.getInt("y", dp(180)).coerceIn(dp(24), screen.heightPixels - dp(360))
+        }
+        runCatching { wm.addView(root, p); menu = root }
+    }
+
+    private fun showAppearanceMenu() {
+        closeMenu()
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable().apply { setColor(Color.rgb(17,23,37)); cornerRadius=dp(16).toFloat() }
+        }
+        fun control(title: String, key: String, initial: Int, min: Int, max: Int) {
+            val label = TextView(context).apply { setTextColor(Color.WHITE); textSize=13f; setPadding(0,dp(8),0,dp(4)); text="$title: $initial" }
+            val seek = android.widget.SeekBar(context).apply {
+                this.max = max-min; progress=initial-min
+                setOnSeekBarChangeListener(object: android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                        val value=min+p; label.text="$title: $value"
+                        if(fromUser) prefs.edit().putInt(key,value).apply()
+                    }
+                    override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(s: android.widget.SeekBar?) { rebuildBall() }
+                })
+            }
+            root.addView(label); root.addView(seek)
+        }
+        control("Ball size (dp)","size_dp",size(),42,84)
+        control("Border width (dp)","border_dp",border(),1,8)
+        val done=TextView(context).apply { text="DONE";setTextColor(Color.WHITE);gravity=Gravity.END;setPadding(dp(8),dp(12),dp(8),dp(6));setOnClickListener{runCatching{wm.removeView(root)};rebuildBall()} }
+        root.addView(done)
+        val p=WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT)
+            .apply { gravity=Gravity.CENTER }
+        runCatching { wm.addView(root,p);menu=root }
+    }
+
+    private fun rebuildBall() {
+        val old=ball ?: return
+        val p=params ?: return
+        runCatching { wm.removeView(old) }
+        ball=null;params=null
+        show()
+        val current=FocusTimerStore.snapshot(context)
+        refresh(current.active,current.phase)
+    }
+
+    private fun closeMenu() {
+        menu?.let { runCatching { wm.removeView(it) } }
+        menu=null
+    }
+
+    fun hide() {
+        holdTask?.let(handler::removeCallbacks); holdTask=null
+        closeMenu()
+        ball?.let { runCatching { wm.removeView(it) } }
+        ball=null;params=null
+    }
+}
