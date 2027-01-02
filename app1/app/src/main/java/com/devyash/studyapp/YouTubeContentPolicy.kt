@@ -94,7 +94,11 @@ object YouTubeContentPolicy {
 
         val educational = educationCues.any { containsPhrase(text, it) }
         val entertainment = entertainmentCues.any { containsPhrase(text, it) }
-        return if (entertainment && !educational) "Entertainment content is blocked" else null
+        return when {
+            entertainment && !educational -> "Entertainment content is blocked"
+            !educational -> "Only educational videos are allowed"
+            else -> null
+        }
     }
 
     private fun isClearlyShorts(text: String): Boolean {
