@@ -629,6 +629,7 @@ fun VigilAtelierApp(
                 ) {
                     VigilPageHero(page, activity)
                     when (page) {
+                        "Startup" -> StartupAccessScreen(activity)
                         "Dashboard" -> DashboardScreen(activity)
                         "Planner" -> PlannerScreen(
                             activity,
@@ -657,7 +658,7 @@ fun VigilAtelierApp(
             }
         }
 
-        BottomNavigation(page = page, onNavigate = onNavigate)
+        if (page != "Startup") BottomNavigation(page = page, onNavigate = onNavigate)
     }
     }
 
@@ -717,10 +718,61 @@ fun VigilAtelierApp(
 }
 
 @Composable
+private fun StartupAccessScreen(activity: MainActivity) {
+    val c = LocalAtelier.current
+    val accessibility = activity.trackingEnabled()
+    val notifications = android.os.Build.VERSION.SDK_INT < 33 ||
+        activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    SectionTitle("FIRST-TIME SETUP", "Enable the permissions that Vigil actually uses. You can review them later in Android Settings.")
+    AtelierCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("Accessibility service", size = 15, color = c.ink, weight = FontWeight.SemiBold)
+                AText("Required for app blocking, browser checks and focus overlays.", size = 10, color = c.muted)
+            }
+            AtelierStamp(if (accessibility) "ON" else "NEEDED", if (accessibility) "sage" else "ochre")
+        }
+        Spacer(Modifier.height(8.dp))
+        if (!accessibility) AtelierButton("Enable accessibility", modifier = Modifier.fillMaxWidth(), primary = true,
+            onClick = { activity.openAccessibilitySettings() })
+        else AText("Enabled. Vigil can monitor foreground app changes while the service is running.", size = 10, color = c.sage)
+    }
+    AtelierCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("Notifications", size = 15, color = c.ink, weight = FontWeight.SemiBold)
+                AText("Used for focus reminders and important service status.", size = 10, color = c.muted)
+            }
+            AtelierStamp(if (notifications) "ON" else "NEEDED", if (notifications) "sage" else "ochre")
+        }
+        Spacer(Modifier.height(8.dp))
+        if (!notifications) AtelierButton("Allow notifications", modifier = Modifier.fillMaxWidth(),
+            onClick = { activity.requestNotificationPermission() })
+        else AText("Permission granted or not required on this Android version.", size = 10, color = c.sage)
+    }
+    AtelierCard {
+        AText("Other Android permissions", size = 15, color = c.ink, weight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        AText("Display over other apps: Vigil uses Android's accessibility-overlay window type, so a separate overlay permission is not required for its current blocker and timer overlays.", size = 10, color = c.muted)
+        Spacer(Modifier.height(6.dp))
+        AText("Usage access: not required; app and website sessions are observed through the enabled accessibility service.", size = 10, color = c.muted)
+        Spacer(Modifier.height(6.dp))
+        AText("Device administrator: deliberately not requested. Vigil does not need device-admin powers to block apps, and Android must retain normal force-stop and uninstall controls.", size = 10, color = c.muted)
+    }
+    Spacer(Modifier.height(6.dp))
+    AtelierButton("Continue to Vigil", modifier = Modifier.fillMaxWidth(), primary = true,
+        onClick = { activity.finishStartupSetup() })
+    AText("If you continue without Accessibility enabled, Vigil's app-blocking and unlock identity prompt will not operate until you enable it.", size = 9, color = c.muted)
+}
+
+@Composable
 private fun VigilPageHero(page: String, activity: MainActivity) {
     val c = LocalAtelier.current
     val refreshRevision = LocalAtelierRevision.current
     val title = when (page) {
+        "Startup" -> "Welcome to Vigil"
         "Dashboard" -> "Today"
         "Planner" -> "Study Plans & Syllabus"
         "AI Studio" -> "AI Coach"
@@ -733,6 +785,7 @@ private fun VigilPageHero(page: String, activity: MainActivity) {
         else -> "Today"
     }
     val subtitle = when (page) {
+        "Startup" -> "Set up the permissions needed for reliable focus protection."
         "Dashboard" -> "Your day, your focus, your next task."
         "Planner" -> "Plan tasks, manage chapters and move syllabus forward."
         "AI Studio" -> "Planning, analysis and coaching—with review before sending."
