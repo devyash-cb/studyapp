@@ -64,7 +64,7 @@ internal class AssistiveBallController(
     private fun border() = prefs.getInt("border_dp", 3).coerceIn(1, 8)
 
     fun show() {
-        if (ball != null || !Settings.canDrawOverlays(context)) return
+        if (ball != null) return
         val view = TextView(context).apply {
             text = "V"
             textSize = 20f
@@ -75,7 +75,7 @@ internal class AssistiveBallController(
             contentDescription = "Vigil assistive ball. Tap for controls. Hold for screen selection."
         }
         val p = WindowManager.LayoutParams(
-            dp(size()), dp(size()), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            dp(size()), dp(size()), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
