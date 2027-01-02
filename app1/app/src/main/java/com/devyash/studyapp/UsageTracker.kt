@@ -194,6 +194,71 @@ private class UsageDatabase(context: Context) :
             "${timeFormat.format(Date(it.startedAt))}  ${it.title} — ${formatDuration(it.durationMs)}"
         }
     }
+
+    fun exportJson(): JSONObject {
+        val apps = JSONArray()
+        readableDatabase.rawQuery(
+            "SELECT package_name, app_label, started_ms, ended_ms, duration_ms FROM app_sessions ORDER BY id", null
+        ).use { cursor ->
+            while (cursor.moveToNext()) apps.put(JSONObject()
+                .put("package", cursor.getString(0)).put("label", cursor.getString(1))
+                .put("startedAt", cursor.getLong(2)).put("endedAt", cursor.getLong(3))
+                .put("durationMs", cursor.getLong(4)))
+        }
+        val sites = JSONArray()
+        readableDatabase.rawQuery(
+            "SELECT domain, browser_package, started_ms, ended_ms, duration_ms FROM site_sessions ORDER BY id", null
+        ).use { cursor ->
+            while (cursor.moveToNext()) sites.put(JSONObject()
+                .put("domain", cursor.getString(0)).put("browser", cursor.getString(1))
+                .put("startedAt", cursor.getLong(2)).put("endedAt", cursor.getLong(3))
+                .put("durationMs", cursor.getLong(4)))
+        }
+        return JSONObject().put("schema", "vigil.usage-history.v1")
+            .put("appSessions", apps).put("websiteSessions", sites)
+    }
+
+    fun importJson(root: JSONObject) {
+        require(root.optString("schema") == "vigil.usage-history.v1") { "Unsupported usage-history backup." }
+        val apps = root.optJSONArray("appSessions") ?: JSONArray()
+        val sites = root.optJSONArray("websiteSessions") ?: JSONArray()
+        require(apps.length() <= 100_000 && sites.length() <= 100_000) { "Usage-history backup is too large." }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("app_sessions", null, null)
+            db.delete("site_sessions", null, null)
+            for (i in 0 until apps.length()) {
+                val row = apps.optJSONObject(i) ?: error("Invalid app usage row.")
+                val pkg = row.optString("package").take(200)
+                val label = row.optString("label").take(200)
+                val start = row.optLong("startedAt", -1L)
+                val end = row.optLong("endedAt", -1L)
+                val duration = row.optLong("durationMs", -1L)
+                require(pkg.isNotBlank() && start >= 0 && end >= start && duration in 1_000L..86_400_000L) { "Invalid app usage row." }
+                db.insert("app_sessions", null, ContentValues().apply {
+                    put("package_name", pkg); put("app_label", label)
+                    put("started_ms", start); put("ended_ms", end); put("duration_ms", duration)
+                })
+            }
+            for (i in 0 until sites.length()) {
+                val row = sites.optJSONObject(i) ?: error("Invalid website usage row.")
+                val domain = row.optString("domain").take(253)
+                val browser = row.optString("browser").take(200)
+                val start = row.optLong("startedAt", -1L)
+                val end = row.optLong("endedAt", -1L)
+                val duration = row.optLong("durationMs", -1L)
+                require(domain.contains('.') && start >= 0 && end >= start && duration in 1_000L..86_400_000L) { "Invalid website usage row." }
+                db.insert("site_sessions", null, ContentValues().apply {
+                    put("domain", domain); put("browser_package", browser)
+                    put("started_ms", start); put("ended_ms", end); put("duration_ms", duration)
+                })
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
 }
 
 object UsageTracker {
@@ -214,7 +279,23 @@ object UsageTracker {
             database ?: UsageDatabase(context).also { database = it }
         }
 
+    fun exportJson(context: Context): JSONObject {
+        closeAppSession(context)
+        closeSiteSession(context)
+        return db(context).exportJson()
+    }
+
+    fun importJson(context: Context, root: JSONObject) {
+        context.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit().clear().apply()
+        db(context).importJson(root)
+    }
+
     fun foregroundApp(context: Context, packageName: String) {
+        if (!VigilUserSession.isTracked(context)) {
+            closeAppSession(context)
+            closeSiteSession(context)
+            return
+        }
         if (packageName.isBlank() || packageName == context.packageName) {
             closeAppSession(context)
             closeSiteSession(context)
@@ -271,6 +352,10 @@ object UsageTracker {
     }
 
     fun website(context: Context, rawDomain: String, browserPackage: String) {
+        if (!VigilUserSession.isTracked(context)) {
+            closeSiteSession(context)
+            return
+        }
         val domain = rawDomain.lowercase(Locale.ROOT).removePrefix("www.").trim().trimEnd('.')
         if (domain.isBlank() || !domain.contains('.')) return
         val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
