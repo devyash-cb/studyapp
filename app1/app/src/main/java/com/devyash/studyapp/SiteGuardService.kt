@@ -641,6 +641,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             wm.addView(view, params)
             view.setContent { content() }
             view.requestFocus()
+            assistiveBall?.raiseAboveAppOverlays()
         } catch (error: Exception) {
             overlayView = null
             runCatching { wm.removeView(view) }
