@@ -99,39 +99,77 @@ class BrowserActivity : SingleWindowActivity() {
         (() => {
           if (window.__vigilStudyFilterInstalled) return;
           window.__vigilStudyFilterInstalled = true;
-          const deny = /gaming|gameplay|bgmi|free fire|minecraft|gta ?[v5]|pubg|fortnite|valorant|reaction|roast|prank|funny moments|comedy|challenge video|daily vlog|meme|music video|dance video|trolling|stream highlights|speedrun|celebrity gossip/i;
+          const deny = /gaming|gameplay|bgmi|free fire|minecraft|gta ?[v5]|pubg|fortnite|valorant|reaction|roast|prank|funny moments|comedy|challenge video|daily vlog|meme|music video|dance video|trolling|stream highlights|speedrun|celebrity gossip|unboxing|car review|celebrity|fan edit/i;
           const allow = /class ?(9|10|11|12)|jee|neet|ncert|physics wallah|jee wallah|neet wallah|pw vidyapeeth|alakh pandey|physics|chemistry|mathematics|maths|biology|lecture|chapter|concept|pyq|previous year question|question practice|solution|derivation|formula|revision|mock test|board exam|cbse|tutorial|course|study|school|engineering|medical entrance/i;
-          const selectors = ["ytd-reel-shelf-renderer","ytd-rich-shelf-renderer[is-shorts]","ytd-guide-entry-renderer a[title*=Shorts]","a[href^=\"/shorts\"]","ytd-mini-guide-entry-renderer a[aria-label*=Shorts]"];
+          const shortSelectors = [
+            "ytd-reel-shelf-renderer","ytd-rich-shelf-renderer[is-shorts]",
+            "ytd-guide-entry-renderer:has(a[href^='/shorts'])",
+            "ytd-mini-guide-entry-renderer:has(a[href^='/shorts'])",
+            "ytd-pivot-bar-item-renderer:has(a[href^='/shorts'])",
+            "ytd-guide-entry-renderer a[title='Shorts']",
+            "ytd-mini-guide-entry-renderer a[aria-label='Shorts']",
+            "a[href^='/shorts']"
+          ];
           const hide = el => { if (el && el.style) el.style.setProperty("display","none","important"); };
+          const isShortsLink = el => {
+            const a = el?.closest?.("a[href]") || el;
+            const href = a?.getAttribute?.("href") || "";
+            const label = ((a?.getAttribute?.("aria-label") || a?.getAttribute?.("title") || a?.innerText || "")).trim().toLowerCase();
+            return href.startsWith("/shorts") || label === "shorts";
+          };
+          const hideShortsNav = () => {
+            shortSelectors.forEach(s => { try { document.querySelectorAll(s).forEach(hide); } catch (_) {} });
+            document.querySelectorAll("a[href],button,[role='tab']").forEach(el => {
+              if (!isShortsLink(el)) return;
+              hide(el.closest("ytd-mini-guide-entry-renderer,ytd-guide-entry-renderer,ytd-pivot-bar-item-renderer,tp-yt-paper-tab,yt-tab-shape") || el);
+            });
+          };
           const inspect = card => {
-            if (!card || card.dataset.vigilChecked === "1") return;
-            const title = (card.innerText || card.getAttribute("aria-label") || "").slice(0, 1600);
-            if (!title.trim()) return;
-            card.dataset.vigilChecked = "1";
-            if (deny.test(title) || !allow.test(title)) hide(card);
+            if (!card) return;
+            const titleNode = card.querySelector("#video-title, a#video-title-link, h3 a, yt-formatted-string#video-title");
+            const title = (titleNode?.textContent || titleNode?.getAttribute("aria-label") || card.getAttribute("aria-label") || "").trim().slice(0, 500);
+            if (!title) return;
+            const channel = (card.querySelector("#channel-name, ytd-channel-name, .ytd-channel-name")?.textContent || "").trim().slice(0, 180);
+            const text = title + " " + channel;
+            const allowedChannel = /physics wallah|jee wallah|neet wallah|pw vidyapeeth|alakh pandey/i.test(channel);
+            if (deny.test(title) || (!allowedChannel && !allow.test(title))) hide(card);
+            else { card.style.removeProperty("display"); card.style.removeProperty("visibility"); }
           };
           const prune = () => {
-            selectors.forEach(s => document.querySelectorAll(s).forEach(hide));
-            document.querySelectorAll("ytd-video-renderer,ytd-rich-item-renderer,ytd-compact-video-renderer,ytd-grid-video-renderer,ytd-playlist-renderer").forEach(inspect);
+            hideShortsNav();
+            document.querySelectorAll("ytd-video-renderer,ytd-rich-item-renderer,ytd-compact-video-renderer,ytd-grid-video-renderer,ytd-playlist-renderer,ytd-rich-grid-media,ytd-playlist-panel-video-renderer,ytd-reel-item-renderer").forEach(inspect);
             const path = location.pathname;
             if (path.startsWith("/shorts/")) {
               history.replaceState(null,"","/");
               document.querySelector("ytd-app")?.scrollTo(0,0);
             }
-            const title = document.querySelector("h1.ytd-watch-metadata")?.innerText || "";
+            const title = document.querySelector("h1.ytd-watch-metadata")?.innerText?.trim() || "";
+            const channel = (document.querySelector("#owner #channel-name, ytd-watch-metadata ytd-channel-name")?.textContent || "").trim();
             const player = document.querySelector("#player");
-            if (player) { player.style.visibility = ""; player.style.pointerEvents = ""; }
+            const blocked = !!title && (deny.test(title) || (!/physics wallah|jee wallah|neet wallah|pw vidyapeeth|alakh pandey/i.test(channel) && !allow.test(title)));
+            if (player) { player.style.visibility = blocked ? "hidden" : ""; player.style.pointerEvents = blocked ? "none" : ""; }
             document.getElementById("vigil-study-block")?.remove();
-            if (path.startsWith("/watch") && title && (deny.test(title) || !allow.test(title))) {
-              if (player) { player.style.visibility = "hidden"; player.style.pointerEvents = "none"; }
-              let notice = document.getElementById("vigil-study-block");
-              if (!notice) { notice = document.createElement("div"); notice.id = "vigil-study-block"; notice.textContent = "This video does not match the educational viewing rules."; notice.style.cssText = "position:fixed;z-index:999999;inset:18% 8%;display:grid;place-items:center;background:#111827;color:white;border:2px solid #818cf8;border-radius:22px;padding:28px;text-align:center;font:600 18px sans-serif"; document.body.appendChild(notice); }
+            if (path.startsWith("/watch") && blocked) {
+              let notice = document.createElement("div");
+              notice.id = "vigil-study-block";
+              notice.textContent = "This video does not match the educational viewing rules.";
+              notice.style.cssText = "position:fixed;z-index:999999;inset:18% 8%;display:grid;place-items:center;background:#111827;color:white;border:2px solid #818cf8;border-radius:22px;padding:28px;text-align:center;font:600 18px sans-serif";
+              document.body.appendChild(notice);
             }
           };
+          document.addEventListener("click", event => {
+            const target = event.target?.closest?.("a[href],button,[role='tab']");
+            if (isShortsLink(target)) {
+              event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+              history.replaceState(null,"","/");
+              schedule();
+            }
+          }, true);
           let scheduled = false;
-          const schedule = () => { if (scheduled) return; scheduled = true; setTimeout(() => { scheduled = false; prune(); }, 180); };
+          const schedule = () => { if (scheduled) return; scheduled = true; setTimeout(() => { scheduled = false; prune(); }, 160); };
           prune();
-          new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});
+          new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["href","aria-label","title"]});
+          window.addEventListener("yt-navigate-start",schedule);
           window.addEventListener("yt-navigate-finish",schedule);
           window.addEventListener("popstate",schedule);
         })();
