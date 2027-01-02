@@ -179,13 +179,14 @@ internal class AssistiveBallController(
             if (!FocusTimerStore.snapshot(context).active) view.text = "V"
             return
         }
-        if (cachedIconUri != raw) {
+        val cropKey = raw + ":" + prefs.getInt("icon_crop_x", 50) + ":" + prefs.getInt("icon_crop_y", 50) + ":" + prefs.getInt("icon_crop_zoom", 100)
+        if (cachedIconUri != cropKey) {
             cachedIcon = runCatching {
                 val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
                 val bitmap = context.contentResolver.openInputStream(Uri.parse(raw))?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
-                if (bitmap == null) null else CircleCropIcon(bitmap, dp((size() * 0.66f).toInt()).coerceAtLeast(dp(24)))
+                if (bitmap == null) null else CircleCropIcon(bitmap, dp((size() * 0.66f).toInt()).coerceAtLeast(dp(24)), prefs.getInt("icon_crop_x", 50), prefs.getInt("icon_crop_y", 50), prefs.getInt("icon_crop_zoom", 100))
             }.getOrNull()
-            cachedIconUri = raw
+            cachedIconUri = cropKey
         }
         val drawable = cachedIcon
         if (drawable != null) { if (!running) view.text = ""; view.setCompoundDrawables(null, drawable, null, null) }
@@ -324,7 +325,7 @@ internal class AssistiveBallController(
 }
 
 
-private class CircleCropIcon(private val bitmap: Bitmap, private val dimension: Int) : Drawable() {
+private class CircleCropIcon(private val bitmap: Bitmap, private val dimension: Int, private val cropX: Int, private val cropY: Int, private val zoom: Int) : Drawable() {
     private val shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader = this@CircleCropIcon.shader }
     private val rect = RectF()
@@ -332,9 +333,11 @@ private class CircleCropIcon(private val bitmap: Bitmap, private val dimension: 
     override fun draw(canvas: Canvas) {
         rect.set(bounds)
         val side = minOf(rect.width(), rect.height())
-        val scale = maxOf(side / bitmap.width.toFloat(), side / bitmap.height.toFloat())
+        val scale = maxOf(side / bitmap.width.toFloat(), side / bitmap.height.toFloat()) * (zoom / 100f)
+        val extraX = (bitmap.width * scale - side).coerceAtLeast(0f)
+        val extraY = (bitmap.height * scale - side).coerceAtLeast(0f)
         matrix.setScale(scale, scale)
-        matrix.postTranslate(rect.centerX() - bitmap.width * scale / 2f, rect.centerY() - bitmap.height * scale / 2f)
+        matrix.postTranslate(rect.left - extraX * cropX / 100f, rect.top - extraY * cropY / 100f)
         shader.setLocalMatrix(matrix)
         canvas.drawCircle(rect.centerX(), rect.centerY(), side / 2f, paint)
     }
