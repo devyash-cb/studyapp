@@ -4,13 +4,24 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 object AiCoachExchange {
+    private const val EXPORT_DIRECTORY = "ai_coach_exports"
+    private const val CLEANUP_DELAY_MINUTES = 30L
+    private const val CLEANUP_FILE_KEY = "export_file_name"
+
     data class ShareFile(val file: File, val uri: android.net.Uri, val mime: String, val title: String, val prompt: String)
 
     fun shiftDate(value: String, days: Int): String {
@@ -55,7 +66,7 @@ object AiCoachExchange {
             "weekly", "planner" -> JSONObject.NULL
             else -> AiContextBuilder.buildAutomation(context, "weekly", logicalToday)
         }
-        val root = JSONObject()
+        val data = JSONObject()
             .put("schema", "vigil.ai-coach-share.v1")
             .put("requestType", kind)
             .put("generatedAt", System.currentTimeMillis())
@@ -76,35 +87,69 @@ object AiCoachExchange {
             "weekly" -> "Weekly report · $logicalToday"
             else -> "Monthly report · $logicalToday"
         }
-        val content = buildString {
-            appendLine("# VIGIL AI COACH — $title")
-            appendLine()
-            appendLine("> This file contains the task-specific prompt followed by the local Vigil data. Follow the prompt and return the exact structured response requested.")
-            appendLine()
-            appendLine("## AI prompt")
-            appendLine()
-            appendLine(prompt.trim())
-            appendLine()
-            appendLine("## Request metadata and Vigil data")
-            appendLine()
-            appendLine("```json")
-            appendLine(root.toString(2))
-            appendLine("```")
-        }
-        val folder = File(context.cacheDir, "ai_coach_exports").apply { mkdirs() }
-        val dateSuffix = if (kind == "planner") targetDate else logicalToday
-        val file = File(folder, "vigil_${kind}_${dateSuffix}.md")
-        file.writeText(content, Charsets.UTF_8)
+
+        // The selected frontier model receives one portable JSON file: task prompt + structured Vigil data.
+        val export = JSONObject()
+            .put("schema", "vigil.ai-coach-export.v1")
+            .put("title", title)
+            .put("prompt", prompt.trim())
+            .put("data", data)
+
+        val folder = File(context.cacheDir, EXPORT_DIRECTORY).apply { mkdirs() }
+        deleteExpiredExports(folder)
+        val safeDate = if (kind == "planner") targetDate else logicalToday
+        val fileName = "vigil_${kind}_${safeDate}_${System.currentTimeMillis()}.json"
+        val file = File(folder, fileName)
+        file.writeText(export.toString(2), Charsets.UTF_8)
+
         val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-        return ShareFile(file, uri, "text/markdown", title, prompt)
+        scheduleCleanup(context, fileName)
+        return ShareFile(file, uri, "application/json", title, prompt)
+    }
+
+    private fun deleteExpiredExports(folder: File) {
+        val cutoff = System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(CLEANUP_DELAY_MINUTES)
+        folder.listFiles()?.forEach { file ->
+            if (file.isFile && file.lastModified() <= cutoff) file.delete()
+        }
+    }
+
+    private fun scheduleCleanup(context: Context, fileName: String) {
+        val request = OneTimeWorkRequestBuilder<AiCoachExportCleanupWorker>()
+            .setInitialDelay(CLEANUP_DELAY_MINUTES, TimeUnit.MINUTES)
+            .setInputData(Data.Builder().putString(CLEANUP_FILE_KEY, fileName).build())
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "ai_coach_export_cleanup_$fileName",
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
     }
 
     fun shareIntent(context: Context, item: ShareFile): Intent = Intent(Intent.ACTION_SEND).apply {
         type = item.mime
         putExtra(Intent.EXTRA_STREAM, item.uri)
         putExtra(Intent.EXTRA_SUBJECT, "Vigil — ${item.title}")
-        putExtra(Intent.EXTRA_TEXT, "Please read the attached Vigil AI Coach Markdown file. It contains the full task prompt and relevant local data. Follow its output schema and return the requested JSON response.")
+        putExtra(Intent.EXTRA_TEXT, "Attached is the Vigil AI Coach JSON export. It contains the task-specific prompt and the relevant structured Vigil data. Follow the prompt and return the requested JSON response.")
         clipData = ClipData.newUri(context.contentResolver, item.file.name, item.uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+}
+
+/** Removes one shared AI Coach export after its 30-minute cache lifetime. */
+class AiCoachExportCleanupWorker(
+    context: Context,
+    params: WorkerParameters
+) : Worker(context, params) {
+    override fun doWork(): Result {
+        val fileName = inputData.getString("export_file_name") ?: return Result.failure()
+        // Only accept a plain filename inside Vigil's dedicated export cache directory.
+        if (File(fileName).name != fileName || fileName.contains('/') || fileName.contains('\\')) {
+            return Result.failure()
+        }
+        val folder = File(applicationContext.cacheDir, "ai_coach_exports")
+        val target = File(folder, fileName)
+        if (target.isFile) target.delete()
+        return Result.success()
     }
 }
