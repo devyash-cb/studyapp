@@ -212,3 +212,7 @@ The previous AI Coach composable source is preserved at `app1/legacy/AiCoachScre
 - The blocker uses a full-screen Accessibility overlay and no longer launches Vigil's MainActivity as its fallback. If Android rejects the overlay, Vigil returns Home and shows a diagnostic notice.
 - The controlled YouTube study browser applies an education-only JavaScript filter to dynamically loaded results and Shorts surfaces. Native YouTube filtering remains best-effort because its accessibility tree is not a stable content API.
 - Custom PNG/JPEG icon cropping is not included in this implementation yet. Android may also place system/security overlays above ordinary app overlays.
+
+
+### Assistive ball additions (2027-01-02)
+The assistive ball supports PNG/JPEG selection with a circular crop editor (horizontal position, vertical position, zoom), custom size/border settings, timer actions, and a three-second screen-selection hold. The confirm action opens prompt choices on a separate three-second hold. It uses an accessibility overlay and is raised after Vigil's blocker is attached. Vigil's WebView applies a throttled Shorts/recommendation/video filter; this does not filter the native YouTube app. Selected screen regions are shared to Google Search with the chosen prompt, but Google controls final AI Mode navigation and submission. Build and physical-device testing are pending.
