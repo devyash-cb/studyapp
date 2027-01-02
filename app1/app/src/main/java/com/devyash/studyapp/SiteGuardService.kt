@@ -67,6 +67,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     private var timerOverlayView: LinearLayout? = null
     private var timerOverlayClock: TextView? = null
     private var timerOverlayPhase: TextView? = null
+    private var userChooserView: LinearLayout? = null
 
     private var lastBlocked = ""
     private var lastYoutubeBlock = ""
@@ -85,6 +86,8 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
                     screenOff = true
                     UsageTracker.closeAppSession(this@SiteGuardService)
                     UsageTracker.closeSiteSession(this@SiteGuardService)
+                    VigilUserSession.clear(this@SiteGuardService)
+                    removeUserChooser()
                     TierSessionManager.leaveForeground(this@SiteGuardService)
                     lastApp = ""
                     previousGrantValid = false
@@ -93,6 +96,10 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
                     screenOff = false
                     handler.removeCallbacks(periodicAudit)
                     handler.post(periodicAudit)
+                }
+                Intent.ACTION_USER_PRESENT -> {
+                    screenOff = false
+                    showUserChooser()
                 }
             }
         }
@@ -148,6 +155,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
             }
             if (Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -158,7 +166,76 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             screenReceiverRegistered = true
         }
         syncTimerOverlay()
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (!keyguard.isKeyguardLocked) showUserChooser()
         handler.postDelayed(periodicAudit, 1_000L)
+    }
+
+    private fun showUserChooser() {
+        if (screenOff || userChooserView != null) return
+        val windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(34, 40, 34, 40)
+            setBackgroundColor(Color.rgb(11, 14, 20))
+        }
+        val title = TextView(this).apply {
+            text = "WHO IS USING VIGIL?"
+            textSize = 23f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
+        val subtitle = TextView(this).apply {
+            text = "Choose the current user. Only Yash's app and website activity is added to Yash's study tracking and AI context."
+            textSize = 14f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+            setPadding(0, 14, 0, 26)
+        }
+        panel.addView(title, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        panel.addView(subtitle, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        listOf("Yash" to "YASH", "Lakshya" to "LAKSHYA", "GUEST" to "GUEST").forEach { (label, profile) ->
+            val button = android.widget.Button(this).apply {
+                text = label
+                textSize = 17f
+                isAllCaps = false
+                setOnClickListener {
+                    UsageTracker.closeAppSession(this@SiteGuardService)
+                    UsageTracker.closeSiteSession(this@SiteGuardService)
+                    if (profile != "YASH" && FocusTimerStore.snapshot(this@SiteGuardService).active) {
+                        FocusTimerStore.pause(this@SiteGuardService)
+                    }
+                    VigilUserSession.select(this@SiteGuardService, profile)
+                    removeUserChooser()
+                    handler.removeCallbacks(periodicAudit)
+                    handler.post(periodicAudit)
+                }
+            }
+            panel.addView(button, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = 12
+            })
+        }
+        userChooserView = panel
+        val params = WindowManager.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.CENTER }
+        runCatching { windowManager.addView(panel, params) }
+            .onFailure { userChooserView = null }
+    }
+
+    private fun removeUserChooser() {
+        val view = userChooserView ?: return
+        userChooserView = null
+        runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view) }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -219,7 +296,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         val observedDomain = extractDomain(pageText)
         if (observedDomain != null) {
             UsageTracker.website(this, observedDomain, pkg)
-            FocusTimerStore.recordUsage(this, observedDomain)
+            if (VigilUserSession.isTracked(this)) FocusTimerStore.recordUsage(this, observedDomain)
         } else if (isBrowserPackage(pkg)) {
             // A browser home/new-tab page is still included in the browser app total,
             // but must not keep the previous website's timer running.
@@ -776,6 +853,10 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         handler.removeCallbacks(periodicAudit)
         removeBlockerOverlay()
         removeTimerFloatingOverlay()
+        removeUserChooser()
+        UsageTracker.closeAppSession(this)
+        UsageTracker.closeSiteSession(this)
+        VigilUserSession.clear(this)
         serviceLifecycle.currentState = Lifecycle.State.DESTROYED
         if (screenReceiverRegistered) {
             runCatching { unregisterReceiver(screenReceiver) }
