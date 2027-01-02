@@ -9,6 +9,10 @@ import android.os.Build
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.Rect
+import android.graphics.Bitmap
+import java.io.File
+import java.io.FileOutputStream
+import androidx.core.content.FileProvider
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -69,6 +73,8 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     private var timerOverlayPhase: TextView? = null
     private var userChooserView: LinearLayout? = null
     private var assistiveBall: AssistiveBallController? = null
+    private var selectionWindow: Pair<ScreenSelectionOverlay, WindowManager>? = null
+    private var promptWindow: LinearLayout? = null
 
     private var lastBlocked = ""
     private var lastYoutubeBlock = ""
@@ -170,7 +176,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             if (assistiveBall == null) {
                 assistiveBall = AssistiveBallController(
                     this,
-                    onScreenSelect = { Toast.makeText(this, "Screen selection is being prepared.", Toast.LENGTH_SHORT).show() },
+                    onScreenSelect = ::beginScreenSelection,
                     onOpenVigil = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) },
                     onOpenStudyBrowser = { startActivity(Intent(this, BrowserActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                     onTimerAction = ::handleAssistiveTimerAction
@@ -666,6 +672,124 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     private fun overlayDp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
+    private fun beginScreenSelection() {
+        if (Build.VERSION.SDK_INT < 30) {
+            Toast.makeText(this, "Screen selection requires Android 11 or newer.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!VigilUserSession.isTracked(this)) {
+            Toast.makeText(this, "Select Yash at unlock before using screen-to-AI.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor,
+                object : TakeScreenshotCallback {
+                    override fun onSuccess(result: ScreenshotResult) {
+                        val hardware = runCatching { Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace) }.getOrNull()
+                        result.hardwareBuffer.close()
+                        val bitmap = hardware?.copy(Bitmap.Config.ARGB_8888, false)
+                        hardware?.recycle()
+                        if (bitmap == null) {
+                            Toast.makeText(this@SiteGuardService, "Could not prepare the screenshot.", Toast.LENGTH_SHORT).show()
+                            return
+                        }
+                        runCatching {
+                            selectionWindow = ScreenSelectionOverlay.attach(this@SiteGuardService, bitmap,
+                                onSelected = { crop ->
+                                    removeSelectionOverlay()
+                                    bitmap.recycle()
+                                    showScreenPromptChoices(crop)
+                                },
+                                onCancel = {
+                                    removeSelectionOverlay()
+                                    bitmap.recycle()
+                                })
+                        }.onFailure {
+                            bitmap.recycle()
+                            Toast.makeText(this@SiteGuardService, "Could not open the selection overlay.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    override fun onFailure(errorCode: Int) {
+                        Toast.makeText(this@SiteGuardService, "Android could not capture this screen (code $errorCode).", Toast.LENGTH_LONG).show()
+                    }
+                })
+        } catch (error: Exception) {
+            Toast.makeText(this, "Screen capture is unavailable: ${error.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun removeSelectionOverlay() {
+        selectionWindow?.let { (view, wm) -> runCatching { wm.removeView(view) } }
+        selectionWindow = null
+    }
+
+    private fun showScreenPromptChoices(crop: Bitmap) {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(overlayDp(14), overlayDp(10), overlayDp(14), overlayDp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(17, 23, 37)); cornerRadius = overlayDp(18).toFloat()
+                setStroke(overlayDp(1), Color.rgb(99, 102, 241))
+            }
+        }
+        fun add(label: String, prompt: String?) {
+            val button = TextView(this).apply {
+                text = label; textSize = 14f; setTextColor(Color.WHITE)
+                setPadding(overlayDp(14), overlayDp(12), overlayDp(14), overlayDp(12))
+                setOnClickListener {
+                    removePromptChoices()
+                    if (prompt == null) crop.recycle() else shareScreenCrop(crop, prompt)
+                }
+            }
+            root.addView(button, LinearLayout.LayoutParams(overlayDp(220), ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        add("×  Cancel", null)
+        add("✓  Explain it", "Explain the selected part clearly and step by step.")
+        add("✓  Solve it", "Solve the selected question or problem step by step. Show the reasoning.")
+        add("✓  Answer only", "Give only the final answer. Do not include an explanation.")
+        val params = WindowManager.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.CENTER }
+        runCatching {
+            (getSystemService(WINDOW_SERVICE) as WindowManager).addView(root, params)
+            promptWindow = root
+        }.onFailure { crop.recycle() }
+    }
+
+    private fun removePromptChoices() {
+        promptWindow?.let { runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) } }
+        promptWindow = null
+    }
+
+    private fun shareScreenCrop(crop: Bitmap, prompt: String) {
+        runCatching {
+            val directory = File(cacheDir, "assistive_captures").apply { mkdirs() }
+            val file = File(directory, "screen_question_${System.currentTimeMillis()}.png")
+            FileOutputStream(file).use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            crop.recycle()
+            val uri = FileProvider.getUriForFile(this, "com.devyash.studyapp.fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, prompt)
+                clipData = android.content.ClipData.newUri(contentResolver, "Selected screen region", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (packageManager.getLaunchIntentForPackage("com.google.android.googlequicksearchbox") != null) {
+                send.setPackage("com.google.android.googlequicksearchbox")
+                startActivity(send)
+            } else {
+                startActivity(Intent.createChooser(send, "Open selected image with Google Search")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            handler.postDelayed({ runCatching { file.delete() } }, 30 * 60_000L)
+        }.onFailure {
+            runCatching { crop.recycle() }
+            Toast.makeText(this, "Could not share the selected image: ${it.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun handleAssistiveTimerAction(action: String) {
         val state = FocusTimerStore.snapshot(this)
         when (action) {
@@ -902,6 +1026,8 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     override fun onDestroy() {
         handler.removeCallbacks(periodicAudit)
         removeBlockerOverlay()
+        removeSelectionOverlay()
+        removePromptChoices()
         removeTimerFloatingOverlay()
         assistiveBall?.hide()
         assistiveBall = null
