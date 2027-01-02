@@ -196,8 +196,19 @@ The previous AI Coach composable source is preserved at `app1/legacy/AiCoachScre
 
 - A fresh install opens a setup page for Accessibility and notification permission.
 - Accessibility is required for app/site blocking and the unlock-time identity prompt. Notification permission is requested on Android 13+.
-- Vigil uses accessibility overlays, so separate Display over other apps permission and Device Administrator access are not required or requested.
+- The Assistive Ball uses Display over other apps permission. Vigil continues to use Accessibility overlays for the blocker and unlock identity prompt. Device Administrator access is not requested.
 - Each screen unlock asks who is using the device: **Yash**, **Lakshya** or **GUEST**. Only Yash's app/website usage is tracked and included in AI context. Selecting Lakshya or GUEST pauses an active focus timer and does not record their app/site usage.
 - App and website activity from before Yash tracking was first enabled is treated as unattributed and excluded from Yash's AI evidence.
 - Settings → Backup → **Export complete profile JSON** includes the supported profile data and app/website usage history. Import restores those records on another device. Provider API keys are excluded and must be entered again.
 - Android still controls force-stop, service disabling and uninstall. Vigil cannot guarantee that Android or the device vendor will never stop its service.
+
+
+## Assistive Ball and screen-to-Google handoff
+
+- The Assistive Ball is hosted by `SiteGuardService`, so it does not depend on Vigil's Activity remaining in Recents. Android can still stop it after force-stop, service disablement or vendor restrictions.
+- Display over other apps permission is requested for the floating ball. The ball supports drag positioning, adjustable size and border width, a bounded fling/bounce effect, and a compact HH:MM:SS timer display.
+- Tap the ball for timer actions, Vigil, PW and the study browser. Hold for three seconds to capture the screen, select a region and choose Explain it / Solve it / Answer only.
+- The selected crop and prompt are handed to Google Search through Android's image share intent. Google controls the destination screen; Vigil cannot guarantee automatic entry into AI Mode or automatic submission.
+- The blocker uses a full-screen Accessibility overlay and no longer launches Vigil's MainActivity as its fallback. If Android rejects the overlay, Vigil returns Home and shows a diagnostic notice.
+- The controlled YouTube study browser applies an education-only JavaScript filter to dynamically loaded results and Shorts surfaces. Native YouTube filtering remains best-effort because its accessibility tree is not a stable content API.
+- Custom PNG/JPEG icon cropping is not included in this implementation yet. Android may also place system/security overlays above ordinary app overlays.
