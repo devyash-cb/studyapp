@@ -63,6 +63,9 @@ class MainActivity : SingleWindowActivity() {
         }
         applySystemBars()
         handleLaunchIntent(intent)
+        if (!getSharedPreferences("vigil_onboarding", MODE_PRIVATE).getBoolean("completed", false)) {
+            currentPage = "Startup"
+        }
         Thread(Runnable {
             runCatching {
                 VigilAiAutomation.scheduleAll(applicationContext)
@@ -240,6 +243,17 @@ class MainActivity : SingleWindowActivity() {
         return enabled.contains(SiteGuardService::class.java.name, ignoreCase = true)
     }
 
+    fun openAccessibilitySettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .onFailure { showNotice("Could not open Accessibility settings.") }
+    }
+
+    fun finishStartupSetup() {
+        getSharedPreferences("vigil_onboarding", MODE_PRIVATE).edit()
+            .putBoolean("completed", true).apply()
+        navigateTo("Dashboard")
+    }
+
     fun addTask(task: StudyTask) {
         PlannerStore.add(this, task)
         StudyEventLedger.record(this, "task_created", JSONObject()
@@ -318,7 +332,10 @@ class MainActivity : SingleWindowActivity() {
 
     private fun writeExport(uri: Uri, requestCode: Int) {
         val bytes = when (requestCode) {
-            exportCompleteRequest -> VigilReportAnalytics.completeProfileJson(this).toByteArray(Charsets.UTF_8)
+            exportCompleteRequest -> JSONObject(VigilReportAnalytics.completeProfileJson(this))
+                .put("usageHistory", UsageTracker.exportJson(this))
+                .put("deviceBackupVersion", 2)
+                .toString(2).toByteArray(Charsets.UTF_8)
             exportReportPdfRequest -> VigilReportAnalytics.visualReportPdf(this)
             exportReportJsonRequest -> VigilReportAnalytics.visualReportJson(this).toByteArray(Charsets.UTF_8)
             exportTasksRequest -> PlannerStore.exportJson(this).toByteArray(Charsets.UTF_8)
@@ -344,12 +361,13 @@ class MainActivity : SingleWindowActivity() {
         VigilSettingsStore.importJson(this, settings.toString())
         root.optJSONArray("focusSessions")?.let { FocusTimerStore.importSessions(this, it) }
         root.optJSONArray("aiCoachInbox")?.let { AiChatStore.importJson(this, it) }
+        root.optJSONObject("usageHistory")?.let { UsageTracker.importJson(this, it) }
         darkTheme = getSharedPreferences("vigil_appearance", MODE_PRIVATE).getBoolean("espresso", false)
         settingsRevision++
         applySystemBars()
         StudyBacklogStore.reconcileWithCompletedTasks(this)
         refreshUi()
-        showNotice("Complete profile restored. API keys are not part of backups and must be entered again.")
+        showNotice("Full device backup restored, including app and website usage history. API keys must be entered again on this device.")
     }
 
     fun pickTestResultPdf(taskId: String) {
