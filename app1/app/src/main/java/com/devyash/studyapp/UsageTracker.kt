@@ -404,7 +404,7 @@ object UsageTracker {
 
     fun todayAppDuration(context: Context): Long {
         if (!VigilUserSession.isTracked(context)) return 0L
-        val start = dayStart()
+        val start = maxOf(dayStart(), VigilUserSession.trackingStartedAt(context))
         val stored = db(context).appDuration(start)
         val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
         val activeStart = prefs.getLong(APP_START, 0L)
@@ -416,7 +416,7 @@ object UsageTracker {
 
     fun todayLaunches(context: Context): Int {
         if (!VigilUserSession.isTracked(context)) return 0
-        val start = dayStart()
+        val start = maxOf(dayStart(), VigilUserSession.trackingStartedAt(context))
         val stored = db(context).appLaunches(start)
         val activeStart = context.getSharedPreferences(STATE, Context.MODE_PRIVATE).getLong(APP_START, 0L)
         return stored + if (activeStart >= start) 1 else 0
@@ -424,7 +424,7 @@ object UsageTracker {
 
     fun todaySiteVisits(context: Context): Int {
         if (!VigilUserSession.isTracked(context)) return 0
-        val start = dayStart()
+        val start = maxOf(dayStart(), VigilUserSession.trackingStartedAt(context))
         val stored = db(context).siteVisits(start)
         val activeStart = context.getSharedPreferences(STATE, Context.MODE_PRIVATE).getLong(SITE_START, 0L)
         return stored + if (activeStart >= start) 1 else 0
@@ -432,7 +432,7 @@ object UsageTracker {
 
     fun topAppsToday(context: Context, limit: Int = 5): List<UsageTotal> {
         if (!VigilUserSession.isTracked(context)) return emptyList()
-        val start = dayStart()
+        val start = maxOf(dayStart(), VigilUserSession.trackingStartedAt(context))
         val items = db(context).topApps(start, limit).toMutableList()
         val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
         val pkg = prefs.getString(APP_PKG, null)
@@ -460,7 +460,7 @@ object UsageTracker {
     /** Website time is a nested breakdown of browser app time, never added to app totals. */
     fun browserBreakdownToday(context: Context): Map<String, List<UsageTotal>> {
         if (!VigilUserSession.isTracked(context)) return emptyMap()
-        val start = dayStart()
+        val start = maxOf(dayStart(), VigilUserSession.trackingStartedAt(context))
         val totals = db(context).siteTotals(start).toMutableList()
         val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
         val activeDomain = prefs.getString(SITE_DOMAIN, null)
