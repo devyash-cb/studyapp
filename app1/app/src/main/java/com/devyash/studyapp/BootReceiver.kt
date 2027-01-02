@@ -10,11 +10,14 @@ import android.os.Build
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val action = intent.action
+        if (action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) return
         UsageTracker.closeAppSession(context)
         UsageTracker.closeSiteSession(context)
+        VigilUserSession.clear(context)
         VigilAiAutomation.scheduleAll(context)
         VigilAiAutomation.processQueue(context)
+        if (action == Intent.ACTION_MY_PACKAGE_REPLACED) return
         val prefs = context.getSharedPreferences("boot", 0)
         val now = System.currentTimeMillis()
         val last = prefs.getLong("last", 0L)
