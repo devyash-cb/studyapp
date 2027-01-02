@@ -2,6 +2,7 @@ package com.devyash.studyapp
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import org.json.JSONObject
 
 import androidx.compose.foundation.Canvas
@@ -6833,11 +6834,22 @@ private fun AiCoachScreen(activity: MainActivity) {
          .onFailure { status = it.message ?: "Could not read file." }
     }
     fun sendToAi(kind: String, planningDate: String? = null) {
-        runCatching {
+        try {
             val file = AiCoachExchange.create(activity, kind, planningDate)
-            activity.startActivity(Intent.createChooser(AiCoachExchange.shareIntent(activity, file), "Send ${file.title} to an AI app"))
-            status = "Created ${file.file.name}. Choose an AI app from the share sheet. The cache copy expires after 30 minutes."
-        }.onFailure { status = it.message ?: "Could not prepare share file." }
+            val sendIntent = AiCoachExchange.shareIntent(activity, file)
+            val chooser = Intent.createChooser(sendIntent, "Send ${file.title} to an AI app").apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.startActivity(chooser)
+            status = "Share sheet opened. Choose an AI app. Export expires after 30 minutes."
+            Toast.makeText(activity, "Choose an AI app to share the Vigil JSON.", Toast.LENGTH_LONG).show()
+        } catch (error: Throwable) {
+            val message = error.localizedMessage?.takeIf { it.isNotBlank() }
+                ?: error.javaClass.simpleName
+            status = "Could not share: $message"
+            Toast.makeText(activity, status, Toast.LENGTH_LONG).show()
+            android.util.Log.e("VigilAiCoach", "AI Coach export/share failed ($kind)", error)
+        }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         SectionTitle("AI COACH WORKSPACE", "Export local context to an AI app, then import its structured response.")
