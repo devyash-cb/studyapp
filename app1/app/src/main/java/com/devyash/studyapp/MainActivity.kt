@@ -243,11 +243,6 @@ class MainActivity : SingleWindowActivity() {
         return enabled.contains(SiteGuardService::class.java.name, ignoreCase = true)
     }
 
-    fun openAccessibilitySettings() {
-        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            .onFailure { showNotice("Could not open Accessibility settings.") }
-    }
-
     fun finishStartupSetup() {
         getSharedPreferences("vigil_onboarding", MODE_PRIVATE).edit()
             .putBoolean("completed", true).apply()
@@ -394,6 +389,11 @@ class MainActivity : SingleWindowActivity() {
     }
 
     fun analyzePendingTestPdf() {
+        if (!VigilUserSession.isTracked(this)) {
+            testPdfAnalysisStatus = "Select Yash at screen unlock before sending tracked study data to AI."
+            refreshUi()
+            return
+        }
         val taskId = pendingTestPdfTaskId ?: return
         val bytes = pendingTestPdfBytes ?: return
         testPdfAnalysisStatus = "Sending the selected PDF to Gemini for analysis…"
