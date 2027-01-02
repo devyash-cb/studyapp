@@ -148,11 +148,16 @@ internal class AssistiveBallController(
             "select" -> Color.rgb(99, 102, 241)
             else -> Color.rgb(99, 102, 241)
         }
-        view.background = GradientDrawable().apply {
+        view.background = GradientDrawable(
+            if (phase == "select") GradientDrawable.Orientation.TL_BR else GradientDrawable.Orientation.LEFT_RIGHT,
+            if (phase == "select") intArrayOf(
+                Color.rgb(34, 211, 238), Color.rgb(99, 102, 241),
+                Color.rgb(217, 70, 239), Color.rgb(34, 211, 238)
+            ) else intArrayOf(Color.rgb(18, 24, 39), Color.rgb(18, 24, 39))
+        ).apply {
             shape = if (running) GradientDrawable.RECTANGLE else GradientDrawable.OVAL
             cornerRadius = if (running) dp(18).toFloat() else dp(size()).toFloat()
-            setColor(Color.rgb(18, 24, 39))
-            setStroke(dp(border()), color)
+            setStroke(dp(border()), if (phase == "select") Color.WHITE else color)
         }
     }
 
