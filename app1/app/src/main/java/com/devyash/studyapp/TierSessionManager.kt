@@ -21,7 +21,7 @@ object TierSessionManager {
         prefs(context).getInt("duration_tier_$tier", 10).coerceIn(5, 60)
 
     fun setDurationMinutes(context: Context, tier: Int, minutes: Int) {
-        if (tier !in 1..2 || minutes !in listOf(5, 10, 30, 60)) return
+        if (tier !in 1..2 || minutes !in 5..60) return
         val p = prefs(context)
         p.edit().putInt("duration_tier_$tier", minutes).apply()
         val cap = minutes * 60_000L
