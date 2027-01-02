@@ -182,8 +182,13 @@ internal class AssistiveBallController(
         val cropKey = raw + ":" + prefs.getInt("icon_crop_x", 50) + ":" + prefs.getInt("icon_crop_y", 50) + ":" + prefs.getInt("icon_crop_zoom", 100)
         if (cachedIconUri != cropKey) {
             cachedIcon = runCatching {
-                val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
-                val bitmap = context.contentResolver.openInputStream(Uri.parse(raw))?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+                val uri = Uri.parse(raw)
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 640) sample *= 2
+                val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                val bitmap = context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
                 if (bitmap == null) null else CircleCropIcon(bitmap, dp((size() * 0.66f).toInt()).coerceAtLeast(dp(24)), prefs.getInt("icon_crop_x", 50), prefs.getInt("icon_crop_y", 50), prefs.getInt("icon_crop_zoom", 100))
             }.getOrNull()
             cachedIconUri = cropKey
