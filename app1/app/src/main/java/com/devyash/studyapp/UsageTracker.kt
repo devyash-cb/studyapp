@@ -282,12 +282,14 @@ object UsageTracker {
         }
 
     fun exportJson(context: Context): JSONObject {
+        require(VigilUserSession.isTracked(context)) { "Select Yash before exporting tracked usage history." }
         closeAppSession(context)
         closeSiteSession(context)
         return db(context).exportJson()
     }
 
     fun importJson(context: Context, root: JSONObject) {
+        require(VigilUserSession.isTracked(context)) { "Select Yash before restoring tracked usage history." }
         context.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit().clear().apply()
         db(context).importJson(root)
         VigilUserSession.setTrackingStartedAt(context, root.optLong("trackedSince", 0L))
@@ -401,6 +403,7 @@ object UsageTracker {
     }
 
     fun todayAppDuration(context: Context): Long {
+        if (!VigilUserSession.isTracked(context)) return 0L
         val start = dayStart()
         val stored = db(context).appDuration(start)
         val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
@@ -412,6 +415,7 @@ object UsageTracker {
     }
 
     fun todayLaunches(context: Context): Int {
+        if (!VigilUserSession.isTracked(context)) return 0
         val start = dayStart()
         val stored = db(context).appLaunches(start)
         val activeStart = context.getSharedPreferences(STATE, Context.MODE_PRIVATE).getLong(APP_START, 0L)
@@ -419,6 +423,7 @@ object UsageTracker {
     }
 
     fun todaySiteVisits(context: Context): Int {
+        if (!VigilUserSession.isTracked(context)) return 0
         val start = dayStart()
         val stored = db(context).siteVisits(start)
         val activeStart = context.getSharedPreferences(STATE, Context.MODE_PRIVATE).getLong(SITE_START, 0L)
@@ -426,6 +431,7 @@ object UsageTracker {
     }
 
     fun topAppsToday(context: Context, limit: Int = 5): List<UsageTotal> {
+        if (!VigilUserSession.isTracked(context)) return emptyList()
         val start = dayStart()
         val items = db(context).topApps(start, limit).toMutableList()
         val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
@@ -453,6 +459,7 @@ object UsageTracker {
 
     /** Website time is a nested breakdown of browser app time, never added to app totals. */
     fun browserBreakdownToday(context: Context): Map<String, List<UsageTotal>> {
+        if (!VigilUserSession.isTracked(context)) return emptyMap()
         val start = dayStart()
         val totals = db(context).siteTotals(start).toMutableList()
         val prefs = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
@@ -526,7 +533,8 @@ object UsageTracker {
     }
 
     fun recentToday(context: Context, limit: Int = 12): List<UsageActivity> {
-        val start = dayStart()
+        if (!VigilUserSession.isTracked(context)) return emptyList()
+        val start = maxOf(dayStart(), VigilUserSession.trackingStartedAt(context))
         val labels = SitePolicy.customEntries(context).associate { it.first to it.second }
         val items = db(context).recent(start, limit).map { item ->
             if (item.kind == "site") {
@@ -558,7 +566,8 @@ object UsageTracker {
     }
 
     fun aiReadySummaryToday(context: Context): String {
-        var summary = db(context).aiSummary(dayStart(), System.currentTimeMillis())
+        if (!VigilUserSession.isTracked(context)) return "No Yash tracking session is active."
+        var summary = db(context).aiSummary(maxOf(dayStart(), VigilUserSession.trackingStartedAt(context)), System.currentTimeMillis())
         SitePolicy.customEntries(context).forEach { (domain, displayName) ->
             if (displayName.isNotBlank()) summary = summary.replace(domain, "$domain ($displayName)")
         }
