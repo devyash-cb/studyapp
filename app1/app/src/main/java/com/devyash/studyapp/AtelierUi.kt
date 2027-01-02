@@ -5100,6 +5100,21 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
     var uninstallConfirmOpen by remember { mutableStateOf(false) }
     var uninstallPhrase by remember { mutableStateOf("") }
     SectionTitle("VIGIL CONTROLS", "A cleaner control centre. Choose a section to manage only the settings you need.")
+    AtelierCard {
+        val overlayAllowed = android.provider.Settings.canDrawOverlays(activity)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("Assistive Ball overlay", size = 15, color = c.ink, weight = FontWeight.SemiBold)
+                AText("Floating timer, quick actions and screen-region capture.", size = 10, color = c.muted)
+            }
+            AtelierStamp(if (overlayAllowed) "ON" else "OFF", if (overlayAllowed) "sage" else "ochre")
+        }
+        if (!overlayAllowed) {
+            Spacer(Modifier.height(8.dp))
+            AtelierButton("Enable overlay permission", modifier = Modifier.fillMaxWidth(), primary = true,
+                onClick = { activity.openAssistiveBallOverlaySettings() })
+        }
+    }
     AtelierCard(compact = true) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("General", "Schedule", "Notifications", "AI & Content", "Backup").forEach { item ->
