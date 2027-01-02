@@ -722,6 +722,7 @@ private fun StartupAccessScreen(activity: MainActivity) {
     val c = LocalAtelier.current
     val revision = LocalAtelierRevision.current
     val accessibility = remember(revision) { activity.trackingEnabled() }
+    val overlayPermission = remember(revision) { android.provider.Settings.canDrawOverlays(activity) }
     val notifications = remember(revision) { android.os.Build.VERSION.SDK_INT < 33 ||
         activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
         android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -755,13 +756,19 @@ private fun StartupAccessScreen(activity: MainActivity) {
         else AText("Permission granted or not required on this Android version.", size = 10, color = c.sage)
     }
     AtelierCard {
-        AText("Other Android permissions", size = 15, color = c.ink, weight = FontWeight.SemiBold)
-        Spacer(Modifier.height(6.dp))
-        AText("Display over other apps: Vigil uses Android's accessibility-overlay window type, so a separate overlay permission is not required for its current blocker and timer overlays.", size = 10, color = c.muted)
-        Spacer(Modifier.height(6.dp))
-        AText("Usage access: not required; app and website sessions are observed through the enabled accessibility service.", size = 10, color = c.muted)
-        Spacer(Modifier.height(6.dp))
-        AText("Device administrator: deliberately not requested. Vigil does not need device-admin powers to block apps, and Android must retain normal force-stop and uninstall controls.", size = 10, color = c.muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AText("Display over other apps", size = 15, color = c.ink, weight = FontWeight.SemiBold)
+                AText("Required for the draggable Assistive Ball and its floating controls.", size = 10, color = c.muted)
+            }
+            AtelierStamp(if (overlayPermission) "ON" else "NEEDED", if (overlayPermission) "sage" else "ochre")
+        }
+        Spacer(Modifier.height(8.dp))
+        if (!overlayPermission) AtelierButton("Allow display over other apps", modifier = Modifier.fillMaxWidth(),
+            primary = true, onClick = { activity.openAssistiveBallOverlaySettings() })
+        else AText("Granted. The Assistive Ball can appear over other apps while Vigil's accessibility service is enabled.", size = 10, color = c.sage)
+        Spacer(Modifier.height(10.dp))
+        AText("Usage access is not required; app and website sessions are observed through Accessibility. Device Administrator is not requested. Android retains normal force-stop and uninstall controls.", size = 10, color = c.muted)
     }
     Spacer(Modifier.height(6.dp))
     AtelierButton("Continue to Vigil", modifier = Modifier.fillMaxWidth(), primary = true,
