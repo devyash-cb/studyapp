@@ -103,7 +103,10 @@ object AiCoachExchange {
         file.writeText(export.toString(2), Charsets.UTF_8)
 
         val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-        scheduleCleanup(context, fileName)
+        // Sharing must never depend on WorkManager being initialized. Some devices or
+        // startup states can reject WorkManager access; the export remains shareable and
+        // the next export also prunes files older than 30 minutes.
+        runCatching { scheduleCleanup(context.applicationContext, fileName) }
         return ShareFile(file, uri, "application/json", title, prompt)
     }
 
