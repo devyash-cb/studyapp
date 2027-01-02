@@ -30,6 +30,10 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.ViewTreeSavedStateRegistryOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,9 +50,17 @@ import java.text.DateFormat
 import java.util.Date
 import kotlin.math.ceil
 
-class SiteGuardService : AccessibilityService(), LifecycleOwner {
+class SiteGuardService : AccessibilityService(), LifecycleOwner, SavedStateRegistryOwner {
     private val serviceLifecycle = LifecycleRegistry(this)
+    private val savedStateController = SavedStateRegistryController.create(this)
     override val lifecycle: Lifecycle get() = serviceLifecycle
+    override val savedStateRegistry get() = savedStateController.savedStateRegistry
+
+    override fun onCreate() {
+        super.onCreate()
+        savedStateController.performAttach()
+        savedStateController.performRestore(null)
+    }
     private var overlayView: ComposeView? = null
     private var overlayTarget = ""
     private var overlayTier = 0
@@ -91,9 +103,10 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenOff = true
+                    getSharedPreferences("vigil_user_chooser", MODE_PRIVATE).edit()
+                        .putLong("screen_off_at_ms", System.currentTimeMillis()).apply()
                     UsageTracker.closeAppSession(this@SiteGuardService)
                     UsageTracker.closeSiteSession(this@SiteGuardService)
-                    VigilUserSession.clear(this@SiteGuardService)
                     removeUserChooser()
                     TierSessionManager.leaveForeground(this@SiteGuardService)
                     lastApp = ""
@@ -106,7 +119,16 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     screenOff = false
-                    showUserChooser()
+                    val prefs = getSharedPreferences("vigil_user_chooser", MODE_PRIVATE)
+                    val screenOffAt = prefs.getLong("screen_off_at_ms", 0L)
+                    prefs.edit().remove("screen_off_at_ms").apply()
+                    val lockedFor = if (screenOffAt > 0L) System.currentTimeMillis() - screenOffAt else 0L
+                    if (lockedFor >= 10L * 60L * 1000L) {
+                        VigilUserSession.clear(this@SiteGuardService)
+                        showUserChooser()
+                    }
+                    handler.removeCallbacks(periodicAudit)
+                    handler.post(periodicAudit)
                 }
             }
         }
@@ -186,10 +208,9 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         }
         syncTimerOverlay()
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        screenOff = keyguard.isKeyguardLocked
         UsageTracker.closeAppSession(this)
         UsageTracker.closeSiteSession(this)
-        VigilUserSession.clear(this)
-        if (!keyguard.isKeyguardLocked) showUserChooser()
         handler.postDelayed(periodicAudit, 1_000L)
     }
 
@@ -265,10 +286,6 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        if (!screenOff && userChooserView == null && VigilUserSession.activeProfile(this).isBlank()) {
-            val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
-            if (!keyguard.isKeyguardLocked) showUserChooser()
-        }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             handler.removeCallbacks(periodicAudit)
             handler.post(periodicAudit)
@@ -628,7 +645,8 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             isFocusable = true
             isFocusableInTouchMode = true
         }
-        view.setTag(androidx.lifecycle.runtime.R.id.view_tree_lifecycle_owner, this)
+        ViewTreeLifecycleOwner.set(view, this)
+        ViewTreeSavedStateRegistryOwner.set(view, this)
         overlayView = view
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -861,7 +879,10 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     private fun handleAssistiveTimerAction(action: String) {
         val state = FocusTimerStore.snapshot(this)
         when (action) {
-            "start" -> FocusTimerStore.start(this)
+            "start" -> {
+                if (!state.active) FocusTimerStore.configure(this, mode = "breakcap")
+                FocusTimerStore.start(this)
+            }
             "toggle_pause" -> if (state.paused) FocusTimerStore.resume(this) else FocusTimerStore.pause(this)
             "break" -> FocusTimerStore.takeBreak(this)
             "unexpected" -> FocusTimerStore.startUnexpected(this)
