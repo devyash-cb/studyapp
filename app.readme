@@ -190,3 +190,14 @@ The import panel accepts pasted JSON or a selected JSON file:
 Five verified reference documents are bundled under `app/src/main/assets/ai_knowledge/coach/` and exposed through the local knowledge allowlist: `planner_tasks.md`, `daily_report.md`, `syllabus_backlog_updates.md`, `weekly_report.md`, and `monthly_report.md`.
 
 The previous AI Coach composable source is preserved at `app1/legacy/AiCoachScreen.kt.disabled`; it is not compiled. The rebuilt page is currently implemented in `AtelierUi.kt`. Share files are created in the app cache and exposed through a non-exported AndroidX FileProvider.
+
+
+## First-run setup, unlock profiles and device migration
+
+- A fresh install opens a setup page for Accessibility and notification permission.
+- Accessibility is required for app/site blocking and the unlock-time identity prompt. Notification permission is requested on Android 13+.
+- Vigil uses accessibility overlays, so separate Display over other apps permission and Device Administrator access are not required or requested.
+- Each screen unlock asks who is using the device: **Yash**, **Lakshya** or **GUEST**. Only Yash's app/website usage is tracked and included in AI context. Selecting Lakshya or GUEST pauses an active focus timer and does not record their app/site usage.
+- App and website activity from before Yash tracking was first enabled is treated as unattributed and excluded from Yash's AI evidence.
+- Settings → Backup → **Export complete profile JSON** includes the supported profile data and app/website usage history. Import restores those records on another device. Provider API keys are excluded and must be entered again.
+- Android still controls force-stop, service disabling and uninstall. Vigil cannot guarantee that Android or the device vendor will never stop its service.
