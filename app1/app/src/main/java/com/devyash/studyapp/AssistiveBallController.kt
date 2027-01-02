@@ -112,10 +112,19 @@ internal class AssistiveBallController(
         }
     }
 
-    fun refresh(timerActive: Boolean, phase: String) {
+    fun refresh(timerActive: Boolean, phase: String, secondsRemaining: Long = 0L) {
         val view = ball ?: return
         val running = timerActive
-        view.text = if (running) "⏱" else "V"
+        val p = params
+        if (running) {
+            view.textSize = 10f
+            view.text = String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", secondsRemaining.coerceAtLeast(0L) / 3600L, (secondsRemaining.coerceAtLeast(0L) / 60L) % 60L, secondsRemaining.coerceAtLeast(0L) % 60L)
+            p?.let { it.width = dp(92); it.height = dp(48); runCatching { wm.updateViewLayout(view, it) } }
+        } else {
+            view.textSize = 20f
+            view.text = "V"
+            p?.let { it.width = dp(size()); it.height = dp(size()); runCatching { wm.updateViewLayout(view, it) } }
+        }
         val color = when (phase) {
             "unexpected" -> Color.rgb(239, 68, 68)
             "break" -> Color.rgb(245, 158, 11)
@@ -124,7 +133,8 @@ internal class AssistiveBallController(
             else -> Color.rgb(99, 102, 241)
         }
         view.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
+            shape = if (running) GradientDrawable.RECTANGLE else GradientDrawable.OVAL
+            cornerRadius = if (running) dp(18).toFloat() else dp(size()).toFloat()
             setColor(Color.rgb(18, 24, 39))
             setStroke(dp(border()), color)
         }
