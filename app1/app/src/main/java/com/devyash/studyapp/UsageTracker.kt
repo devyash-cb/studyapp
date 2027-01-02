@@ -216,6 +216,7 @@ private class UsageDatabase(context: Context) :
                 .put("durationMs", cursor.getLong(4)))
         }
         return JSONObject().put("schema", "vigil.usage-history.v1")
+            .put("trackedSince", VigilUserSession.trackingStartedAt(context))
             .put("appSessions", apps).put("websiteSessions", sites)
     }
 
@@ -289,6 +290,7 @@ object UsageTracker {
     fun importJson(context: Context, root: JSONObject) {
         context.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit().clear().apply()
         db(context).importJson(root)
+        VigilUserSession.setTrackingStartedAt(context, root.optLong("trackedSince", 0L))
     }
 
     fun foregroundApp(context: Context, packageName: String) {
@@ -481,8 +483,10 @@ object UsageTracker {
 
     /** Historical app/site session rows for report ranges; nested website rows remain separate. */
     fun recentHistory(context: Context, since: Long, limit: Int = 1000): List<UsageActivity> {
+        if (!VigilUserSession.isTracked(context)) return emptyList()
+        val effectiveSince = maxOf(since, VigilUserSession.trackingStartedAt(context))
         val labels = SitePolicy.customEntries(context).associate { it.first to it.second }
-        val rows = db(context).recent(since, limit.coerceIn(1, 5000)).map { item ->
+        val rows = db(context).recent(effectiveSince, limit.coerceIn(1, 5000)).map { item ->
             if (item.kind == "site") {
                 val displayName = labels[item.title].orEmpty()
                 if (displayName.isBlank()) item else item.copy(title = item.title + " (" + displayName + ")")
@@ -496,10 +500,10 @@ object UsageTracker {
         prefs.getString(APP_PKG, null)?.let { packageName ->
             val started = prefs.getLong(APP_START, now)
             if (now > started) {
-                val from = maxOf(started, since)
+                val from = maxOf(started, effectiveSince)
                 val wall = (now - from).coerceAtLeast(0L)
                 val elapsedStart = prefs.getLong(APP_START_ELAPSED, 0L)
-                val elapsed = if (started >= since && elapsedStart > 0L)
+                val elapsed = if (started >= effectiveSince && elapsedStart > 0L)
                     (SystemClock.elapsedRealtime() - elapsedStart).coerceAtLeast(0L) else wall
                 val label = prefs.getString(APP_LABEL, packageName) ?: packageName
                 rows.add(UsageActivity("Opened " + label, minOf(wall, elapsed), from, "app"))
@@ -508,10 +512,10 @@ object UsageTracker {
         prefs.getString(SITE_DOMAIN, null)?.let { domain ->
             val started = prefs.getLong(SITE_START, now)
             if (now > started) {
-                val from = maxOf(started, since)
+                val from = maxOf(started, effectiveSince)
                 val wall = (now - from).coerceAtLeast(0L)
                 val elapsedStart = prefs.getLong(SITE_START_ELAPSED, 0L)
-                val elapsed = if (started >= since && elapsedStart > 0L)
+                val elapsed = if (started >= effectiveSince && elapsedStart > 0L)
                     (SystemClock.elapsedRealtime() - elapsedStart).coerceAtLeast(0L) else wall
                 val displayName = labels[domain].orEmpty()
                 val title = if (displayName.isBlank()) domain else domain + " (" + displayName + ")"
@@ -562,8 +566,9 @@ object UsageTracker {
     }
 
     fun aiReadySummaryWeek(context: Context): String {
+        if (!VigilUserSession.isTracked(context)) return "No Yash tracking session is active."
         val end = System.currentTimeMillis()
-        val start = end - 7L * 24L * 60L * 60L * 1000L
+        val start = maxOf(end - 7L * 24L * 60L * 60L * 1000L, VigilUserSession.trackingStartedAt(context))
         var summary = db(context).aiSummary(start, end)
         SitePolicy.customEntries(context).forEach { (domain, displayName) ->
             if (displayName.isNotBlank()) summary = summary.replace(domain, "$domain ($displayName)")
