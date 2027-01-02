@@ -744,8 +744,20 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
                 gravity = Gravity.CENTER
                 setTextColor(tint)
                 setPadding(overlayDp(18), overlayDp(12), overlayDp(18), overlayDp(12))
-                setOnClickListener { onClick() }
-                if (onLongClick != null) setOnLongClickListener { onLongClick(); true }
+                if (onLongClick == null) {
+                    setOnClickListener { onClick() }
+                } else {
+                    var fired = false
+                    val hold = Runnable { fired = true; onLongClick() }
+                    setOnTouchListener { _, event ->
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN -> { fired = false; handler.postDelayed(hold, 3_000L); true }
+                            MotionEvent.ACTION_UP -> { handler.removeCallbacks(hold); if (!fired) onClick(); true }
+                            MotionEvent.ACTION_CANCEL -> { handler.removeCallbacks(hold); true }
+                            else -> true
+                        }
+                    }
+                }
                 contentDescription = if (label == "✓") "Confirm selected area. Hold for three seconds to choose a prompt." else "Cancel selected area"
             }
             root.addView(button, LinearLayout.LayoutParams(overlayDp(68), overlayDp(58)).apply {
