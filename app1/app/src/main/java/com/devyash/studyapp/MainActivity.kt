@@ -317,7 +317,7 @@ class MainActivity : SingleWindowActivity() {
         startActivityForResult(intent, requestCode)
     }
 
-    fun exportCompleteProfile() = createExportDocument(exportCompleteRequest, "application/json", "Vigil-Complete-Profile.json")
+    fun exportCompleteProfile() = createExportDocument(exportCompleteRequest, "application/json", "Vigil-Full-Device-Backup.json")
     fun exportVisualReportPdf() = createExportDocument(exportReportPdfRequest, "application/pdf", "Vigil-Visual-Reports.pdf")
     fun exportVisualReportJson() = createExportDocument(exportReportJsonRequest, "application/json", "Vigil-Visual-Reports.json")
     fun exportTasksJson() = createExportDocument(exportTasksRequest, "application/json", "Vigil-Tasks.json")
