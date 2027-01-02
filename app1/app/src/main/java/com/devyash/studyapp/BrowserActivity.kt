@@ -96,25 +96,42 @@ class BrowserActivity : SingleWindowActivity() {
     }
 
     private val YOUTUBE_EDUCATION_FILTER = """
-        (function() {
-          const deny = /gaming|gameplay|bgmi|free fire|minecraft|gta 5|gta v|pubg|fortnite|valorant|reaction|roast|prank|funny moments|comedy|challenge video|daily vlog|meme compilation|music video|dance video|trolling|stream highlights|speedrun/i;
-          const allow = /class 10|class 11|class 12|jee|neet|ncert|physics wallah|jee wallah|neet wallah|pw vidyapeeth|alakh pandey|physics|chemistry|mathematics|maths|biology|lecture|chapter|concept|pyq|previous year question|question practice|solutions|derivation|formula|revision|mock test|board exam|cbse|tutorial|course|study|school|engineering|medical entrance/i;
+        (() => {
+          if (window.__vigilStudyFilterInstalled) return;
+          window.__vigilStudyFilterInstalled = true;
+          const deny = /gaming|gameplay|bgmi|free fire|minecraft|gta ?[v5]|pubg|fortnite|valorant|reaction|roast|prank|funny moments|comedy|challenge video|daily vlog|meme|music video|dance video|trolling|stream highlights|speedrun|celebrity gossip/i;
+          const allow = /class ?(9|10|11|12)|jee|neet|ncert|physics wallah|jee wallah|neet wallah|pw vidyapeeth|alakh pandey|physics|chemistry|mathematics|maths|biology|lecture|chapter|concept|pyq|previous year question|question practice|solution|derivation|formula|revision|mock test|board exam|cbse|tutorial|course|study|school|engineering|medical entrance/i;
+          const selectors = ["ytd-reel-shelf-renderer","ytd-rich-shelf-renderer[is-shorts]","ytd-guide-entry-renderer a[title*=Shorts]","a[href^=\"/shorts\"]","ytd-mini-guide-entry-renderer a[aria-label*=Shorts]"];
+          const hide = el => { if (el && el.style) el.style.setProperty("display","none","important"); };
+          const inspect = card => {
+            if (!card || card.dataset.vigilChecked === "1") return;
+            const title = (card.innerText || card.getAttribute("aria-label") || "").slice(0, 1600);
+            if (!title.trim()) return;
+            card.dataset.vigilChecked = "1";
+            if (deny.test(title) || !allow.test(title)) hide(card);
+          };
           const prune = () => {
-            document.querySelectorAll('a[href*="/shorts/"], ytd-reel-shelf-renderer, ytd-rich-shelf-renderer[is-shorts]').forEach(e => e.remove());
-            document.querySelectorAll('ytd-video-renderer, ytd-rich-item-renderer, ytd-compact-video-renderer').forEach(card => {
-              const title = (card.innerText || '').slice(0, 1200);
-              if (deny.test(title) || !allow.test(title)) card.style.display = 'none';
-            });
-            const title = document.querySelector('h1.ytd-watch-metadata')?.innerText || '';
-            if (deny.test(title) || !allow.test(title)) {
-              document.body.innerHTML = '<main style="font:16px sans-serif;padding:28px;text-align:center">This video does not match the educational viewing rules. Return to your study browser.</main>';
+            selectors.forEach(s => document.querySelectorAll(s).forEach(hide));
+            document.querySelectorAll("ytd-video-renderer,ytd-rich-item-renderer,ytd-compact-video-renderer,ytd-grid-video-renderer,ytd-playlist-renderer").forEach(inspect);
+            const path = location.pathname;
+            if (path.startsWith("/shorts/")) {
+              history.replaceState(null,"","/");
+              document.querySelector("ytd-app")?.scrollTo(0,0);
+            }
+            const title = document.querySelector("h1.ytd-watch-metadata")?.innerText || "";
+            const player = document.querySelector("#player");
+            if (path.startsWith("/watch") && title && (deny.test(title) || !allow.test(title))) {
+              if (player) { player.style.visibility = "hidden"; player.style.pointerEvents = "none"; }
+              let notice = document.getElementById("vigil-study-block");
+              if (!notice) { notice = document.createElement("div"); notice.id = "vigil-study-block"; notice.textContent = "This video does not match the educational viewing rules."; notice.style.cssText = "position:fixed;z-index:999999;inset:18% 8%;display:grid;place-items:center;background:#111827;color:white;border:2px solid #818cf8;border-radius:22px;padding:28px;text-align:center;font:600 18px sans-serif"; document.body.appendChild(notice); }
             }
           };
+          let scheduled = false;
+          const schedule = () => { if (scheduled) return; scheduled = true; setTimeout(() => { scheduled = false; prune(); }, 180); };
           prune();
-          if (!window.__vigilEducationObserver) {
-            window.__vigilEducationObserver = new MutationObserver(prune);
-            window.__vigilEducationObserver.observe(document.documentElement, {childList:true,subtree:true});
-          }
+          new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});
+          window.addEventListener("yt-navigate-finish",schedule);
+          window.addEventListener("popstate",schedule);
         })();
     """.trimIndent()
 
