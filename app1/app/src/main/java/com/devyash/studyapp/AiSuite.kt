@@ -312,30 +312,49 @@ object AiContextBuilder {
 }
 
 object AiStructureContextBuilder {
+    /**
+     * Column-oriented matrices avoid repeating subject/chapter labels on every topic row.
+     * Row values must be interpreted by their matching columns array.
+     */
     fun build(context: Context): String {
-        val chapters = JSONArray()
-        StudyPlanningStore.chapters(context).take(500).forEach { chapter ->
-            chapters.put(JSONObject().put("id", chapter.id).put("subject", chapter.subject)
-                .put("chapter", chapter.chapter).put("status", chapter.status)
-                .put("classLevel", chapter.classLevel).put("weightage", chapter.weightage ?: JSONObject.NULL))
+        val chapters = StudyPlanningStore.chapters(context).take(500)
+        val chapterRows = JSONArray().also { rows ->
+            chapters.forEach { chapter ->
+                rows.put(JSONArray()
+                    .put(chapter.id).put(chapter.subject).put(chapter.chapter)
+                    .put(chapter.status).put(chapter.classLevel)
+                    .put(chapter.weightage ?: JSONObject.NULL))
+            }
         }
-        val topics = JSONArray()
-        StudyTopicStore.all(context).take(3000).forEach { topic ->
-            topics.put(JSONObject().put("id", topic.id).put("subject", topic.subject)
-                .put("chapter", topic.chapter).put("topic", topic.title)
-                .put("progress", JSONObject().put("lecture", topic.lectureStatus)
-                    .put("notes", topic.notesStatus).put("practice", topic.practiceStatus)
-                    .put("chapter_test", topic.chapterTestStatus).put("revision", topic.revisionStatus)
-                    .put("mastery", topic.masteryStatus))
-                .put("backlogParts", JSONArray(topic.backlogParts.toList())))
+        val topics = StudyTopicStore.all(context).take(3000)
+        val topicRows = JSONArray().also { rows ->
+            topics.forEach { topic ->
+                rows.put(JSONArray()
+                    .put(topic.id).put(topic.chapterId).put(topic.title)
+                    .put(topic.lectureStatus).put(topic.notesStatus)
+                    .put(topic.practiceStatus).put(topic.chapterTestStatus)
+                    .put(topic.revisionStatus).put(topic.masteryStatus)
+                    .put(JSONArray(topic.backlogParts.toList())))
+            }
         }
-        val backlogs = JSONArray()
-        StudyBacklogStore.all(context).take(1000).forEach { item ->
-            backlogs.put(JSONObject().put("id", item.id).put("type", item.type)
-                .put("title", item.title).put("subject", item.subject).put("chapter", item.chapter)
-                .put("note", item.note).put("done", item.done))
+        val backlogRows = JSONArray().also { rows ->
+            StudyBacklogStore.all(context).take(1000).forEach { item ->
+                rows.put(JSONArray().put(item.id).put(item.type).put(item.title)
+                    .put(item.subject).put(item.chapter).put(item.note).put(item.done))
+            }
         }
-        return JSONObject().put("chapters", chapters).put("topics", topics).put("backlogs", backlogs).toString(2).take(26000)
+        return JSONObject()
+            .put("encoding", "vigil.structure-matrix.v1")
+            .put("chapters", JSONObject()
+                .put("columns", JSONArray(listOf("id", "subject", "chapter", "status", "classLevel", "weightage")))
+                .put("rows", chapterRows))
+            .put("topics", JSONObject()
+                .put("columns", JSONArray(listOf("id", "chapterId", "topic", "lecture", "notes", "practice", "chapterTest", "revision", "mastery", "backlogParts")))
+                .put("rows", topicRows))
+            .put("backlogs", JSONObject()
+                .put("columns", JSONArray(listOf("id", "type", "title", "subject", "chapter", "note", "done")))
+                .put("rows", backlogRows))
+            .toString()
     }
 }
 
