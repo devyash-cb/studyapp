@@ -43,6 +43,12 @@ internal class AssistiveBallController(
     private var moved = false
     private var holdTriggered = false
     private var holdTask: Runnable? = null
+    private var lastMoveX = 0f
+    private var lastMoveY = 0f
+    private var lastMoveAt = 0L
+    private var velocityX = 0f
+    private var velocityY = 0f
+    private var flingTask: Runnable? = null
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
     private fun size() = prefs.getInt("size_dp", 54).coerceIn(42, 84)
@@ -73,6 +79,9 @@ internal class AssistiveBallController(
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX; downY = e.rawY
                     startX = p.x; startY = p.y
+                    lastMoveX = e.rawX; lastMoveY = e.rawY; lastMoveAt = android.os.SystemClock.uptimeMillis()
+                    velocityX = 0f; velocityY = 0f
+                    flingTask?.let(handler::removeCallbacks); flingTask = null
                     moved = false; holdTriggered = false
                     val task = Runnable {
                         if (!moved) {
@@ -93,6 +102,11 @@ internal class AssistiveBallController(
                         holdTask?.let(handler::removeCallbacks)
                         p.x = (startX + dx).coerceIn(0, (context.resources.displayMetrics.widthPixels - v.width).coerceAtLeast(0))
                         p.y = (startY + dy).coerceIn(0, (context.resources.displayMetrics.heightPixels - v.height).coerceAtLeast(0))
+                        val now = android.os.SystemClock.uptimeMillis()
+                        val dt = (now - lastMoveAt).coerceAtLeast(1L).toFloat()
+                        velocityX = (e.rawX - lastMoveX) / dt * 16f
+                        velocityY = (e.rawY - lastMoveY) / dt * 16f
+                        lastMoveX = e.rawX; lastMoveY = e.rawY; lastMoveAt = now
                         runCatching { wm.updateViewLayout(v, p) }
                     }
                     true
@@ -100,6 +114,7 @@ internal class AssistiveBallController(
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     holdTask?.let(handler::removeCallbacks)
                     prefs.edit().putInt("x", p.x).putInt("y", p.y).apply()
+                    if (moved && e.actionMasked == MotionEvent.ACTION_UP) fling(v, p, velocityX, velocityY)
                     if (!moved && !holdTriggered && e.actionMasked == MotionEvent.ACTION_UP) toggleMenu()
                     true
                 }
@@ -138,6 +153,29 @@ internal class AssistiveBallController(
             setColor(Color.rgb(18, 24, 39))
             setStroke(dp(border()), color)
         }
+    }
+
+    private fun fling(view: View, p: WindowManager.LayoutParams, initialX: Float, initialY: Float) {
+        var vx = initialX.coerceIn(-30f, 30f)
+        var vy = initialY.coerceIn(-30f, 30f)
+        if (abs(vx) + abs(vy) < 5f) return
+        val maxX = (context.resources.displayMetrics.widthPixels - view.width).coerceAtLeast(0)
+        val maxY = (context.resources.displayMetrics.heightPixels - view.height).coerceAtLeast(0)
+        var frames = 0
+        val task = object : Runnable {
+            override fun run() {
+                if (ball !== view || frames++ > 42) return
+                p.x += vx.toInt(); p.y += vy.toInt()
+                if (p.x < 0 || p.x > maxX) { p.x = p.x.coerceIn(0,maxX); vx = -vx * .48f }
+                if (p.y < 0 || p.y > maxY) { p.y = p.y.coerceIn(0,maxY); vy = -vy * .48f }
+                runCatching { wm.updateViewLayout(view,p) }
+                vx *= .88f; vy *= .88f
+                prefs.edit().putInt("x",p.x).putInt("y",p.y).apply()
+                if (abs(vx)+abs(vy)>1.2f) handler.postDelayed(this,16L) else flingTask=null
+            }
+        }
+        flingTask=task
+        handler.post(task)
     }
 
     private fun toggleMenu() {
@@ -239,6 +277,7 @@ internal class AssistiveBallController(
 
     fun hide() {
         holdTask?.let(handler::removeCallbacks); holdTask=null
+        flingTask?.let(handler::removeCallbacks); flingTask=null
         closeMenu()
         ball?.let { runCatching { wm.removeView(it) } }
         ball=null;params=null
