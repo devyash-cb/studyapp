@@ -2355,3 +2355,14 @@ The first CI attempt for the rebuilt Coach screen exposed that the shared Markdo
 - The ball uses an application-overlay window and therefore cannot be guaranteed above Android system/security overlays or Vigil's higher-priority accessibility overlays.
 - Google Search AI Mode cannot be forced to submit automatically; the implementation provides the selected image and prompt through Android's share handoff.
 - Physical-device validation is required for vendor-specific overlay behaviour, screenshot capture, accessibility lifecycle and YouTube page changes.
+
+
+## 25. Assistive ball completion pass (2027-01-02)
+- The ball is hosted as an accessibility overlay so it can sit above ordinary application overlays; Android system windows may still cover it.
+- Added a transparent image-picker Activity for PNG/JPEG selection, a circular crop preview with horizontal/vertical crop and zoom controls, and persisted crop settings.
+- Custom icon decoding is sampled to bound bitmap memory and cached until the URI/crop settings change.
+- The confirm control uses an actual 3-second hold before opening Explain/Solve/Answer-only choices.
+- The ball can be raised after Vigil attaches its own blocker overlay.
+- YouTube study filtering is injected on page finish and uses a throttled MutationObserver to hide Shorts and non-matching recommendations/videos. It applies only inside Vigil's WebView, not the native YouTube app.
+- Google Search receives the selected crop and prompt through Android image sharing. Google does not expose a stable public API for forcing AI Mode selection and submission, so the final send step remains controlled by Google's UI.
+- Build/device verification is pending.
