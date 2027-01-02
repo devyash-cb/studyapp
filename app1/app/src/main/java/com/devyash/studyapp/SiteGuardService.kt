@@ -30,10 +30,8 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.ViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.SavedStateRegistryController
-import androidx.savedstate.ViewTreeSavedStateRegistryOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -645,8 +643,8 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner, SavedStateRegis
             isFocusable = true
             isFocusableInTouchMode = true
         }
-        ViewTreeLifecycleOwner.set(view, this)
-        ViewTreeSavedStateRegistryOwner.set(view, this)
+        view.setTag(androidx.lifecycle.runtime.R.id.view_tree_lifecycle_owner, this)
+        view.setTag(androidx.savedstate.R.id.view_tree_saved_state_registry_owner, this)
         overlayView = view
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
