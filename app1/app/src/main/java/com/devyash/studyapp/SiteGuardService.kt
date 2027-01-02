@@ -640,16 +640,10 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         } catch (error: Exception) {
             overlayView = null
             runCatching { wm.removeView(view) }
-            if (overlayTier > 0) {
-                startActivity(Intent(this, GateActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    .putExtra("tier", overlayTier).putExtra("target_package", overlayTarget)
-                    .putExtra("cooldown_mode", overlayCooldown))
-            } else {
-                startActivity(Intent(this, BlockedSiteActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    .putExtra("domain", overlayDomain))
-            }
+            // Never launch Vigil's main Activity over the app being blocked. If Android
+            // rejects the overlay window, return to Home and report the permission/service issue.
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            Toast.makeText(this, "Vigil could not display its floating blocker. Check Accessibility permission and restart the service.", Toast.LENGTH_LONG).show()
         }
     }
 
