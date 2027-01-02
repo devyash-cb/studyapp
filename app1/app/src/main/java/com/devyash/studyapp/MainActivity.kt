@@ -325,6 +325,10 @@ class MainActivity : SingleWindowActivity() {
     fun exportTasksJson() = createExportDocument(exportTasksRequest, "application/json", "Vigil-Tasks.json")
 
     fun importCompleteProfile() {
+        if (!VigilUserSession.isTracked(this)) {
+            showNotice("Select Yash at screen unlock before restoring personal tracked data.")
+            return
+        }
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/json"
