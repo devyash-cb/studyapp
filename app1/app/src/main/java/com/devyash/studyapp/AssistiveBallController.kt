@@ -315,6 +315,16 @@ internal class AssistiveBallController(
         menu=null
     }
 
+    fun raiseAboveAppOverlays() {
+        val view = ball ?: return
+        val layout = params ?: return
+        runCatching {
+            wm.removeView(view)
+            wm.addView(view, layout)
+            ball = view
+        }
+    }
+
     fun hide() {
         holdTask?.let(handler::removeCallbacks); holdTask=null
         flingTask?.let(handler::removeCallbacks); flingTask=null
