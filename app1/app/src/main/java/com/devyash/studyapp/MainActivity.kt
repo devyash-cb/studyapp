@@ -66,6 +66,7 @@ class MainActivity : SingleWindowActivity() {
         if (!getSharedPreferences("vigil_onboarding", MODE_PRIVATE).getBoolean("completed", false)) {
             currentPage = "Startup"
         }
+        CrashReporter.setCurrentPage(this, currentPage)
         Thread(Runnable {
             runCatching {
                 VigilAiAutomation.scheduleAll(applicationContext)
@@ -312,7 +313,13 @@ class MainActivity : SingleWindowActivity() {
         startActivityForResult(intent, requestCode)
     }
 
-    fun exportCompleteProfile() = createExportDocument(exportCompleteRequest, "application/json", "Vigil-Full-Device-Backup.json")
+    fun exportCompleteProfile() {
+        if (!VigilUserSession.isTracked(this)) {
+            showNotice("Select Yash at screen unlock before exporting tracked personal data.")
+            return
+        }
+        createExportDocument(exportCompleteRequest, "application/json", "Vigil-Full-Device-Backup.json")
+    }
     fun exportVisualReportPdf() = createExportDocument(exportReportPdfRequest, "application/pdf", "Vigil-Visual-Reports.pdf")
     fun exportVisualReportJson() = createExportDocument(exportReportJsonRequest, "application/json", "Vigil-Visual-Reports.json")
     fun exportTasksJson() = createExportDocument(exportTasksRequest, "application/json", "Vigil-Tasks.json")
