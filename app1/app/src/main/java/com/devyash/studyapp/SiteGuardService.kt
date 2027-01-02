@@ -627,7 +627,9 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner, SavedStateRegis
                         onListen = { listenBlockerPrompt() },
                         onNext = { advanceBlockerLayer() },
                         onReturn = {
-                            if (overlayTier == 3) performGlobalAction(GLOBAL_ACTION_HOME)
+                            // The blocked app remains underneath this overlay. Leave it before
+                            // removing the gate, or it is foregrounded and immediately blocked again.
+                            performGlobalAction(GLOBAL_ACTION_HOME)
                             removeBlockerOverlay()
                         }
                     )
