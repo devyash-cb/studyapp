@@ -720,10 +720,12 @@ fun VigilAtelierApp(
 @Composable
 private fun StartupAccessScreen(activity: MainActivity) {
     val c = LocalAtelier.current
-    val accessibility = activity.trackingEnabled()
-    val notifications = android.os.Build.VERSION.SDK_INT < 33 ||
+    val revision = LocalAtelierRevision.current
+    val accessibility = remember(revision) { activity.trackingEnabled() }
+    val notifications = remember(revision) { android.os.Build.VERSION.SDK_INT < 33 ||
         activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
         android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
 
     SectionTitle("FIRST-TIME SETUP", "Enable the permissions that Vigil actually uses. You can review them later in Android Settings.")
     AtelierCard {
