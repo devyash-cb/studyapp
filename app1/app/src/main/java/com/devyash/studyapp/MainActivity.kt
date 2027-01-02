@@ -232,6 +232,18 @@ class MainActivity : SingleWindowActivity() {
         }
     }
 
+    fun switchUserProfile(profile: String) {
+        if (profile !in setOf("YASH", "LAKSHYA", "GUEST")) return
+        UsageTracker.closeAppSession(this)
+        UsageTracker.closeSiteSession(this)
+        if (profile != "YASH" && FocusTimerStore.snapshot(this).active) {
+            FocusTimerStore.pause(this)
+        }
+        VigilUserSession.select(this, profile)
+        refreshUi()
+        showNotice("Active user changed to " + profile.lowercase().replaceFirstChar { it.uppercase() } + ".")
+    }
+
     fun refreshUi() {
         uiRevision++
     }
