@@ -811,110 +811,16 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         if (assistiveBall == null && android.provider.Settings.canDrawOverlays(this)) {
             assistiveBall = AssistiveBallController(
                 this,
-                onScreenSelect = { Toast.makeText(this, "Screen selection is being prepared.", Toast.LENGTH_SHORT).show() },
+                onScreenSelect = ::beginScreenSelection,
                 onOpenVigil = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) },
                 onOpenStudyBrowser = { startActivity(Intent(this, BrowserActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                 onTimerAction = ::handleAssistiveTimerAction
             )
             assistiveBall?.show()
         }
-        assistiveBall?.refresh(state.active, if (state.active) state.phase else "idle", kotlin.math.abs(FocusTimerStore.displaySeconds(state)))
-        if (!state.active) {
-            removeTimerFloatingOverlay()
-            return
-        }
-
-        if (timerOverlayView == null) {
-            val clock = TextView(this).apply {
-                setTextColor(Color.WHITE)
-                textSize = 19f
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                includeFontPadding = false
-            }
-            val phase = TextView(this).apply {
-                setTextColor(Color.rgb(190, 198, 216))
-                textSize = 9f
-                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                includeFontPadding = false
-                maxLines = 1
-            }
-            val root = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(overlayDp(13), overlayDp(8), overlayDp(13), overlayDp(8))
-                background = GradientDrawable().apply {
-                    setColor(Color.argb(242, 15, 20, 35))
-                    cornerRadius = overlayDp(15).toFloat()
-                    setStroke(overlayDp(1), Color.rgb(99, 102, 241))
-                }
-                contentDescription = "Vigil floating study timer. Drag to reposition."
-                addView(clock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                addView(phase, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = overlayDp(2)
-                })
-            }
-            val prefs = getSharedPreferences("vigil_timer_overlay", MODE_PRIVATE)
-            val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.END
-                x = prefs.getInt("x", overlayDp(16)).coerceAtLeast(0)
-                y = prefs.getInt("y", overlayDp(112)).coerceAtLeast(0)
-            }
-            var downRawX = 0f
-            var downRawY = 0f
-            var downX = 0
-            var downY = 0
-            root.setOnTouchListener { view, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downRawX = event.rawX
-                        downRawY = event.rawY
-                        downX = params.x
-                        downY = params.y
-                        true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        params.x = (downX - (event.rawX - downRawX).toInt())
-                            .coerceIn(0, (resources.displayMetrics.widthPixels - view.width).coerceAtLeast(0))
-                        params.y = (downY + (event.rawY - downRawY).toInt())
-                            .coerceIn(0, (resources.displayMetrics.heightPixels - view.height).coerceAtLeast(0))
-                        runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).updateViewLayout(view, params) }
-                        true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
-                        true
-                    }
-                    else -> false
-                }
-            }
-            try {
-                (getSystemService(WINDOW_SERVICE) as WindowManager).addView(root, params)
-                timerOverlayView = root
-                timerOverlayClock = clock
-                timerOverlayPhase = phase
-            } catch (_: Exception) {
-                timerOverlayView = null
-                timerOverlayClock = null
-                timerOverlayPhase = null
-                return
-            }
-        }
-
-        val seconds = FocusTimerStore.displaySeconds(state)
-        val prefix = if (seconds < 0L || state.phase == "overtime") "+" else ""
-        timerOverlayClock?.text = prefix + "%02d:%02d".format(
-            kotlin.math.abs(seconds) / 60L,
-            kotlin.math.abs(seconds) % 60L
-        )
-        timerOverlayPhase?.text = FocusTimerStore.phaseLabel(state).uppercase(Locale.getDefault())
+        assistiveBall?.refresh(state.active, if (state.active) state.phase else "idle",
+            kotlin.math.abs(FocusTimerStore.displaySeconds(state)))
+        removeTimerFloatingOverlay()
     }
 
     private fun removeTimerFloatingOverlay() {
