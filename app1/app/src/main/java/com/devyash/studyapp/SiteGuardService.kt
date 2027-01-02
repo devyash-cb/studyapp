@@ -68,6 +68,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     private var timerOverlayClock: TextView? = null
     private var timerOverlayPhase: TextView? = null
     private var userChooserView: LinearLayout? = null
+    private var assistiveBall: AssistiveBallController? = null
 
     private var lastBlocked = ""
     private var lastYoutubeBlock = ""
@@ -164,6 +165,18 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
                 registerReceiver(screenReceiver, filter)
             }
             screenReceiverRegistered = true
+        }
+        if (android.provider.Settings.canDrawOverlays(this)) {
+            if (assistiveBall == null) {
+                assistiveBall = AssistiveBallController(
+                    this,
+                    onScreenSelect = { Toast.makeText(this, "Screen selection is being prepared.", Toast.LENGTH_SHORT).show() },
+                    onOpenVigil = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) },
+                    onOpenStudyBrowser = { startActivity(Intent(this, BrowserActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                    onTimerAction = ::handleAssistiveTimerAction
+                )
+            }
+            assistiveBall?.show()
         }
         syncTimerOverlay()
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
@@ -653,8 +666,35 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     private fun overlayDp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
+    private fun handleAssistiveTimerAction(action: String) {
+        val state = FocusTimerStore.snapshot(this)
+        when (action) {
+            "start" -> FocusTimerStore.start(this)
+            "toggle_pause" -> if (state.paused) FocusTimerStore.resume(this) else FocusTimerStore.pause(this)
+            "break" -> FocusTimerStore.takeBreak(this)
+            "unexpected" -> FocusTimerStore.startUnexpected(this)
+            "end_unexpected" -> FocusTimerStore.endUnexpected(this, "Unexpected break ended from assistive ball")
+            "resume_study" -> FocusTimerStore.resumeStudy(this)
+            "finish" -> FocusTimerStore.finish(this, "finish")
+            "open_pw" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.pw.live/"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        syncTimerOverlay()
+    }
+
     private fun syncTimerOverlay() {
         val state = runCatching { FocusTimerStore.snapshot(this) }.getOrNull() ?: return
+        if (assistiveBall == null && android.provider.Settings.canDrawOverlays(this)) {
+            assistiveBall = AssistiveBallController(
+                this,
+                onScreenSelect = { Toast.makeText(this, "Screen selection is being prepared.", Toast.LENGTH_SHORT).show() },
+                onOpenVigil = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) },
+                onOpenStudyBrowser = { startActivity(Intent(this, BrowserActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                onTimerAction = ::handleAssistiveTimerAction
+            )
+            assistiveBall?.show()
+        }
+        assistiveBall?.refresh(state.active, if (state.active) state.phase else "idle")
         if (!state.active) {
             removeTimerFloatingOverlay()
             return
@@ -863,6 +903,8 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         handler.removeCallbacks(periodicAudit)
         removeBlockerOverlay()
         removeTimerFloatingOverlay()
+        assistiveBall?.hide()
+        assistiveBall = null
         removeUserChooser()
         UsageTracker.closeAppSession(this)
         UsageTracker.closeSiteSession(this)
