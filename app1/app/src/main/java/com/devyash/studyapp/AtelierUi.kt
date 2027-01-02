@@ -5231,8 +5231,8 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         AtelierButton("Import planner / backlog JSON", modifier = Modifier.fillMaxWidth(), onClick = { activity.importPlannerJson() })
         Spacer(Modifier.height(10.dp))
-        SectionTitle("COMPLETE PROFILE & USER DATA")
-        AText("Includes settings, planner, syllabus, backlog, recorded focus sessions and report data. API keys are never exported.", size = 10, color = c.muted)
+        SectionTitle("FULL DEVICE BACKUP · ALL SUPPORTED LOCAL DATA")
+        AText("Includes settings, planner, syllabus, backlog, focus sessions, reports, and complete app/website usage history for device migration. Provider API keys are excluded and must be entered again on the new device.", size = 10, color = c.muted)
         AtelierButton("Export complete profile JSON", modifier = Modifier.fillMaxWidth(), primary = true,
             onClick = { activity.exportCompleteProfile() })
         AtelierButton("Import complete profile JSON", modifier = Modifier.fillMaxWidth(),
