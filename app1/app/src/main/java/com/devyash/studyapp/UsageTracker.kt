@@ -216,7 +216,7 @@ private class UsageDatabase(context: Context) :
                 .put("durationMs", cursor.getLong(4)))
         }
         return JSONObject().put("schema", "vigil.usage-history.v1")
-            .put("trackedSince", VigilUserSession.trackingStartedAt(context))
+            .put("trackedSince", VigilUserSession.trackingStartedAt(appContext))
             .put("appSessions", apps).put("websiteSessions", sites)
     }
 
