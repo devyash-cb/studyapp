@@ -157,16 +157,22 @@ internal class AssistiveBallController(
             "select" -> Color.rgb(99, 102, 241)
             else -> Color.rgb(99, 102, 241)
         }
-        view.background = GradientDrawable(
-            if (phase == "select") GradientDrawable.Orientation.TL_BR else GradientDrawable.Orientation.LEFT_RIGHT,
-            if (phase == "select") intArrayOf(
-                Color.rgb(34, 211, 238), Color.rgb(99, 102, 241),
-                Color.rgb(217, 70, 239), Color.rgb(34, 211, 238)
-            ) else intArrayOf(Color.rgb(18, 24, 39), Color.rgb(18, 24, 39))
-        ).apply {
-            shape = if (running) GradientDrawable.RECTANGLE else GradientDrawable.OVAL
-            cornerRadius = if (running) dp(18).toFloat() else dp(size()).toFloat()
-            setStroke(dp(border()), if (phase == "select") Color.WHITE else color)
+        if (phase == "select") {
+            val outer = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(
+                Color.rgb(34, 211, 238), Color.rgb(99, 102, 241), Color.rgb(217, 70, 239), Color.rgb(34, 211, 238)
+            )).apply { shape = GradientDrawable.OVAL }
+            val inner = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(18, 24, 39)) }
+            view.background = android.graphics.drawable.LayerDrawable(arrayOf(outer, inner)).apply {
+                val inset = dp(border()).coerceAtLeast(1)
+                setLayerInset(1, inset, inset, inset, inset)
+            }
+        } else {
+            view.background = GradientDrawable().apply {
+                shape = if (running) GradientDrawable.RECTANGLE else GradientDrawable.OVAL
+                cornerRadius = if (running) dp(18).toFloat() else dp(size()).toFloat()
+                setColor(Color.rgb(18, 24, 39))
+                setStroke(dp(border()), color)
+            }
         }
         applyCustomIcon(view, running)
     }
