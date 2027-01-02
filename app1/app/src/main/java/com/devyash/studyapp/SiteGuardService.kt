@@ -486,12 +486,16 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         if (now - lastGateAt < 1_000L) return
         lastGateAt = now
         gateShowing = true
-        performGlobalAction(GLOBAL_ACTION_HOME)
-        handler.postDelayed({
+        // Keep the restricted app underneath and attach Vigil's full-screen
+        // accessibility overlay directly; do not launch or foreground Vigil's Activity.
+        handler.post {
             runCatching {
                 showGateOverlay(tier, pkg, false)
-            }.onFailure { gateShowing = false }
-        }, 180L)
+            }.onFailure {
+                gateShowing = false
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+        }
     }
     private fun isBrowserPackage(pkg: String): Boolean = pkg in setOf(
         "com.android.chrome", "org.mozilla.firefox", "com.brave.browser",
