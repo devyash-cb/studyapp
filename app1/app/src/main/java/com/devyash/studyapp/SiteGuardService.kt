@@ -167,6 +167,9 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         }
         syncTimerOverlay()
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        UsageTracker.closeAppSession(this)
+        UsageTracker.closeSiteSession(this)
+        VigilUserSession.clear(this)
         if (!keyguard.isKeyguardLocked) showUserChooser()
         handler.postDelayed(periodicAudit, 1_000L)
     }
