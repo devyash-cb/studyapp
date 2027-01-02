@@ -587,6 +587,14 @@ class MainActivity : SingleWindowActivity() {
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
+    fun openAssistiveBallOverlaySettings() {
+        if (android.os.Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } else {
+            refreshUi()
+        }
+    }
+
     fun showNotice(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
