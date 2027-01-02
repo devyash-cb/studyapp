@@ -324,10 +324,20 @@ internal class AssistiveBallController(
 }
 
 
-private class CircleCropIcon(bitmap: Bitmap, private val dimension: Int) : Drawable() {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+private class CircleCropIcon(private val bitmap: Bitmap, private val dimension: Int) : Drawable() {
+    private val shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader = this@CircleCropIcon.shader }
     private val rect = RectF()
-    override fun draw(canvas: Canvas) { rect.set(bounds); val side = minOf(rect.width(), rect.height()); canvas.drawCircle(rect.centerX(), rect.centerY(), side / 2f, paint) }
+    private val matrix = android.graphics.Matrix()
+    override fun draw(canvas: Canvas) {
+        rect.set(bounds)
+        val side = minOf(rect.width(), rect.height())
+        val scale = maxOf(side / bitmap.width.toFloat(), side / bitmap.height.toFloat())
+        matrix.setScale(scale, scale)
+        matrix.postTranslate(rect.centerX() - bitmap.width * scale / 2f, rect.centerY() - bitmap.height * scale / 2f)
+        shader.setLocalMatrix(matrix)
+        canvas.drawCircle(rect.centerX(), rect.centerY(), side / 2f, paint)
+    }
     override fun setAlpha(alpha: Int) { paint.alpha = alpha }
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
     @Deprecated("Deprecated by Android") override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
