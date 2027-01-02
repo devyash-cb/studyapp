@@ -6836,7 +6836,7 @@ private fun AiCoachScreen(activity: MainActivity) {
         runCatching {
             val file = AiCoachExchange.create(activity, kind, planningDate)
             activity.startActivity(Intent.createChooser(AiCoachExchange.shareIntent(activity, file), "Send ${file.title} to an AI app"))
-            status = "Prepared ${file.file.name}. Choose an AI app from the share sheet."
+            status = "Created ${file.file.name}. Choose an AI app from the share sheet. The cache copy expires after 30 minutes."
         }.onFailure { status = it.message ?: "Could not prepare share file." }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
