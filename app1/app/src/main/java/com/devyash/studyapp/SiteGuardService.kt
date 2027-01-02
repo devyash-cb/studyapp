@@ -246,6 +246,10 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        if (!screenOff && userChooserView == null && VigilUserSession.activeProfile(this).isBlank()) {
+            val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+            if (!keyguard.isKeyguardLocked) showUserChooser()
+        }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             handler.removeCallbacks(periodicAudit)
             handler.post(periodicAudit)
