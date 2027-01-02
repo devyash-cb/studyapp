@@ -720,12 +720,65 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
     }
 
     private fun showScreenPromptChoices(crop: Bitmap) {
+        // The selected crop is represented by two explicit cloned actions:
+        // cancel (×) and confirm (✓). A normal confirm uses Explain; holding
+        // confirm for three seconds opens the full prompt selector.
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(overlayDp(12), overlayDp(10), overlayDp(12), overlayDp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(17, 23, 37))
+                cornerRadius = overlayDp(24).toFloat()
+                setStroke(overlayDp(2), Color.rgb(129, 140, 248))
+            }
+        }
+        fun action(label: String, tint: Int, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+            val button = TextView(this).apply {
+                text = label
+                textSize = 25f
+                gravity = Gravity.CENTER
+                setTextColor(tint)
+                setPadding(overlayDp(18), overlayDp(12), overlayDp(18), overlayDp(12))
+                setOnClickListener { onClick() }
+                if (onLongClick != null) setOnLongClickListener { onLongClick(); true }
+                contentDescription = if (label == "✓") "Confirm selected area. Hold for three seconds to choose a prompt." else "Cancel selected area"
+            }
+            root.addView(button, LinearLayout.LayoutParams(overlayDp(68), overlayDp(58)).apply {
+                marginStart = overlayDp(5); marginEnd = overlayDp(5)
+            })
+        }
+        action("×", Color.rgb(248, 113, 113), {
+            removePromptChoices()
+            crop.recycle()
+            assistiveBall?.refresh(FocusTimerStore.snapshot(this).active, FocusTimerStore.snapshot(this).phase)
+        })
+        action("✓", Color.rgb(74, 222, 128), {
+            removePromptChoices()
+            shareScreenCrop(crop, "Explain the selected part clearly and step by step.")
+        }, {
+            showPromptMenu(crop)
+        })
+        val params = WindowManager.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.CENTER }
+        runCatching {
+            (getSystemService(WINDOW_SERVICE) as WindowManager).addView(root, params)
+            promptWindow = root
+        }.onFailure { crop.recycle() }
+    }
+
+    private fun showPromptMenu(crop: Bitmap) {
+        removePromptChoices()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(overlayDp(14), overlayDp(10), overlayDp(14), overlayDp(10))
             background = GradientDrawable().apply {
                 setColor(Color.rgb(17, 23, 37)); cornerRadius = overlayDp(18).toFloat()
-                setStroke(overlayDp(1), Color.rgb(99, 102, 241))
+                setStroke(overlayDp(2), Color.rgb(129, 140, 248))
             }
         }
         fun add(label: String, prompt: String?) {
@@ -737,16 +790,18 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
                     if (prompt == null) crop.recycle() else shareScreenCrop(crop, prompt)
                 }
             }
-            root.addView(button, LinearLayout.LayoutParams(overlayDp(220), ViewGroup.LayoutParams.WRAP_CONTENT))
+            root.addView(button, LinearLayout.LayoutParams(overlayDp(230), ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        add("Explain it", "Explain the selected part clearly and step by step.")
+        add("Solve it", "Solve the selected question or problem step by step. Show the reasoning.")
+        add("Answer only", "Give only the final answer. Do not include an explanation.")
         add("×  Cancel", null)
-        add("✓  Explain it", "Explain the selected part clearly and step by step.")
-        add("✓  Solve it", "Solve the selected question or problem step by step. Show the reasoning.")
-        add("✓  Answer only", "Give only the final answer. Do not include an explanation.")
-        val params = WindowManager.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        val params = WindowManager.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.CENTER }
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.CENTER }
         runCatching {
             (getSystemService(WINDOW_SERVICE) as WindowManager).addView(root, params)
             promptWindow = root
