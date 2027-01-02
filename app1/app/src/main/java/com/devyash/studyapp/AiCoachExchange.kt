@@ -53,6 +53,7 @@ object AiCoachExchange {
             .replace("{{PLAN_DATE}}", targetDate)
             .replace("{{PLAN_DAY_LABEL}}", targetDayLabel)
             .replace("{{LOGICAL_TODAY}}", logicalToday)
+            .plus("\n\nSTRUCTURE DATA DECODING: data.currentSyllabusAndBacklogs uses vigil.structure-matrix.v1. For each table, map every row position to the column at the same index. Chapter rows are [id, subject, chapter, status, classLevel, weightage]. Topic rows are [id, chapterId, topic, lecture, notes, practice, chapterTest, revision, mastery, backlogParts]; resolve topic chapterId against chapters.rows column id instead of repeating subject/chapter names. Backlog rows are [id, type, title, subject, chapter, note, done]. Preserve IDs and all row values exactly.")
 
         val evidencePeriod = when (kind) {
             "planner", "syllabus" -> "next_day_plan"
@@ -133,7 +134,7 @@ object AiCoachExchange {
         type = item.mime
         putExtra(Intent.EXTRA_STREAM, item.uri)
         putExtra(Intent.EXTRA_SUBJECT, "Vigil — ${item.title}")
-        putExtra(Intent.EXTRA_TEXT, "Attached is the Vigil AI Coach JSON export. It contains the task-specific prompt and the relevant structured Vigil data. Follow the prompt and return the requested JSON response.")
+        // Do not attach the JSON payload as EXTRA_TEXT: Android Binder has a small transaction limit.
         clipData = ClipData.newUri(context.contentResolver, item.file.name, item.uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
