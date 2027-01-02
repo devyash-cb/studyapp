@@ -56,6 +56,8 @@ internal class AssistiveBallController(
     private var velocityX = 0f
     private var velocityY = 0f
     private var flingTask: Runnable? = null
+    private var cachedIconUri: String? = null
+    private var cachedIcon: Drawable? = null
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
     private fun size() = prefs.getInt("size_dp", 54).coerceIn(42, 84)
@@ -166,22 +168,28 @@ internal class AssistiveBallController(
             cornerRadius = if (running) dp(18).toFloat() else dp(size()).toFloat()
             setStroke(dp(border()), if (phase == "select") Color.WHITE else color)
         }
-        applyCustomIcon(view)
+        applyCustomIcon(view, running)
     }
 
-    private fun applyCustomIcon(view: TextView) {
+    private fun applyCustomIcon(view: TextView, running: Boolean) {
         val raw = prefs.getString("custom_icon_uri", null)
         if (raw.isNullOrBlank()) {
+            cachedIconUri = null; cachedIcon = null
             view.setCompoundDrawables(null, null, null, null)
             if (!FocusTimerStore.snapshot(context).active) view.text = "V"
             return
         }
-        val drawable = runCatching {
-            val bitmap = context.contentResolver.openInputStream(Uri.parse(raw))?.use { android.graphics.BitmapFactory.decodeStream(it) }
-            if (bitmap == null) null else CircleCropIcon(bitmap, dp((size() * 0.66f).toInt()).coerceAtLeast(dp(24)))
-        }.getOrNull()
-        if (drawable != null) { view.text = ""; view.setCompoundDrawables(null, drawable, null, null) }
-        else { prefs.edit().remove("custom_icon_uri").apply(); view.text = "V" }
+        if (cachedIconUri != raw) {
+            cachedIcon = runCatching {
+                val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                val bitmap = context.contentResolver.openInputStream(Uri.parse(raw))?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+                if (bitmap == null) null else CircleCropIcon(bitmap, dp((size() * 0.66f).toInt()).coerceAtLeast(dp(24)))
+            }.getOrNull()
+            cachedIconUri = raw
+        }
+        val drawable = cachedIcon
+        if (drawable != null) { if (!running) view.text = ""; view.setCompoundDrawables(null, drawable, null, null) }
+        else { prefs.edit().remove("custom_icon_uri").apply(); cachedIconUri = null; view.text = if (running) view.text else "V" }
     }
 
     private fun fling(view: View, p: WindowManager.LayoutParams, initialX: Float, initialY: Float) {
