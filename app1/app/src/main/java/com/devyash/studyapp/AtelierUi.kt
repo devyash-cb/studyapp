@@ -5097,6 +5097,7 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
     var gatePause by remember(activity.settingsRevision) { mutableStateOf(VigilSettingsStore.frictionPauseSeconds(activity).toString()) }
     var concludeTime by remember(activity.settingsRevision) { mutableStateOf(RestSlot.format(VigilSettingsStore.dayConcludeMinute(activity))) }
     var section by remember { mutableStateOf("General") }
+    var activeUser by remember(activity.settingsRevision) { mutableStateOf(VigilUserSession.activeProfile(activity).ifBlank { "YASH" }) }
     var uninstallConfirmOpen by remember { mutableStateOf(false) }
     var uninstallPhrase by remember { mutableStateOf("") }
     SectionTitle("VIGIL CONTROLS", "A cleaner control centre. Choose a section to manage only the settings you need.")
@@ -5130,8 +5131,26 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
         }, size = 10, color = c.muted)
     }
     when(section) {
-        "General" -> {     SectionTitle("PROFILE")
+        "General" -> {
+    SectionTitle("ACTIVE USER", "Switch immediately; this does not depend on the 10-minute screen-lock rule.")
     AtelierCard {
+        AText("Who is using Vigil right now?", size = 15, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
+        AText("Only Yash activity is included in Yash study tracking. Switching away pauses an active focus timer.", size = 10, color = c.muted)
+        Spacer(Modifier.height(9.dp))
+        listOf("YASH" to "Yash", "LAKSHYA" to "Lakshya", "GUEST" to "Guest").forEach { (id, label) ->
+            AtelierButton(
+                if (activeUser == id) "ACTIVE · " + label else "Switch to " + label,
+                modifier = Modifier.fillMaxWidth(),
+                primary = activeUser == id,
+                onClick = {
+                    activity.switchUserProfile(id)
+                    activeUser = id
+                }
+            )
+            Spacer(Modifier.height(5.dp))
+        }
+    }
+    SectionTitle("PROFILE")    AtelierCard {
         AText("What should VIGIL call you?", size = 17, color = c.ink, family = Editorial, weight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         AtelierField(profileName, { profileName = it }, "Enter your name")
@@ -5175,6 +5194,29 @@ fun SettingsScreen(activity: MainActivity, onDate: () -> Unit) {
                 activity.showNotice("Friction gate defaults saved.")
             }
         })
+    }
+
+    SectionTitle("TIER 1 ACCESS DURATION", "Choose how long a Tier 1 app remains available after completing its quick-pause gate.")
+    AtelierCard {
+        val selectedDuration = TierSessionManager.durationMinutes(activity, 1)
+        AText("Current allowance · " + selectedDuration + " minutes", size = 13, color = c.ink, weight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf(5, 10, 15, 20, 30, 45, 60).forEach { minutes ->
+                AtelierButton(
+                    minutes.toString(),
+                    modifier = Modifier.weight(1f),
+                    compact = true,
+                    accent = selectedDuration == minutes,
+                    onClick = {
+                        TierSessionManager.setDurationMinutes(activity, 1, minutes)
+                        activity.refreshUi()
+                        activity.showNotice("Tier 1 allowance set to " + minutes + " minutes.")
+                    }
+                )
+            }
+        }
+        AText("Changing this resets saved Tier 1 app allowances to the selected duration.", size = 9, color = c.muted)
     }
 
     SectionTitle("DELIBERATE UNINSTALL", "A deliberate confirmation for the in-app uninstall route. Android's own Settings and app-management controls remain available.")
