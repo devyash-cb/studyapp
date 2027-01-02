@@ -9,6 +9,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class UsageTotal(val label: String, val durationMs: Long, val launches: Int)
@@ -248,7 +249,7 @@ private class UsageDatabase(context: Context) :
                 val start = row.optLong("startedAt", -1L)
                 val end = row.optLong("endedAt", -1L)
                 val duration = row.optLong("durationMs", -1L)
-                require(domain.contains('.') && start >= 0 && end >= start && duration in 1_000L..86_400_000L) { "Invalid website usage row." }
+                require(domain.contains('.') && start >= 0 && end >= start && duration in 1_000L..604_800_000L) { "Invalid website usage row." }
                 db.insert("site_sessions", null, ContentValues().apply {
                     put("domain", domain); put("browser_package", browser)
                     put("started_ms", start); put("ended_ms", end); put("duration_ms", duration)
