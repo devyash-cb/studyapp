@@ -232,7 +232,10 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.CENTER }
         runCatching { windowManager.addView(panel, params) }
-            .onFailure { userChooserView = null }
+            .onFailure {
+                userChooserView = null
+                android.util.Log.e("VigilUserSession", "Could not show unlock user chooser", it)
+            }
     }
 
     private fun removeUserChooser() {
