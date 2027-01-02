@@ -134,7 +134,7 @@ internal class AssistiveBallController(
         if (running) {
             view.textSize = 10f
             view.text = String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", secondsRemaining.coerceAtLeast(0L) / 3600L, (secondsRemaining.coerceAtLeast(0L) / 60L) % 60L, secondsRemaining.coerceAtLeast(0L) % 60L)
-            p?.let { it.width = dp(92); it.height = dp(48); runCatching { wm.updateViewLayout(view, it) } }
+            p?.let { it.width = dp(92); it.height = dp(48); it.x = it.x.coerceIn(0, (context.resources.displayMetrics.widthPixels - it.width).coerceAtLeast(0)); runCatching { wm.updateViewLayout(view, it) } }
         } else {
             view.textSize = 20f
             view.text = "V"
@@ -144,6 +144,7 @@ internal class AssistiveBallController(
             "unexpected" -> Color.rgb(239, 68, 68)
             "break" -> Color.rgb(245, 158, 11)
             "study", "overtime" -> Color.rgb(16, 185, 129)
+            "paused" -> Color.rgb(148, 163, 184)
             "select" -> Color.rgb(99, 102, 241)
             else -> Color.rgb(99, 102, 241)
         }
