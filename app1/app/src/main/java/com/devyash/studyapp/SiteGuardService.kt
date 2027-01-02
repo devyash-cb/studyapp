@@ -667,6 +667,8 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
         (value * resources.displayMetrics.density).toInt()
 
     private fun beginScreenSelection() {
+        val current = FocusTimerStore.snapshot(this)
+        assistiveBall?.refresh(current.active, "select", kotlin.math.abs(FocusTimerStore.displaySeconds(current)))
         if (Build.VERSION.SDK_INT < 30) {
             Toast.makeText(this, "Screen selection requires Android 11 or newer.", Toast.LENGTH_LONG).show()
             return
@@ -770,10 +772,10 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
                 clipData = android.content.ClipData.newUri(contentResolver, "Selected screen region", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            if (packageManager.getLaunchIntentForPackage("com.google.android.googlequicksearchbox") != null) {
+            try {
                 send.setPackage("com.google.android.googlequicksearchbox")
                 startActivity(send)
-            } else {
+            } catch (_: Exception) {
                 startActivity(Intent.createChooser(send, "Open selected image with Google Search")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
@@ -812,7 +814,7 @@ class SiteGuardService : AccessibilityService(), LifecycleOwner {
             )
             assistiveBall?.show()
         }
-        assistiveBall?.refresh(state.active, if (state.active) state.phase else "idle",
+        assistiveBall?.refresh(state.active, if (state.active && state.paused) "paused" else if (state.active) state.phase else "idle",
             kotlin.math.abs(FocusTimerStore.displaySeconds(state)))
         removeTimerFloatingOverlay()
     }
